@@ -683,6 +683,15 @@ function systemWizard(command) {
 function named(action) {
   if (onPython() && action.startsWith('python:')) { python.action(action.slice(7)); return; }
   if (onPython() && python.edit(action)) return;
+  if (onData() && action === 'plot-bins') { dataPage.editBins(); return; }
+  if (onData() && /^(plot-scale:|plot-frequency:|plot-toggle:)/.test(action)) {
+    const [kind, value] = action.split(':');
+    const plot = pageOf(state).data;
+    const fields = kind === 'plot-scale' ? { scale: value } : kind === 'plot-frequency' ?
+      { frequency: value } : { [value]: !plot[value] };
+    dispatch({ type: 'data', data: { ...plot, ...fields } });
+    return;
+  }
   if (onData() && action.startsWith('plot-axis:')) {
     dataPage.focus(action.slice(-1));
     return;
@@ -772,7 +781,25 @@ function named(action) {
             { label: 'Add Y Variable', action: 'plot-axis:y' },
             { label: 'Remove X Variable', action: 'plot-remove:x' },
             { label: 'Remove Y Variable', action: 'plot-remove:y' },
+            { label: 'Frequency List', items: [
+              { label: 'None', action: 'plot-frequency:' },
+              ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
+                .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
+            ] },
+            ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
+              { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
+                .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
+              { label: 'Bin Settings', action: 'plot-bins' },
+            ] }] : []),
           ] },
+          ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
+            label: 'Analyze', key: '4',
+            items: dataPage.plotType === 'histogram' ? [{
+              label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
+            }] : [{ label: 'Regression', items: [{
+              label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
+            }] }],
+          }] : []),
         ]);
         return;
       }

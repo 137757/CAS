@@ -370,3 +370,5 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 .sheet-scroll .sheet-row-selected th { background: #b9cef0; }
 #sheet-page dialog form { display: grid; gap: 8px; }
 #sheet-page dialog label { display: flex; justify-content: space-between; gap: 16px; }
+
+#data-page > output:empty { display: none; }

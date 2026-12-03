@@ -1,5 +1,5 @@
 import { numeric, real } from './numbers.mjs';
-import { columnLetter, sheetWidth, sheetHeight, validListName, plotTypes, dataModel, statsColumn } from './data.mjs';
+import { columnLetter, sheetWidth, sheetHeight, validListName, dataModel, statsColumn } from './data.mjs';
 import { format } from './values.mjs';
 import { graphDisplay } from './graph.mjs';
 
@@ -588,15 +588,27 @@ function drawChart(svg, model, config, decimals) {
 }
 
 export function createDataWorkspace(root, update) {
-  const tools = element('div', { class: 'data-tools' });
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('aria-label', 'Statistical plot');
   const surface = element('div', { class: 'data-surface' });
   const axes = element('div', { class: 'data-axes' });
   surface.append(svg, axes);
   const status = element('output', { role: 'status' });
-  root.append(tools, surface, status);
+  const binsDialog = element('dialog', { 'aria-label': 'Bin Settings' });
+  const binsForm = element('form', { method: 'dialog' });
+  const binsLabel = element('label', {}, 'Number of equal-width bins ');
+  const bins = element('input', { type: 'number', min: 1, max: 40, required: '', 'aria-label': 'Number of bins' });
+  const buttons = element('div', { class: 'dialog-actions' });
+  buttons.append(element('button', { value: 'cancel', formnovalidate: '' }, 'Cancel'),
+    element('button', { value: 'apply' }, 'OK'));
+  binsLabel.append(bins);
+  binsForm.append(element('h2', {}, 'Bin Settings'), binsLabel, buttons);
+  binsDialog.append(binsForm);
+  root.append(surface, status, binsDialog);
   let page, variables, settings, model;
+  binsForm.addEventListener('submit', event => {
+    if (event.submitter?.value !== 'cancel') update({ ...page, bins: bins.valueAsNumber });
+  });
   function paint() {
     if (!page || !model) { svg.replaceChildren(); return; }
     try { drawChart(svg, model, page, settings.graphDecimals); }
@@ -612,9 +624,7 @@ export function createDataWorkspace(root, update) {
     }
     field.value = page[key];
     field.onchange = () => update({ ...page, [key]: field.value });
-    const axis = key === 'x' || key === 'y';
-    const wrapper = axis ? element('label', { class: 'data-axis data-axis-' + key }) :
-      element('label', {}, title + ' ');
+    const wrapper = element('label', { class: 'data-axis data-axis-' + key });
     wrapper.append(field);
     parent.append(wrapper);
   }
@@ -623,6 +633,12 @@ export function createDataWorkspace(root, update) {
       const select = axes.querySelector('.data-axis-' + axis + ' select');
       select?.focus();
     },
+    get plotType() { return model?.type; },
+    editBins() {
+      bins.value = page.bins;
+      binsDialog.showModal();
+      bins.select();
+    },
     render(data, lists, prefs) {
       root.hidden = !data;
       if (!data) { page = undefined; return; }
@@ -630,31 +646,13 @@ export function createDataWorkspace(root, update) {
       const previous = document.activeElement.getAttribute('aria-label');
       const focused = root.contains(document.activeElement);
       page = data; variables = lists; settings = prefs;
-      tools.replaceChildren(); axes.replaceChildren(); model = undefined;
+      axes.replaceChildren(); model = undefined;
       const options = Object.fromEntries(Object.keys(variables).filter(name => variables[name].type === 'list').sort().map(name => [name, name]));
       select(axes, 'x', 'X variable', options, 'Click to add variable');
       select(axes, 'y', 'Y variable', options, 'Click to add variable');
-      select(tools, 'frequency', 'Frequency list', options, 'None');
-      select(tools, 'type', 'Plot Type', plotTypes);
       status.textContent = '';
       try {
         model = dataModel(page, variables);
-        if (model.type === 'histogram') {
-          const bins = element('input', { type: 'number', min: 1, max: 40, value: data.bins, 'aria-label': 'Bins' });
-          const label = element('label', {}, 'Bins ');
-          label.append(bins); tools.append(label);
-          bins.onchange = () => { if (bins.value && bins.checkValidity()) update({ ...page, bins: +bins.value }); };
-          select(tools, 'scale', 'Scale', { count: 'Frequency', percent: 'Percent', density: 'Density' });
-        }
-        const toggle = (key, text) => {
-          const label = element('label', {}, text + ' ');
-          const field = element('input', { type: 'checkbox', 'aria-label': text });
-          field.checked = page[key];
-          field.onchange = () => update({ ...page, [key]: field.checked });
-          label.append(field); tools.append(label);
-        };
-        if (model.type === 'histogram') toggle('density', 'Normal PDF');
-        if (['scatter', 'line'].includes(model.type)) toggle('fit', 'Linear Fit');
         if (!page.x && !model.vertical) status.textContent = 'Choose a named list on the x-axis.';
         else if (!model.points?.length && !model.categories?.length && !model.bins?.length && !model.box) status.textContent = 'No plottable data for these variables.';
         else if (page.fit && model.fit && model.type !== 'residual') status.textContent =

@@ -975,7 +975,11 @@ try {
   await dataPage.locator('#menu-panel').getByRole('button', { name: '9 Quick Graph', exact: true }).click();
   await dataPage.locator('#data-page svg circle').first().waitFor();
   assert.equal(await dataPage.locator('#data-page svg circle').count(), 3);
-  await dataPage.getByLabel('Linear Fit').check();
+  assert.equal(await dataPage.locator('#data-page select:visible').count(), 2);
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: '4 Analyze', exact: true }).click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Regression', exact: true }).click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Show Linear (mx+b)', exact: true }).click();
   await dataPage.getByText('y = 2x + 0', { exact: true }).waitFor();
   await dataPage.locator('#key-menu').click();
   await dataPage.locator('#menu-panel').getByRole('button', { name: '2 Plot Properties', exact: true }).click();
@@ -987,6 +991,14 @@ try {
   await dataPage.locator('#menu-panel').getByRole('button', { name: '1 Plot Type', exact: true }).click();
   await dataPage.locator('#menu-panel').getByRole('button', { name: 'Histogram', exact: true }).click();
   assert.equal(await dataPage.locator('#data-page svg rect').count(), 8);
+  await dataPage.locator('#key-menu').click();
+  const histogramMenu = dataPage.locator('#menu-panel .menu-active');
+  await histogramMenu.getByRole('button', { name: '2 Plot Properties', exact: true }).click();
+  await histogramMenu.getByRole('button', { name: 'Histogram Properties', exact: true }).click();
+  await histogramMenu.getByRole('button', { name: 'Bin Settings', exact: true }).click();
+  await dataPage.getByLabel('Number of bins', { exact: true }).fill('4');
+  await dataPage.getByRole('dialog', { name: 'Bin Settings' }).getByRole('button', { name: 'OK' }).click();
+  assert.equal(await dataPage.locator('#data-page svg rect').count(), 4);
   await addDataPage('B Graphs');
   await dataPage.getByLabel('Scatter X').selectOption('time');
   await dataPage.getByLabel('Scatter Y').selectOption('distance');
