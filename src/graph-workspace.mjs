@@ -396,7 +396,10 @@ export function createGraphWorkspace(host, onChange) {
       label.dataset.sliderName = slider.name;
       label.setAttribute('aria-label', 'Select slider ' + slider.name);
       label.setAttribute('aria-pressed', String(selection?.type === 'slider' && selection.name === slider.name));
-      label.addEventListener('click', () => selectObject({ type: 'slider', name: slider.name }));
+      label.addEventListener('click', () => {
+        label.focus({ preventScroll: true });
+        selectObject({ type: 'slider', name: slider.name });
+      });
       range.type = 'range';
       for (const [key, value] of Object.entries({ min: slider.minimum, max: slider.maximum, step: slider.step, value: slider.value })) range[key] = value;
       range.setAttribute('aria-label', 'Slider ' + slider.name);
