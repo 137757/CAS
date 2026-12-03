@@ -1,12 +1,24 @@
 # Study CAS
 
-Study CAS is an independent, open-source calculator and graphing workspace for VCE Mathematical Methods practice. The left keypad and computer keyboard drive the same active document page. All calculations and documents stay on the device.
+**[Open Study CAS in your browser](https://137757.github.io/CAS/)**
 
-The public build is available at [Study CAS on GitHub Pages](https://137757.github.io/CAS/). The `gh-pages` branch serves the static build and works without a local server.
+Study CAS is an independent, open-source computer algebra and graphing workspace for VCE Mathematical Methods. The calculator runs on your device and requires no account.
 
-## Run in your browser
+## What you can do
 
-[Study CAS on GitHub Pages](https://cypherico.github.io/CAS/) runs calculations and stores documents locally in your browser. The deployment workflow publishes the static build from `main`.
+- Solve equations, work with exact fractions and radicals, and enter derivatives and integrals using editable templates.
+- Plot functions, create parameter sliders, and mark zeros, turning points, intersections, and bounded areas.
+- Work with normal and binomial distributions, then export or reopen a study document.
+
+## Screenshots
+
+### Calculator
+
+![Study CAS Calculator showing exact roots, a definite integral, equation solving, and an editable nth-root template](docs/evidence/workbench.png)
+
+### Graphs
+
+![Study CAS Graphs showing a line and parabola, a labelled intersection, and a shaded bounded area](docs/evidence/graphs-intersection.png)
 
 ## Run locally
 
