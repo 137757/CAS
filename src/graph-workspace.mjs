@@ -4,7 +4,8 @@ import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry,
 import { calculatorSpelling, editText } from './editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
-const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
+const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', inflection: 'Inflection',
+  slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
 const display = n => Number(n.toPrecision(9)).toString();
 const graphDefinition = value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, ''));
 const svg = (tag, attrs) => {

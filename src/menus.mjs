@@ -100,7 +100,8 @@ const graphSettings = [
 export const graphAnalysis = [
   action('Zero', 'graph:zero', '1'), action('Minimum', 'graph:minimum', '2'),
   action('Maximum', 'graph:maximum', '3'), action('Intersection', 'graph:intersection', '4'),
-  action('dy/dx', 'graph:slope', '5'), action('Integral', 'graph:integral', '6'), action('Bounded Area', 'graph:area', '7'), unavailable('Analyze Conics', '8'),
+  action('Inflection', 'graph:inflection', '5'), action('dy/dx', 'graph:slope', '6'),
+  action('Integral', 'graph:integral', '7'), action('Bounded Area', 'graph:area', '8'), unavailable('Analyze Conics', '9'),
 ];
 export const graphMenu = [
   unavailable('Actions', '1'), unavailable('View', '2'),

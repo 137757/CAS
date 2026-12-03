@@ -101,8 +101,6 @@ button:disabled { cursor: default; opacity: .48; }
 .calculation button:hover, .calculation button[aria-pressed=true] { background: #dcebf1; }
 .calculation math { font-size: inherit; }
 math { font-family: var(--math-font); }
-.radical-compact { transform: scaleY(.89); transform-origin: left 74%; }
-.radical-compact > .radical-body { transform: scaleY(1.12); transform-origin: left bottom; }
 .integral-bounded { font-size: 1.45em; transform: scaleX(.86); }
 .integral-unbounded { font-size: 1.13em; }
 .calculation button:has(math) { overflow-x: auto; }
