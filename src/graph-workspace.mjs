@@ -3,7 +3,6 @@ import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
 import { calculatorSpelling, editText } from './editor.mjs';
 
-const width = 800, height = 480;
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
 const display = n => Number(n.toPrecision(9)).toString();
@@ -13,13 +12,13 @@ const svg = (tag, attrs) => {
   return node;
 };
 
-function ticks(minimum, maximum) {
-  const scale = (maximum - minimum) / 8;
+function ticks(minimum, maximum, density = 8) {
+  const scale = (maximum - minimum) / density;
   const power = 10 ** Math.floor(Math.log10(scale));
   const step = [1, 2, 5, 10].find(n => n * power >= scale) * power;
   const start = Math.ceil(minimum / step);
   const end = Math.floor(maximum / step);
-  return Array.from({ length: Math.max(0, Math.min(12, end - start + 1)) }, (_, i) => (start + i) * step);
+  return Array.from({ length: Math.max(0, Math.min(density + 2, end - start + 1)) }, (_, i) => (start + i) * step);
 }
 
 export function createGraphWorkspace(host, onChange) {
@@ -33,6 +32,7 @@ export function createGraphWorkspace(host, onChange) {
   const resultsByPage = new WeakMap();
   let results = [], selection = null, snap = null, curveStep = 0, resultId = 0;
   let analysisCurves = [];
+  let width = 800, height = 480;
   const prompt = get('plot-prompt');
   let focusedRow = 0, bound = null, hover = null;
   let drag = null, panFrame = 0, hoverFrame = 0, wheelFrame = 0, wheelWindow = null, status = '';
@@ -149,27 +149,50 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function drawPlot(preserveStatus = false) {
+    const frame = plot.getBoundingClientRect();
+    if (frame.width && frame.height) {
+      width = frame.width;
+      height = frame.height;
+    }
+    plot.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     plot.replaceChildren();
     const { x, y } = scale();
     const { xMin, xMax, yMin, yMax } = data.window;
-    const axisY = Math.min(height - 20, Math.max(17, y(0)));
-    const axisX = Math.min(width - 55, Math.max(7, x(0)));
-    const line = (x1, y1, x2, y2, axis) => plot.append(svg('line', { x1, y1, x2, y2, class: axis ? 'plot-axis' : 'plot-grid' }));
-    const label = (x, y, value) => {
-      const node = svg('text', { x, y, class: 'plot-label' });
+    const axisY = Math.min(height, Math.max(0, y(0)));
+    const axisX = Math.min(width, Math.max(0, x(0)));
+    const line = (x1, y1, x2, y2) => plot.append(svg('line', { x1, y1, x2, y2, class: 'plot-axis' }));
+    const label = (x, y, value, anchor = 'start', axisName = false) => {
+      const node = svg('text', { x, y, 'text-anchor': anchor, class: axisName ? 'plot-label plot-axis-name' : 'plot-label' });
       node.textContent = value;
       plot.append(node);
     };
+    line(0, axisY, width - 5, axisY);
+    line(axisX, height, axisX, 5);
+    plot.append(svg('path', { d: `M${width - 5},${axisY} l-7,-3 v6 Z M${axisX},5 l-3,7 h6 Z`, class: 'plot-axis-tip' }));
+    const tickDensity = pixels => Math.min(30, Math.max(8, Math.round(pixels / 25)));
+    for (const tick of ticks(xMin, xMax, tickDensity(width))) {
+      const px = x(tick);
+      if (px > 5 && px < width - 14) line(px, axisY - 2, px, axisY + 2);
+    }
+    for (const tick of ticks(yMin, yMax, tickDensity(height))) {
+      const py = y(tick);
+      if (py > 14 && py < height - 5) line(axisX - 2, py, axisX + 2, py);
+    }
     for (const tick of ticks(xMin, xMax)) {
-      line(x(tick), 0, x(tick), height, tick === 0);
-      label(Math.min(width - 42, x(tick) + 4), axisY + 15, display(tick));
+      const px = x(tick);
+      if (!tick || px < 25 || px > width - 30 || Math.abs(px - axisX) < 16) continue;
+      line(px, axisY - 3, px, axisY + 3);
+      label(px, axisY + (axisY > height - 22 ? -7 : 16), display(tick), 'middle');
     }
     for (const tick of ticks(yMin, yMax)) {
-      line(0, y(tick), width, y(tick), tick === 0);
-      if (tick !== 0 && y(tick) > 20) label(axisX + 6, y(tick) - 4, display(tick));
+      const py = y(tick);
+      if (!tick || py < 22 || py > height - 10 || Math.abs(py - axisY) < 13) continue;
+      line(axisX - 3, py, axisX + 3, py);
+      const useLeft = axisX > width - 38;
+      label(axisX + (useLeft ? -7 : 7), py + 4, display(tick), useLeft ? 'end' : 'start');
     }
-    label(width - 15, axisY - 7, 'x');
-    label(axisX + 6, 14, 'y');
+    label(width - 10, axisY + (axisY < 19 ? 16 : -7), 'x', 'end', true);
+    label(axisX + (axisX > width - 20 ? -7 : 7), 15, 'y', axisX > width - 20 ? 'end' : 'start', true);
     curves = [];
     const errors = [...compileErrors], outside = [];
     for (const { index, source, fn } of compiled) {
@@ -190,11 +213,12 @@ export function createGraphWorkspace(host, onChange) {
           }
           previous = point;
         }
-        if (!path) errors.push('f' + (index + 1) + ' has no defined points in this x window.');
-        else {
-          const values = samples.filter(point => Number.isFinite(point.y));
-          if (values.every(point => point.y > yMax) || values.every(point => point.y < yMin)) outside.push('f' + (index + 1));
+        if (!path) {
+          errors.push('f' + (index + 1) + ' has no defined points in this x window.');
+          continue;
         }
+        const values = samples.filter(point => Number.isFinite(point.y));
+        if (values.every(point => point.y > yMax) || values.every(point => point.y < yMin)) outside.push('f' + (index + 1));
         plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index, class: 'plot-curve' }));
         const desired = width * (index % 2 === 0 ? 0.68 : 0.36);
         const visible = samples.filter(point => Number.isFinite(point.y) && y(point.y) > 32 && y(point.y) < height - 30 &&
@@ -221,6 +245,11 @@ export function createGraphWorkspace(host, onChange) {
     drawMarker();
     drawTable();
   }
+
+  new ResizeObserver(() => {
+    const frame = plot.getBoundingClientRect();
+    if (data && frame.width && frame.height && (frame.width !== width || frame.height !== height)) drawPlot(true);
+  }).observe(plot);
 
   function navigateFunction(direction, advance = false) {
     const target = focusedRow + direction;
@@ -621,21 +650,33 @@ export function createGraphWorkspace(host, onChange) {
       for (const name of Object.keys(graphWindow)) field(form, name, data.window[name]);
     } else {
       const chosen = selection?.type === 'curve' ? selection.index : focusedRow;
-      const first = field(form, 'Function', (curves.find(curve => curve.index === chosen) ?? curves[0]).index, 'select');
-      if (needsSecond) {
-        const second = field(form, 'Second function', curves.find(curve => curve.index !== Number(first.value)).index, 'select');
-        second.addEventListener('change', () => { curveStep = 0; showAnalysisCurves(form); boundPrompt(); });
+      const firstIndex = (curves.find(curve => curve.index === chosen) ?? curves[0]).index;
+      const autoPair = needsSecond && curves.length === 2;
+      if (autoPair) {
+        for (const [name, index] of [['Function', firstIndex], ['Second function', curves.find(curve => curve.index !== firstIndex).index]]) {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = index;
+          form.append(input);
+        }
+      } else {
+        const first = field(form, 'Function', firstIndex, 'select');
+        if (needsSecond) {
+          const second = field(form, 'Second function', curves.find(curve => curve.index !== firstIndex).index, 'select');
+          second.addEventListener('change', () => { curveStep = 0; showAnalysisCurves(form); boundPrompt(); });
+        }
+        first.addEventListener('change', () => {
+          curveStep = needsSecond ? 2 : 0;
+          showAnalysisCurves(form);
+          if (boundedMode()) boundPrompt();
+        });
       }
-      first.addEventListener('change', () => {
-        curveStep = needsSecond ? 2 : 0;
-        showAnalysisCurves(form);
-        if (boundedMode()) boundPrompt();
-      });
       if (singlePoint) field(form, 'x', (data.window.xMin + data.window.xMax) / 2);
       else {
         field(form, 'Lower bound', data.window.xMin);
         field(form, 'Upper bound', data.window.xMax);
-        curveStep = needsSecond ? 1 : curves.length > 1 && selection?.type !== 'curve' ? 1 : 0;
+        curveStep = autoPair ? 0 : needsSecond || curves.length > 1 && selection?.type !== 'curve' ? 1 : 0;
       }
     }
     const submit = document.createElement('button');
@@ -710,7 +751,7 @@ export function createGraphWorkspace(host, onChange) {
     });
     tool.append(form);
     showAnalysisCurves(form);
-    form.querySelector('input, select').focus({ preventScroll: true });
+    form.querySelector('input:not([type=hidden]), select').focus({ preventScroll: true });
     if (mode === 'trace') form.requestSubmit();
     else if (boundedMode()) boundPrompt();
   }
@@ -776,6 +817,16 @@ export function createGraphWorkspace(host, onChange) {
     };
     drawMarker();
   }
+  function hitMeasurement(event) {
+    const hit = event.target.closest('[data-result-id]:not(.plot-area)');
+    if (hit) return results.find(item => item.id === Number(hit.dataset.resultId));
+    const rect = plot.getBoundingClientRect();
+    const { x, y } = scale();
+    return results.findLast(({ marker }) => marker && Math.hypot(
+      x(marker.x) / width * rect.width + rect.left - event.clientX,
+      y(marker.y) / height * rect.height + rect.top - event.clientY,
+    ) <= 8);
+  }
   plot.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
     if (wheelWindow) {
@@ -785,8 +836,7 @@ export function createGraphWorkspace(host, onChange) {
       wheelWindow = null;
       setWindow(window);
     }
-    const hit = !toolMode && event.target.closest('[data-result-id]:not(.plot-area)');
-    const item = hit && results.find(result => result.id === Number(hit.dataset.resultId));
+    const item = !toolMode && hitMeasurement(event);
     const anchor = item?.marker ?? item?.labelAnchor;
     const { x, y } = scale();
     const offset = item?.labelOffset ?? (anchor ? {
