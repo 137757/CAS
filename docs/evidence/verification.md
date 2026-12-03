@@ -47,6 +47,8 @@ The numerical graph audit verified the intersection of `3x-6x` and `x^2` at `(0,
 
 The input audit exercised all 19 template routes, each digit and letter key, and Shift with every letter. It checked square and nth roots in Calculator and Graphs, dotted multiplication, blank field sizing, and the blinking caret. The Graphs slider workflow checked review and selection of multiple parameters, cancellation, graph refresh, and deletion.
 
+The template typography comparison used printed pages 1–2 and 5–7 of the CAS reference guide. Browser checks cover root sizing during caret movement, the radical over a nested fraction, definite integral height relative to its bounds, limits centred over and under sum and product, and tile fit at desktop and narrow widths. [TI expression templates](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/M_RefGuide/RG_Expression_Templates.htm)
+
 ## Spreadsheet and Data & Statistics
 
 Reviewed the local CAS Reference Guide sections for `invNorm` (printed p. 95), `LinRegMx` (pp. 99–100) and `OneVar` (pp. 128–129), and the official application help for named lists, numeric plot types and normal PDF overlays. These inform the mathematical and document flows. No target-build capture was used to verify the new layout.

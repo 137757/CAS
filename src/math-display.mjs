@@ -1,5 +1,6 @@
 import { format } from './values.mjs';
 import { isBoundSymbol } from './editor.mjs';
+import { mathRadical } from './templates.mjs';
 
 const namespace = 'http://www.w3.org/1998/Math/MathML';
 const binding = { '→': 1, '|': 1, '⇔': 2, '⇒': 2, xor: 3, nor: 3, nand: 3, or: 3.5, and: 4, '=': 5, '<': 5, '>': 5, '≤': 5, '≥': 5, '≠': 5, '+': 10, '-': 10, '.+': 10, '.-': 10, '*': 20, '/': 20, '.*': 20, './': 20, '&': 25, '^': 40, '.^': 40 };
@@ -63,8 +64,8 @@ export function mathDisplay(value, digits, settings = null, variables) {
         return node('mrow', operator('['), table, operator(']'));
       }
       case 'function':
-        if (item.name === 'sqrt') return node('msqrt', render(item.args[0]));
-        if (item.name === 'root' && item.args.length === 2) return node('mroot', render(item.args[0]), render(item.args[1]));
+        if (item.name === 'sqrt') return mathRadical(render(item.args[0]));
+        if (item.name === 'root' && item.args.length === 2) return mathRadical(render(item.args[0]), render(item.args[1]));
         if (item.name === 'abs' && item.args.length === 1) return node('mrow', operator('|'), render(item.args[0]), operator('|'));
         if (item.name === 'log' && item.args.length === 2) {
           return node('mrow', node('msub', node('mi', 'log'), render(item.args[1])), grouped(render(item.args[0])));
