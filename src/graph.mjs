@@ -124,6 +124,10 @@ export function analyzeGraph(kind, fn, other, lower, upper) {
       throw new RangeError('The functions coincide throughout the selected interval.');
     }
     x = numericalSolve(residual, { lower, upper, guess: midpoint });
+    // Bisection can approach the origin without ever sampling it on asymmetric bounds.
+    const roundoff = 4 * Number.EPSILON * Math.max(Math.abs(lower), Math.abs(upper));
+    if (x !== null && x !== 0 && lower <= 0 && upper >= 0 && Math.abs(x) <= roundoff &&
+        residual(x) !== 0 && residual(0) === 0) x = 0;
   } else {
     const sign = kind === 'maximum' ? -1 : 1;
     const objective = t => sign * main(t);
@@ -157,10 +161,11 @@ export function analyzeGraph(kind, fn, other, lower, upper) {
           neighborhoods[i] - y >= (y - center) / 8)) x = null;
     }
   }
-  if (x === null || x === undefined || !Number.isFinite(main(x))) {
+  const y = x == null ? NaN : main(x);
+  if (!Number.isFinite(y)) {
     throw new RangeError('No ' + kind + ' found within these bounds.');
   }
-  return { x, y: kind === 'zero' ? 0 : main(x) };
+  return { x: x === 0 ? 0 : x, y: kind === 'zero' || y === 0 ? 0 : y };
 }
 
 export function graphSnap(curves, point, w, xPerPixel, yPerPixel) {

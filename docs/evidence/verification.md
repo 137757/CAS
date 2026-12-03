@@ -36,3 +36,5 @@ The public HTTPS release passed the complete Chrome and WebKit browser workflows
 The browser workflow checked plot label transforms at 1280 × 900 and 1040 × 760, with the SVG coordinate extent matching the rendered viewport. With two curves, Intersection opened at the lower-bound prompt, highlighted the pair and found `(2, 0)` between the chosen bounds. With three curves, the same command requested two distinct selections before asking for bounds. The bounded-area, label-drag, pan, zoom and document round-trip checks passed in the same run. See the [completed intersection](graphs-intersection.png).
 
 The standalone build was regenerated and its packaged HTML was checked for the updated graph code. Its JavaScriptCore calculation check returned the exact result `1/3`. The graph workflow was exercised in Chromium.
+
+The origin regression checks that `-3x` and `x²` return exactly `(0, 0)` with asymmetric bounds and either function order. It also checks the second intersection at `(-3, 9)` and a separate intersection at `(1e-20, 1e-20)`.

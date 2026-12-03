@@ -156,6 +156,13 @@ test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
   const f = build('x^2-4'), g = build('x-2');
   near(analyzeGraph('zero', f, null, 1, 3).x, 2);
   near(analyzeGraph('intersection', f, g, 1, 3).x, 2);
+  const parabola = build('x^2'), line = build('-3x');
+  assert.deepEqual(analyzeGraph('intersection', parabola, line, -0.79, 0.56), { x: 0, y: 0 });
+  assert.deepEqual(analyzeGraph('intersection', line, parabola, -0.71, 0.42), { x: 0, y: 0 });
+  assert.deepEqual(analyzeGraph('intersection', parabola, line, -4, -2), { x: -3, y: 9 });
+  const small = analyzeGraph('intersection', build('x'), build('1e-20'), -0.79, 0.56);
+  near(small.x, 1e-20, 1e-32);
+  near(small.y, 1e-20, 1e-32);
   near(analyzeGraph('minimum', f, null, -1, 1).x, 0, 1e-7);
   near(analyzeGraph('maximum', build('-(x-2)^2+3'), null, 0, 4).y, 3);
   assert.deepEqual(analyzeGraph('maximum', build('4-x^2'), null, -1.99, 2.01), { x: 0, y: 4 });
