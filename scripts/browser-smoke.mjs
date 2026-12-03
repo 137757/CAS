@@ -381,14 +381,16 @@ try {
   await entry.press('Tab');
   await page.keyboard.type('27');
   await entry.press('Enter');
-  await result('3').waitFor();
+  await page.getByRole('button', { name: 'Recall expression root[3](27)', exact: true }).waitFor();
   await entry.fill('root[□](□)');
-  const rootHeight = (await rootTemplate.boundingBox()).height;
+  await rootTemplate.waitFor();
+  const measureRootHeight = () => page.evaluate(() => document.querySelector('#template-preview mroot').getBoundingClientRect().height);
+  const rootHeight = await measureRootHeight();
   for (const [start, end] of [[5, 6], [8, 9]]) {
     await entry.evaluate((field, range) => field.setSelectionRange(...range), [start, end]);
     await page.waitForFunction(range => Boolean(document.querySelector(
       `#template-preview [data-math-slot="${range.join(':')}"] .math-caret-anchor`)), [start, end]);
-    assert.ok(Math.abs((await rootTemplate.boundingBox()).height - rootHeight) < 1);
+    assert.ok(Math.abs((await measureRootHeight()) - rootHeight) < 1);
   }
   await entry.fill('sqrt((1)/(2)+root[3](8))');
   assert.ok(await page.locator('#template-preview msqrt').evaluate(root => {
