@@ -146,7 +146,11 @@ export function analyzeGraph(kind, fn, other, lower, upper) {
       x = (a + b) / 2;
       const sampled = candidates[0][1];
       if (sampled.y === objective(x)) x = sampled.x;
-      const step = (upper - lower) / 4096, center = objective(x);
+      const step = (upper - lower) / 4096;
+      // Floating-point evaluation can make a symmetric turning point look flat near zero.
+      if (lower < 0 && upper > 0 && Math.abs(x) < step / 10000 &&
+          objective(0) <= objective(x) && objective(-step) === objective(step)) x = 0;
+      const center = objective(x);
       const sides = [x - step, x + step].map(objective);
       const neighborhoods = [x - 2 * step, x + 2 * step].map(objective);
       if (!sides.every((y, i) => Number.isFinite(y) && y >= center &&
