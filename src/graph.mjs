@@ -1,5 +1,5 @@
 import { numericalIntegrate } from './calculus.mjs';
-import { calculate } from './engine.mjs';
+import { calculate, commands } from './engine.mjs';
 import { numericalSolve } from './numerical-solver.mjs';
 import { approximate, numeric, real } from './numbers.mjs';
 import { parse } from './parser.mjs';
@@ -17,20 +17,58 @@ export function graphScope(expressions, variables) {
   for (const [i, source] of expressions.entries()) {
     if (!source.trim()) continue;
     try {
-      const [body, ...extra] = parse(source);
-      if (!body || extra.length || ['define', 'store', 'assign', 'defineCallable', 'statement'].includes(body.type)) continue;
+      const body = graphExpression(source, variables);
       scope['f' + (i + 1)] = { type: 'callable', kind: 'func', params: ['x'], body };
     } catch { /* The plotting pass reports the invalid entry on its own row. */ }
   }
   return scope;
 }
 
-function graphExpression(source) {
-  const [expression, ...extra] = parse(source);
+function graphExpression(source, variables) {
+  const expanded = variables === undefined ? source : source.replace(
+    /"(?:[^"\\]|\\.)*(?:"|$)|[\p{L}_][\p{L}\p{M}\d_.]*/gu,
+    (word, offset) => {
+      const name = word.toLowerCase();
+      const grouping = /^\s*\(/.test(source.slice(offset + word.length));
+      if (!grouping && /^[a-wyz]x$/.test(name) && !Object.hasOwn(variables, name)) return word[0] + '*' + word[1];
+      if (grouping && /^[a-z]$/.test(name) && !Object.hasOwn(commands, name) &&
+          variables[name]?.type !== 'callable') return word + '*';
+      return word;
+    },
+  );
+  const [expression, ...extra] = parse(expanded);
   if (!expression || extra.length || ['define', 'store', 'assign', 'defineCallable', 'statement'].includes(expression.type)) {
     throw new TypeError('Enter one mathematical expression.');
   }
   return expression;
+}
+
+export function graphParameters(source, variables, settings) {
+  const scope = { ...variables };
+  delete scope.x;
+  const expression = graphExpression(source, scope);
+  const names = new Set();
+  const visited = new Set();
+  function collect(value, local) {
+    if (!value || typeof value !== 'object') return;
+    const { type, name } = value;
+    if (['symbol', 'name'].includes(type) && validSliderName(name) &&
+        !Object.hasOwn(scope, name) && !local.has(name)) names.add(name);
+    if (type === 'call' && scope[name]?.type === 'callable' && !visited.has(name)) {
+      visited.add(name);
+      collect(scope[name].body, new Set(scope[name].params));
+    }
+    for (const child of Object.values(value)) collect(child, local);
+  }
+  try {
+    const { result } = calculate({ source, variables: scope, settings }, [expression], true);
+    collect(result, new Set());
+  } catch (error) {
+    // Functions such as floor and normPdf only evaluate with numeric arguments.
+    if (!(error instanceof TypeError) || !/numeric.*argument/i.test(error.message)) throw error;
+    collect(expression, new Set());
+  }
+  return [...names];
 }
 
 export function graphNumber(source, variables, settings) {
@@ -39,9 +77,11 @@ export function graphNumber(source, variables, settings) {
   return real(result);
 }
 
+const validSliderName = name => typeof name === 'string' && /^[a-z][a-z0-9_]{0,23}$/.test(name) &&
+  !/^(x|e|i|pi|infinity|true|false|ans|f[1-8]|constructor|prototype|tostring|valueof|hasownproperty)$/.test(name);
+
 export function validSlider(slider) {
-  return slider && typeof slider.name === 'string' && /^[a-z][a-z0-9_]{0,23}$/.test(slider.name) &&
-    !/^(x|e|i|pi|ans|f[1-8]|constructor|prototype|tostring|valueof|hasownproperty)$/.test(slider.name) &&
+  return slider && validSliderName(slider.name) &&
     ['minimum', 'maximum', 'step', 'value'].every(key => Number.isFinite(slider[key])) &&
     slider.minimum < slider.maximum && slider.step > 0 && slider.step <= slider.maximum - slider.minimum &&
     slider.value >= slider.minimum && slider.value <= slider.maximum;
@@ -60,7 +100,7 @@ export function zoomWindow(window, u, v, factor, horizontal = false) {
 }
 
 export function graphFunction(source, variables, settings) {
-  const expression = graphExpression(source);
+  const expression = graphExpression(source, variables);
   const args = { source, forceApproximate: true, settings, variables: { ...variables } };
   return x => {
     args.variables.x = approximate(x);

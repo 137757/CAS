@@ -6,7 +6,7 @@ import { format } from './values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields } from './menus.mjs';
 
-import { calculatorSpelling, editText, expressionTokens } from './editor.mjs';
+import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from './editor.mjs';
 import { createGraphWorkspace } from './graph-workspace.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
 import { graphWindow, validWindow } from './graph.mjs';
@@ -84,7 +84,7 @@ function drawHistory(rows, digits, variables) {
             symbol.textContent = token.display;
             button.append(symbol);
           }
-        } else button.textContent = value;
+        } else button.textContent = side ? value : calculatorDisplay(value);
       }
       line.append(button);
     }
@@ -183,9 +183,15 @@ function drawExpression(variables) {
   paintedEnd = state.end;
   const fragment = document.createDocumentFragment();
   for (const { text, display, command, matched, active, bound } of expressionTokens(state.input, state.start, variables)) {
-    if (!command && !matched && !bound) { fragment.append(text); continue; }
+    if (!command && !matched && !bound && display === text) { fragment.append(text); continue; }
     const span = document.createElement('span');
-    span.textContent = display;
+    if (display !== text) {
+      span.classList.add('input-glyph');
+      span.dataset.source = text;
+      const glyph = document.createElement('span');
+      glyph.textContent = display;
+      span.append(glyph);
+    } else span.textContent = display;
     if (bound) span.classList.add('bound-symbol');
     if (command) span.classList.add('recognized-command');
     if (matched) span.classList.add('matching-bracket');
@@ -572,6 +578,10 @@ function escape() {
 }
 
 function insertCommand(name) {
+  if (['sqrt', 'root'].includes(name.toLowerCase())) {
+    named('template:' + name.toLowerCase());
+    return;
+  }
   const selected = state.input.slice(state.start, state.end);
   const content = selected === '□' || onGraph() ? '' : selected;
   insert(name + '(' + content + ')', name.length + content.length + 1);
@@ -869,6 +879,12 @@ entry.addEventListener('select', syncEntrySelection);
 entry.addEventListener('pointerup', syncEntrySelection);
 entry.addEventListener('keyup', syncEntrySelection);
 entry.addEventListener('beforeinput', event => {
+  if (!event.isComposing && event.inputType === 'insertText' && event.data === '√') {
+    event.preventDefault();
+    syncEntrySelection();
+    named('template:sqrt');
+    return;
+  }
   if (!event.isComposing && event.inputType === 'insertText' && event.data === '^') {
     event.preventDefault();
     syncEntrySelection();
@@ -933,7 +949,7 @@ document.addEventListener('keydown', event => {
 const physicalKeys = new Map([
   ['=', 'equal'], ['^', 'power'], ['*', 'multiply'], ['/', 'divide'], ['+', 'plus'],
   ['-', 'minus'], ['(', 'left-paren'], [')', 'right-paren'], ['.', 'point'], [',', 'comma'],
-  ['−', 'minus'], ['×', 'multiply'], ['÷', 'divide'], ['π', 'pi'], ['²', 'square'],
+  ['−', 'minus'], ['×', 'multiply'], ['·', 'multiply'], ['÷', 'divide'], ['π', 'pi'], ['²', 'square'],
   ['[', 'left-paren'], [']', 'left-paren'], ['{', 'right-paren'], ['}', 'right-paren'],
   ['<', 'equal'], ['>', 'equal'], ['≤', 'equal'], ['≥', 'equal'], ['≠', 'equal'],
   [':', 'statement'], ['|', 'symbols'], ['Control', 'ctrl'], ['Meta', 'ctrl'], ['Shift', 'shift'],

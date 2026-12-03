@@ -1,4 +1,4 @@
-import { calculatorSpelling, expressionBefore, expressionTokens } from './editor.mjs';
+import { calculatorDisplay, expressionBefore, expressionTokens } from './editor.mjs';
 
 const namespace = 'http://www.w3.org/1998/Math/MathML';
 const node = (tag, ...contents) => {
@@ -78,7 +78,7 @@ function group(input, start) {
 
 export function templateRegions(input, from = 0, to = input.length) {
   const regions = [];
-  const pattern = /"(?:[^"\\]|\\.)*(?:"|$)|(?:\b(root|d|log|limit|system|sqrt|abs|piecewise)|[∫∑∏])(?=[[(])|[\p{L}\d_.□]+\^|\b[a-z]_\d+\b|[([{]/giu;
+  const pattern = /"(?:[^"\\]|\\.)*(?:"|$)|(?:\b(root|d|log|limit|system|sqrt|abs|piecewise)|[√∫∑∏])(?=[[(])|[\p{L}\d_.□]+\^|\b[a-z]_\d+\b|[([{]/giu;
   const section = input.slice(0, to);
   pattern.lastIndex = from;
   const powerEnd = exponent => {
@@ -132,7 +132,7 @@ export function templateRegions(input, from = 0, to = input.length) {
       if (!first) continue;
       const second = input[opening] === '[' && input[first.end] === '(' ? group(input, first.end) : null;
       end = second?.end ?? first.end;
-      kind = ({ '∫': 'integral', '∑': 'sum', '∏': 'product', d: 'derivative', abs: 'absolute' })[name] ?? name;
+      kind = ({ '√': 'sqrt', '∫': 'integral', '∑': 'sum', '∏': 'product', d: 'derivative', abs: 'absolute' })[name] ?? name;
       fields = first.fields;
       if (second) {
         fields = [...fields, ...second.fields];
@@ -228,7 +228,15 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
     element.setAttribute(attribute, start + ':' + end);
     return element;
   };
-  const displaySource = calculatorSpelling(source);
+  const emptyField = (start, end) => {
+    const box = sourceRange(node('mspace'), start, end, 'data-math-text');
+    box.setAttribute('width', '.65em');
+    box.setAttribute('height', '.84em');
+    box.setAttribute('depth', '.12em');
+    box.classList.add('math-empty');
+    return box;
+  };
+  const displaySource = calculatorDisplay(source);
   const highlights = expressionTokens(source, cursor, variables)
     .filter(token => token.bound || cursor >= 0 && (token.command || token.matched));
   const highlightEdges = highlights.flatMap(token => [token.at, token.at + token.text.length]);
@@ -251,13 +259,13 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
       const tail = boundaries[index + 1];
       if (tail === undefined) continue;
       const text = source.slice(position, tail);
-      const part = sourceRange(node('mtext', text === '□' ? ' ' : displaySource.slice(position, tail)), position, tail, 'data-math-text');
+      const part = text === '□' ? emptyField(position, tail)
+        : sourceRange(node('mtext', displaySource.slice(position, tail)), position, tail, 'data-math-text');
       const highlight = highlights.find(token => token.at <= position && tail <= token.at + token.text.length);
       if (highlight?.command) part.classList.add('recognized-command');
       if (highlight?.active) part.classList.add('active-command');
       if (highlight?.matched) part.classList.add('matching-bracket');
       if (highlight?.bound) part.classList.add('bound-symbol');
-      if (text === '□') part.classList.add('math-empty');
       if (position >= cursor && tail <= selectionEnd) part.classList.add('math-selected');
       parts.push(part);
     }
@@ -273,7 +281,9 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
         const field = region.fields[index];
         if (!field) return node('mtext', ' ');
         const [left, right] = field;
-        const slot = sourceRange(node('mrow', ...render(left, right, depth + 1)), left, right, 'data-math-slot');
+        const pieces = render(left, right, depth + 1);
+        if (left === right) pieces.push(emptyField(left, right));
+        const slot = sourceRange(node('mrow', ...pieces), left, right, 'data-math-slot');
         return slot;
       }, region.fields.length).firstChild;
       if (region.kind === 'subscript' && highlights.some(token => token.bound && token.at === region.start)) {
@@ -292,27 +302,34 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
 
 export function paintMathEntry(preview, input, variables) {
   const { value, selectionStart: start, selectionEnd: end } = input;
-  preview.replaceChildren(spatialExpression(value, start, end, variables));
+  const math = spatialExpression(value, start, end, variables);
+  const previous = preview.querySelector('math');
+  if (previous) previous.replaceWith(math);
+  else preview.prepend(math);
+  let caret = preview.querySelector('.math-edit-caret');
   const anchor = preview.querySelector('.math-caret-anchor') ??
     (start === end ? [...preview.querySelectorAll('[data-math-slot]')].findLast(slot => {
       const [left, right] = slot.dataset.mathSlot.split(':').map(Number);
       return start >= left && start <= right;
     }) : null);
   const visible = anchor ?? preview.querySelector('.math-selected');
-  if (!visible) return;
+  if (!visible) { caret?.remove(); return; }
   const frame = preview.getBoundingClientRect();
   const rect = visible.getBoundingClientRect();
   if (rect.right > frame.right - 12) preview.scrollLeft += rect.right - frame.right + 12;
   else if (rect.left < frame.left + 6) preview.scrollLeft -= frame.left + 6 - rect.left;
-  if (!anchor) return;
+  if (!anchor) { caret?.remove(); return; }
   const position = anchor.getBoundingClientRect();
-  const caret = document.createElement('span');
-  caret.className = 'math-edit-caret';
-  caret.setAttribute('aria-hidden', 'true');
-  caret.style.left = (position.left - frame.left + preview.scrollLeft) + 'px';
+  if (!caret) {
+    caret = document.createElement('span');
+    caret.className = 'math-edit-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    preview.append(caret);
+  }
+  const inset = value[start] === '□' ? 3 : 0;
+  caret.style.left = (position.left - frame.left + preview.scrollLeft + inset) + 'px';
   caret.style.top = (position.top - frame.top + preview.scrollTop) + 'px';
   caret.style.height = Math.max(8, position.height) + 'px';
-  preview.append(caret);
 }
 
 export function mathClickSelection(event, source) {
