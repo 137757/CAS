@@ -21,15 +21,8 @@ const gap = () => {
 };
 
 export function mathRadical(content, degree) {
-  const body = node('mrow', content);
-  body.classList.add('radical-body');
   const index = degree && padded(node('mrow', degree, gap()), { voffset: '-.075em' });
-  const radical = degree ? node('mroot', body, index) : node('msqrt', body);
-  // Leave the native stretch metrics in place for tall and nested radicands.
-  if (!body.querySelector('mfrac, mroot, msqrt, mtable, msub, msup, msubsup, munderover')) {
-    radical.classList.add('radical-compact');
-  }
-  return radical;
+  return degree ? node('mroot', content, index) : node('msqrt', content);
 }
 
 function integralSign(definite) {
@@ -272,7 +265,7 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
   };
   const displaySource = calculatorDisplay(source);
   const highlights = expressionTokens(source, cursor, variables)
-    .filter(token => token.bound || cursor >= 0 && (token.command || token.matched));
+    .filter(token => token.text === '□' || token.bound || cursor >= 0 && (token.command || token.matched));
   const highlightEdges = highlights.flatMap(token => [token.at, token.at + token.text.length]);
   const boxCaret = source.slice(cursor, selectionEnd) === '□';
   let anchorPlaced = false;
