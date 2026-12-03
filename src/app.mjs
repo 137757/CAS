@@ -1107,7 +1107,7 @@ if (native) {
   native.open = openDocument;
   native.report = message => { $('message').textContent = message; };
 } else if ('serviceWorker' in navigator) {
-  fetch('./offline.js', { method: 'HEAD' }).then(response => {
-    if (response.ok) return navigator.serviceWorker.register('./offline.js');
+  fetch('./offline.js', { method: 'HEAD', cache: 'no-cache' }).then(response => {
+    if (response.ok) return navigator.serviceWorker.register('./offline.js', { updateViaCache: 'none' });
   }).catch(() => {});
 }
