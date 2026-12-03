@@ -521,6 +521,7 @@ try {
   assert.equal(await page.locator('.plot-bound').count(), 0);
   assert.equal(await page.locator('.plot-curve.analysis-selected').count(), 0);
   assert.match(await page.locator('#graph-output').textContent(), /Intersection · \(2, 0\)/);
+  await checkPlotScale();
   if (process.env.STUDY_CAS_GRAPH_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_GRAPH_SCREENSHOT });
   const label = page.locator('.plot-coordinate').last();
   const labelId = await label.getAttribute('data-result-id');
