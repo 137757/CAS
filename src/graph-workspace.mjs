@@ -1,10 +1,11 @@
-import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
 import { calculatorSpelling, editText } from './editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
+const graphDefinition = value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, ''));
 const svg = (tag, attrs) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -25,6 +26,8 @@ export function createGraphWorkspace(host, onChange) {
   const plot = get('plot'), table = get('graph-table'), expressions = get('graph-expressions');
   const tool = get('graph-tool'), output = get('graph-output');
   const sliders = get('graph-sliders'), sliderDialog = get('slider-dialog');
+  const createSliders = get('create-sliders-dialog'), sliderOptions = get('create-sliders-options');
+  const createForm = createSliders.querySelector('form');
   let data, variables, settings, active, curves = [], toolMode = '', traceMarker = null, showTable = false;
   const display = value => graphDisplay(value, settings?.graphDecimals);
   const coordinate = ({ x, y }) => '(' + display(x) + ', ' + display(y) + ')';
@@ -137,10 +140,7 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function compileCurves() {
-    const scope = graphScope(data.expressions, {
-      ...variables,
-      ...Object.fromEntries((data.sliders ?? []).map(slider => [slider.name, approximate(slider.value)])),
-    });
+    const scope = expressionScope(data.expressions);
     compiled = [];
     compileErrors = [];
     for (const [index, source] of data.expressions.entries()) {
@@ -148,6 +148,13 @@ export function createGraphWorkspace(host, onChange) {
       try { compiled.push({ index, fn: graphFunction(source, scope, settings), source }); }
       catch (error) { compileErrors.push('f' + (index + 1) + ' · ' + error.message); }
     }
+  }
+
+  function expressionScope(definitions) {
+    return graphScope(definitions, {
+      ...variables,
+      ...Object.fromEntries((data.sliders ?? []).map(slider => [slider.name, approximate(slider.value)])),
+    });
   }
 
   function drawPlot(preserveStatus = false) {
@@ -361,6 +368,11 @@ export function createGraphWorkspace(host, onChange) {
         selectFunctionRange(input, ...range);
       });
       input.addEventListener('beforeinput', event => {
+        if (!event.isComposing && event.data === '√' && event.inputType === 'insertText') {
+          event.preventDefault();
+          insert('sqrt(□)', 5);
+          return;
+        }
         if (!event.isComposing && event.data === '^' && event.inputType === 'insertText') {
           event.preventDefault();
           insertFunctionTemplate('power');
@@ -392,8 +404,7 @@ export function createGraphWorkspace(host, onChange) {
       row.append(label);
       row.addEventListener('submit', event => {
         event.preventDefault();
-        commit();
-        if (input.value.trim() && data.expressions[index + 1] === '') navigateFunction(1);
+        confirmFunction();
       });
       expressions.append(row);
     }
@@ -467,6 +478,23 @@ export function createGraphWorkspace(host, onChange) {
     selectObject({ type: 'slider', name: slider.name });
   });
 
+  function updateSliderChoices() {
+    const count = sliderOptions.querySelectorAll(':checked').length;
+    createForm.querySelector('[value=apply]').disabled = !count || count + (data.sliders?.length ?? 0) > 8;
+  }
+  createForm.addEventListener('change', updateSliderChoices);
+  createForm.addEventListener('submit', event => {
+    if (event.submitter?.value === 'cancel') return;
+    event.preventDefault();
+    const names = new FormData(createForm).getAll('variable');
+    const additions = names.map(name => ({ name, minimum: -5, maximum: 5, step: 0.1, value: 1 }));
+    createSliders.close('apply');
+    finishFunction([...(data.sliders ?? []), ...additions]);
+  });
+  createSliders.addEventListener('close', () => {
+    if (createSliders.returnValue !== 'apply') focus();
+  });
+
   function focus() { selected()?.focus({ preventScroll: true }); }
   function insert(text, offset = text.length) {
     const input = selected();
@@ -490,11 +518,53 @@ export function createGraphWorkspace(host, onChange) {
     focus();
   }
 
-  function commit(values = [...expressions.querySelectorAll('input')].map(input => input.value)) {
-    const normalized = values.map(value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, '')));
-    if (normalized.some((value, i) => value !== data.expressions[i]) || normalized.length !== data.expressions.length) {
-      onChange({ ...data, expressions: normalized });
+  const definitions = () => [...expressions.querySelectorAll('input')].map(input => input.value);
+  function commit(values = definitions(), sliders = data.sliders) {
+    const normalized = values.map(graphDefinition);
+    if (sliders !== data.sliders || normalized.some((value, i) => value !== data.expressions[i]) ||
+        normalized.length !== data.expressions.length) {
+      onChange({ ...data, expressions: normalized, ...(sliders ? { sliders } : {}) });
     } else drawPlot();
+  }
+
+  function finishFunction(sliders) {
+    const advance = selected().value.trim() && data.expressions[focusedRow + 1] === '';
+    commit(undefined, sliders);
+    if (advance) navigateFunction(1);
+    else focus();
+  }
+
+  function confirmFunction() {
+    const draft = definitions().map(graphDefinition);
+    const input = selected();
+    const blank = input.value.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
+    if (blank >= 0) {
+      setStatus('Fill each template field before plotting.');
+      selectFunctionRange(input, blank, blank + 1);
+      return;
+    }
+    let names = [];
+    if (draft[focusedRow]) {
+      try { names = graphParameters(draft[focusedRow], expressionScope(draft), settings); }
+      catch { /* The graph reports invalid expressions through its normal error display. */ }
+    }
+    if (!names.length) { finishFunction(); return; }
+    const available = 8 - (data.sliders?.length ?? 0);
+    if (!available) { setStatus('This page already has eight sliders.'); return; }
+    sliderOptions.replaceChildren(...names.map((name, index) => {
+      const choice = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'variable';
+      checkbox.value = name;
+      checkbox.checked = index < available;
+      choice.append(checkbox, name);
+      return choice;
+    }));
+    updateSliderChoices();
+    createSliders.returnValue = '';
+    createSliders.showModal();
+    sliderOptions.querySelector('input').focus();
   }
 
   function render(graph, currentVariables, currentSettings, pageId) {
@@ -997,7 +1067,7 @@ export function createGraphWorkspace(host, onChange) {
     confirm() {
       const form = tool.querySelector('form');
       if (form && tool.contains(document.activeElement)) form.requestSubmit();
-      else { commit(); focus(); }
+      else confirmFunction();
     },
     edit(action) {
       if (action === 'delete' && (document.activeElement === plot || document.activeElement.closest('#graph-sliders')) && deleteSelection()) return;
