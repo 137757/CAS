@@ -14,7 +14,8 @@ for (const file of files) {
 await mkdir(new URL('dist/src/', root), { recursive: true });
 for (const file of files) await cp(new URL(file, root), new URL('dist/' + file, root));
 await cp(new URL('LICENSE', root), new URL('dist/LICENSE', root));
-const offline = readFileSync(new URL('scripts/offline.js', root), 'utf8')
-  .replace('BUILD_ID', hash.digest('hex').slice(0, 16))
+const offlineSource = readFileSync(new URL('scripts/offline.js', root), 'utf8');
+const offline = offlineSource
+  .replace('BUILD_ID', hash.update(offlineSource).digest('hex').slice(0, 16))
   .replace('BUILD_FILES', JSON.stringify(['./', ...files.map(file => './' + file)]));
 await writeFile(new URL('dist/offline.js', root), offline);

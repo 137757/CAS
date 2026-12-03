@@ -282,5 +282,19 @@
     "kind": "image",
     "note": "Actual TI product photo, visually inspected. Perspective view only, not a geometry template.",
     "filename": "15-physical-cas-photo.jpg"
+  },
+  {
+    "id": "ti-graph-bounds",
+    "title": "Finding Graphs points of interest and bounds",
+    "url": "https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/21770",
+    "kind": "html",
+    "note": "Official TI knowledge base. Reviewed calculator steps and screenshots where available."
+  },
+  {
+    "id": "ti-binom-menu",
+    "title": "Calculator binomial distributions and D/E accelerators",
+    "url": "https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/29570",
+    "kind": "html",
+    "note": "Official TI knowledge base. Reviewed calculator steps and screenshots where available."
   }
 ]

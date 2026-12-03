@@ -1,62 +1,133 @@
-// Numbered routes are limited to source-confirmed accelerators.
 const command = (label, name, key) => ({ label, command: name, key });
 const action = (label, name, key) => ({ label, action: name, key });
 const group = (label, items, key) => ({ label, items, key });
+const unavailable = (label, key) => ({ label, key, unavailable: true });
+
+export const distributionFields = {
+  normPdf: [['x'], ['μ', '0'], ['σ', '1']],
+  normCdf: [['Lower bound', '-∞'], ['Upper bound'], ['μ', '0'], ['σ', '1']],
+  invNorm: [['Area'], ['μ', '0'], ['σ', '1']],
+  zInterval_1Prop: [['Successes'], ['Sample size'], ['Confidence level', '0.95']],
+  binomPdf: [['Number of trials'], ['Probability of success'], ['x', '']],
+  binomCdf: [['Number of trials'], ['Probability of success'], ['Lower bound', ''], ['Upper bound', '']],
+  invBinom: [['Cumulative probability'], ['Number of trials'], ['Probability of success']],
+  invBinomN: [['Cumulative probability'], ['Probability of success'], ['Number of successes']],
+};
+const distributions = group('Distributions', [
+  action('Normal Pdf…', 'distribution:normPdf', '1'), action('Normal Cdf…', 'distribution:normCdf', '2'),
+  action('Inverse Normal…', 'distribution:invNorm', '3'),
+  unavailable('t Pdf…', '4'), unavailable('t Cdf…', '5'), unavailable('Inverse t…', '6'),
+  unavailable('χ² Pdf…', '7'), unavailable('χ² Cdf…', '8'), unavailable('Inverse χ²…', '9'),
+  action('Binomial Pdf…', 'distribution:binomPdf', 'A'), action('Binomial Cdf…', 'distribution:binomCdf', 'B'),
+  action('Inverse Binomial…', 'distribution:invBinom', 'C'), action('Inverse Binomial N…', 'distribution:invBinomN', 'D'),
+  unavailable('F Pdf…', 'E'), unavailable('F Cdf…', 'F'), unavailable('Inverse F…', 'G'),
+  unavailable('Geometric Pdf…', 'H'), unavailable('Geometric Cdf…', 'I'),
+  unavailable('Poisson Pdf…', 'J'), unavailable('Poisson Cdf…', 'K'),
+], '5');
 
 export const calculatorMenu = [
-  group('Actions', [action('Clear History', 'clear'), action('Undo Clear History', 'undo')], '1'),
+  group('Actions', [
+    action('Define', 'emit:Define ', '1'), action('Delete Variable', 'template:delete-variable'),
+    action('Clear History', 'clear'), action('Undo Clear History', 'undo')
+  ], '1'),
   group('Number', [
-    action('Convert to Decimal', 'convert-decimal', '1'),
-    command('Least Common Multiple', 'lcm'), command('Greatest Common Divisor', 'gcd'),
-    command('Round', 'round'), command('Floor', 'floor'), command('Ceiling', 'ceiling'),
+    action('Convert to Decimal', 'convert-decimal', '1'), unavailable('Approximate to Fraction', '2'),
+    command('Factor', 'factor', '3'), command('Least Common Multiple', 'lcm', '4'), command('Greatest Common Divisor', 'gcd', '5'),
+    unavailable('Remainder', '6'), unavailable('Fraction Tools', '7'), group('Number Tools', [
+      command('Round', 'round'), command('Floor', 'floor'), command('Ceiling', 'ceiling'),
+    ], '8'), unavailable('Complex Number Tools', '9'),
   ], '2'),
   group('Algebra', [
-    command('Solve', 'solve', '1'), command('Factor', 'factor'), command('Expand', 'expand'),
-    command('Zeros', 'zeros'), command('Numerical Solve', 'nSolve'),
-    group('Solve System of Equations', [command('Solve System', 'solve'), command('Solve Linear System', 'linSolve')]),
+    command('Solve', 'solve', '1'), command('Factor', 'factor', '2'), command('Expand', 'expand', '3'),
+    command('Zeros', 'zeros', '4'), command('Complete the Square', 'completeSquare', '5'), command('Numerical Solve', 'nSolve', '6'),
+    group('Solve System of Equations', [action('Solve System', 'solve-system', '1'), action('Solve Linear System', 'linear-system', '2')], '7'),
     group('Polynomial Tools', [
       command('Polynomial Roots', 'polyRoots'), command('Polynomial Coefficients', 'polyCoeffs'),
       command('Polynomial Degree', 'polyDegree'), command('Polynomial Evaluation', 'polyEval'),
       command('Polynomial Quotient', 'polyQuotient'), command('Polynomial Remainder', 'polyRemainder'),
-    ]),
-    group('Complex', [command('Solve', 'cSolve'), command('Zeros', 'cZeros'), command('Polynomial Roots', 'cPolyRoots')]),
+    ], '8'),
+    unavailable('Fraction Tools', '9'), unavailable('Convert Expression', 'A'), unavailable('Trigonometry', 'B'),
+    group('Complex', [command('Solve', 'cSolve'), command('Zeros', 'cZeros'), command('Polynomial Roots', 'cPolyRoots')], 'C'),
+    unavailable('Extract', 'D'),
   ], '3'),
-  group('Calculus', [command('Derivative', 'd'), command('Integral', 'integral')], '4'),
-  group('Probability', [action('Factorial', 'emit:!'), command('Permutations', 'nPr'), command('Combinations', 'nCr')], '5'),
-  group('Statistics', [group('List Math', [
-    command('Mean', 'mean'), command('Median', 'median'), command('Sum', 'sum'), command('Product', 'product'),
-    command('Sample Standard Deviation', 'stDevSamp'), command('Population Standard Deviation', 'stDevPop'),
-    command('Sample Variance', 'varSamp'), command('Population Variance', 'varPop'),
-  ])], '6'),
+  group('Calculus', [
+    action('Derivative', 'template:derivative', '1'), action('Derivative at a Point', 'template:point-derivative', '2'),
+    action('Integral', 'template:definite', '3'), command('Limit', 'limit', '4'), action('Sum', 'template:sum', '5'), action('Product', 'template:product', '6'),
+    command('Function Minimum', 'fMin', '7'), command('Function Maximum', 'fMax', '8'), command('Tangent Line', 'tangentLine', '9'),
+    command('Normal Line', 'normalLine', 'A'), unavailable('Arc Length', 'B'), unavailable('Series', 'C'),
+    unavailable('Differential Equation Solver', 'D'), unavailable('Implicit Differentiation', 'E'), group('Numerical Calculations', [
+      command('Numerical Derivative', 'nDerivative'), command('Numerical Integral', 'nInt'),
+      command('Numerical Function Minimum', 'nfMin'), command('Numerical Function Maximum', 'nfMax'),
+    ], 'F'),
+  ], '4'),
+  group('Probability', [
+    action('Factorial', 'emit:!', '1'), command('Permutations', 'nPr', '2'), command('Combinations', 'nCr', '3'),
+    group('Random', [
+      command('Number', 'rand'), command('Integer', 'randInt'), command('Normal', 'randNorm'), command('Binomial', 'randBin'),
+    ], '4'), distributions,
+  ], '5'),
+  group('Statistics', [
+    unavailable('Stat Calculations', '1'), unavailable('Stat Results', '2'),
+    group('List Math', [
+      command('Mean', 'mean'), command('Median', 'median'), command('Sum', 'sum'), command('Product', 'product'),
+      command('Sample Standard Deviation', 'stDevSamp'), command('Population Standard Deviation', 'stDevPop'),
+      command('Sample Variance', 'varSamp'), command('Population Variance', 'varPop'),
+    ], '3'),
+    unavailable('List Operations', '4'), distributions,
+    group('Confidence Intervals', [
+      unavailable('z Interval', '1'), unavailable('t Interval', '2'), unavailable('2-Sample z Interval', '3'),
+      unavailable('2-Sample t Interval', '4'), action('1-Prop z Interval', 'distribution:zInterval_1Prop', '5'),
+      unavailable('2-Prop z Interval', '6'),
+    ], '6'), unavailable('Stat Tests', '7'),
+  ], '6'),
   group('Matrix & Vector', [
-    command('Determinant', 'det'), action('Transpose', 'emit:ᵀ'),
-    command('Row-Echelon Form', 'ref'), command('Reduced Row-Echelon Form', 'rref'),
-    command('Simultaneous', 'simult'), command('Identity', 'identity'),
+    action('Create', 'template:matrix', '1'),
+    action('Transpose', 'emit:ᵀ', '2'), command('Determinant', 'det', '3'),
+    command('Row-Echelon Form', 'ref', '4'), command('Reduced Row-Echelon Form', 'rref', '5'),
+    command('Simultaneous', 'simult', '6'), command('Identity', 'identity'),
     command('Dot Product', 'dotP'), command('Cross Product', 'crossP'),
     command('Norm', 'norm'), command('Unit Vector', 'unitV'),
   ], '7'),
+  unavailable('Finance', '8'), unavailable('Functions & Programs', '9'),
+];
+
+const graphSettings = [
+  action('Window Settings…', 'graph-window', '1'), unavailable('Zoom - Box', '2'),
+  action('Zoom - In', 'zoom:in', '3'), action('Zoom - Out', 'zoom:out', '4'),
+  action('Zoom - Standard', 'graph-standard', '5'), unavailable('Zoom - Quadrant 1', '6'), unavailable('Zoom - User', '7'),
+  action('Zoom - Trig', 'zoom:trig', '8'), unavailable('Zoom - Data', '9'), action('Zoom - Fit', 'graph-fit', 'A'),
+];
+export const graphAnalysis = [
+  action('Zero', 'graph:zero', '1'), action('Minimum', 'graph:minimum', '2'),
+  action('Maximum', 'graph:maximum', '3'), action('Intersection', 'graph:intersection', '4'),
+  action('dy/dx', 'graph:slope', '5'), action('Integral', 'graph:integral', '6'), action('Bounded Area', 'graph:area', '7'), unavailable('Analyze Conics', '8'),
+];
+export const graphMenu = [
+  unavailable('Actions', '1'), unavailable('View', '2'),
+  group('Graph Entry/Edit', [action('Function', 'graph-entry', '1')], '3'),
+  group('Window / Zoom', graphSettings, '4'), group('Trace', [action('Graph Trace', 'graph-trace', '1')], '5'),
+  group('Analyze Graph', graphAnalysis, '6'), group('Table', [action('Split-screen Table', 'graph-table', '1')], '7'),
+  unavailable('Geometry', '8'), action('Settings…', 'settings', '9'),
+];
+
+export const insertMenu = [
+  action('Calculator', 'addPage', 'A'), action('Graphs', 'addGraph', 'B'), action('Problem', 'addProblem'),
 ];
 
 export const documentMenu = [
   action('New Document', 'new'), action('Open Document…', 'open'), action('Save Document…', 'save'),
-  group('Insert', [action('Calculator', 'addPage'), action('Problem', 'addProblem')]),
-  action('Document Settings…', 'settings'),
+  group('Insert', insertMenu), action('Document Settings…', 'settings'),
 ];
 
-export const displayMenu = [
-  action('Handheld + workspace', 'view:dual'), action('Keypad + workspace', 'view:keypad'),
-  action('Handheld only', 'view:handheld'), action('Handheld preview', 'preview:handheld'),
-  action('Computer preview', 'preview:computer')
-];
-
-export const trigMenu = [
-  ...['sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh']
-    .map(name => command(name, name))
-];
+export const trigMenu = ['sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh']
+  .map(name => command(name, name));
 export const inequalityMenu = ['=', '≠', '<', '≤', '>', '≥'].map(symbol => action(symbol, 'emit:' + symbol));
 export const templateMenu = [
-  action('Fraction', 'template:fraction'), action('Square Root', 'template:sqrt'),
-  action('List', 'template:list'), action('2 × 2 Matrix', 'template:matrix'),
-  command('Derivative', 'd'), command('Integral', 'integral'),
-];
-export const symbolMenu = ['π', 'e', 'i', '∞', '!', '→', 'ᵀ'].map(symbol => action(symbol, 'emit:' + symbol));
+  ['Fraction', 'fraction'], ['Power', 'power'], ['Square Root', 'sqrt'], ['Nth Root', 'root'],
+  ['Exponential', 'exponential'], ['Logarithm with Base', 'log-base'], ['Piecewise', 'piecewise'],
+  ['System of Equations', 'system'], ['Absolute Value', 'absolute'],
+  ['2 × 2 Matrix', 'matrix'], ['List', 'list'], ['First Derivative', 'derivative'],
+  ['Sum', 'sum'], ['Product', 'product'], ['Second Derivative', 'second-derivative'], ['Nth Derivative', 'nth-derivative'],
+  ['Definite Integral', 'definite'], ['Indefinite Integral', 'integral'], ['Limit', 'limit'],
+].map(([label, icon]) => ({ label, icon, action: icon === 'system' ? 'solve-system' : 'template:' + (icon === 'power' ? 'power-base' : icon) }));
+export const symbolMenu = ['π', 'e', 'i', '∞', '!', '→', '|', 'ᵀ'].map(symbol => action(symbol, 'emit:' + symbol));

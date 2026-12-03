@@ -1,11 +1,32 @@
-# Calculator slice verification
+# Methods workspace verification
 
-The browser workflow passed in Chromium headless shell from Playwright 1.65.1 on macOS arm64. The run used a 1280 × 900 viewport and checked for horizontal overflow at 390 × 844. The shell used single-process mode because the normal Chromium child-process launch was blocked in the execution sandbox.
+The build, compatibility audit, and 50 Node tests passed on Node 24.11.1. The macOS wrapper compiled on Apple silicon. Its native file dialogs were outside the browser verification run.
 
-The browser exercised hardware-style button and keyboard interleaving, matching exact results in two viewports, history recall, Ctrl-latch approximation, a fraction template with Tab navigation, Catalog insertion and factoring, higher-degree solving, numerical root solving, MathML matrix display and matrix template entry, problem and Scratchpad isolation, preview modes, angle settings, document download and import, autosave across reload, and history clear and undo. The [workbench capture](workbench.png) shows the returned document after these checks.
+## Installed TI comparison
 
-Build files were served through browser interception. An ordinary loopback server could not bind in this session, so installation, service-worker activation, and offline reload from a real origin still need verification. The build and 35 automated Node tests passed on Node v26.14.0. This was an implementation test with independent mathematical expectations. A licensed TI reference comparison remains pending.
+Inspected TI-Nspire CX CAS Student Software 6.3.0 on macOS 26.3.1. Used the installed Student keypad view and separate disposable TI documents for keyboard checks. Retained the original open document and wrote no TI documents to disk. The three supplied screenshots and the CAS reference PDF supplied additional examples.
 
-## Standalone macOS build
+| Reference workflow | Comparison and implementation |
+| --- | --- |
+| Calculator menus | The installed software opens Document Tools with Cmd+Shift+M. Verified Algebra → Solve System of Equations → Solve System and Solve Linear System in the installed app. Study CAS accepts that shortcut in the browser and retains its shorter Cmd+M / Ctrl+M chord. |
+| System dialogs | The installed dialogs start with two equations and `x,y`, use closely aligned labels and an equation-count spinner, and place focus in the count field. Study CAS follows that layout with distinct titles and validates names before insertion. The count is capped at twelve by the local solver. Down moves between equation rows, as observed in the installed Calculator. Study CAS also allows Tab to advance through unfinished fields. |
+| Math templates | In the installed Calculator, the derivative route 4 → 1 put the variable in the denominator and the expression in parentheses. Typing x, Tab, x³, Enter returned 3·x². The supplied palette and keypad reference established the small index on the nth root and the template key placement. Study CAS renders these with MathML, including selectable fields, in the editable line and accepts arrow-key navigation between the positioned fields. |
+| Binomial distributions | The installed Calculator places Binomial PDF, Binomial CDF, Inverse Binomial, and Inverse Binomial N at A–D. Study CAS follows that order and offers scalar and two-row probability matrix results for both inverse commands. |
+| Bounds and analysis | The installed Graphs view and supplied screenshot showed a live dashed guide and a lower-bound prompt. Study CAS uses a two-click lower/upper-bound workflow alongside typed bounds, shaded integrals and bounded areas, and on-plot extrema labels. Pointer zoom and drag-to-pan were verified in Study CAS. |
+| Startup and deletion | Study CAS intentionally starts blank and keeps active work in memory. Browser tests cover opening and closing bracket deletion at the selected caret, including forward Delete and the virtual keypad. |
 
-Built with Swift 6.3.3 on Apple silicon. The Mach-O executable links Apple system frameworks. Opened the packaged app, solved a cubic into both viewports, inserted `solve()` with `menu`, `3`, `1`, and confirmed the result was restored after relaunch. Browser smoke additionally covered keypad navigation inside the Calculator and Document menus, template entry, view switching and document export/import. The native file dialogs have not been exercised end to end.
+The original signed integral and extrema values, bracket/slot caret positions, system fixtures, and persistence checks were tested with independent expectations on the local app. A complete menu, key, and cross-platform differential audit remains open.
+
+## Browser workflows
+
+Playwright passed in headless Chrome against the loopback distribution. Tests cover both menu-chord code paths, numbered and lettered routes, bracket pairing and deletion, system dialog validation and cancellation, three-equation solving, decimal linear coefficients, graphical nth-root and derivative templates, graph point labels, two-click range selection, integral shading retained after zoom and pan, numeric and expression-based window entry, manual document import/export, blank reload with legacy storage retained, RAD/DEG, and offline calculation. All 19 formula tiles were measured for clipping at 1280 × 900 and 390 × 844 and their palettes visually reviewed. Tests also cover a held Mac modifier, spatial arrow navigation, undo/redo, and restoring an empty field after deletion.
+
+[Workspace screenshot](workbench.png) · [Browser smoke test](../../scripts/browser-smoke.mjs) · [Methods tests](../../tests/methods.test.mjs) · [Compatibility notes](../../compatibility/methods.md)
+
+The follow-up Graphs run verified one visible function row, plotting a labelled f2 expression, selectable curves, two-curve intersection selection, snap guides, shaded range previews, completed markers without dashed bounds, selectable sliders and measurement deletion, and Zoom Fit. Browser-simulated pinch events verified x-only scaling independently of wheel zoom.
+
+The editor and distributions run verified contextual fraction entry, structural deletion and undo, the visible caret in superscripts and log bases, nested fractions and powers, the Binomial CDF and Inverse Binomial N shortcuts, and canonical command spelling in the input and calculation history. Engine tests check inverse binomial thresholds, rational equation exclusions, and exact derivatives with constant denominators.
+
+The Graphs browser run verified inline exponent and base-log editing, visible curve selection during an intersection, a dragged coordinate label with its measured point still anchored, Delete and Backspace for selected measurements, and on-plot bounded-area labels. The Calculator run checked bold constants and defined variables, a subscript in a general trigonometric solution, and the held macOS Command appearance on the keypad.
+
+The public HTTPS release passed the complete Chrome and WebKit browser workflows, including offline reload. A separate iPhone-size WebKit test verified keypad taps, calculation, and viewport fit. WebKit verification also identified and confirmed the fixes for rounding near a symmetric turning point and keyboard focus when selecting a slider. [Production site](https://137757.github.io/CAS/) · [GitHub Pages deployment](https://github.com/137757/CAS/actions/runs/47082982395)

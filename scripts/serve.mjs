@@ -13,7 +13,7 @@ createServer(async (request, response) => {
   const file = path === '/' ? 'index.html' : path.slice(1);
   try {
     const bytes = await readFile(new URL(file, root));
-    response.writeHead(200, { 'Content-Type': types[file.split('.').pop()] + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }).end(bytes);
+    response.writeHead(200, { 'Content-Type': types[file.split('.').pop()] + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' }).end(bytes);
   } catch {
     response.writeHead(404).end();
   }

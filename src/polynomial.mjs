@@ -351,6 +351,16 @@ export function polynomialCommand(name, value, variable, bounds = [], { mode } =
     const solution = solveRational(name, rational, variable, decimal ? 'approximate' : mode);
     return decimal ? approximateValue(solution, (name, [arg]) => squareRoot(arg)) : solution;
   }
+  if (name === 'completesquare') {
+    const equation = value.type === 'operation' && value.op === '=';
+    const p = coefficients(equation ? value.left : value, variable);
+    if (p.length !== 3) throw new TypeError('Expected a quadratic in the specified variable.');
+    const [c, b, a] = p;
+    const half = combine('/', b, combine('*', exact(2n), a));
+    const square = combine('*', a, combine('^', combine('+', variable, half), exact(2n)));
+    const offset = combine('-', c, combine('*', a, combine('^', half, exact(2n))));
+    return equation ? operation('=', square, combine('-', value.right, offset)) : combine('+', square, offset);
+  }
   const p = coefficients(value, variable);
   if (name === 'expand') return fromCoefficients(p, variable);
   if (name === 'polycoeffs') return list([...p].reverse());

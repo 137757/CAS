@@ -97,6 +97,7 @@ export function diffExpr(expr, varName, order = 1, settings = {}) {
         return simplifySymbolic(combine('+', combine('*', d1(left), right), combine('*', left, d1(right))));
       }
       if (op === '/') {
+        if (numeric(right) && !zero(right)) return simplifySymbolic(combine('/', d1(left), right));
         const num = combine('-', combine('*', d1(left), right), combine('*', left, d1(right)));
         return simplifySymbolic(combine('/', num, combine('^', right, twoVal)));
       }

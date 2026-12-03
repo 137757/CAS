@@ -1,5 +1,7 @@
 # Implementation plan — TI-Nspire CX II CAS desktop study alternative
 
+> The active release is the local VCE Mathematical Methods workspace. Its interface has one document screen with a left-hand keypad. [Methods compatibility](compatibility/methods.md) and the current repository instructions govern this release. The broader milestones and former dual-screen direction below are historical roadmap material.
+
 ## 0. Product target and reference hierarchy
 
 Build a local-first open-source desktop-like application which behaves like the TI-Nspire CX II CAS. The user's explicit priority is authentic layout, not a modern reinterpretation. The desktop student software supplies the menus, toolbox, document workspace and history behavior; Teacher SmartView supplies the requested full handheld + side screen view. The physical CX II CAS and official online CX II CAS are authoritative for the CAS keypad variant; online application chrome is NOT the desktop chrome. See `references/gallery.html` for actual TI screenshots, and `references/sources.json` for verified source locations. No mockups in this package.

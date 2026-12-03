@@ -219,15 +219,13 @@ function tokenize(source) {
       i += convFn[0].length;
       continue;
     }
-    // Standalone ⁻¹ (reciprocal) or ² / ³
-    if (rest.startsWith('⁻¹')) {
-      push('^', i); push('-', i); push('1', i, { kind: 'number' });
-      i += 2;
-      continue;
-    }
-    if (ch === '²' || ch === '³') {
-      push('^', i); push(ch === '²' ? '2' : '3', i, { kind: 'number' });
-      i++;
+    const raised = /^[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/u.exec(rest)?.[0];
+    if (raised) {
+      const exponent = raised.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/gu, digit => String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)));
+      push('^', i);
+      if (exponent.startsWith('⁻')) push('-', i);
+      push(exponent.replace(/^[⁺⁻]/u, ''), i, { kind: 'number' });
+      i += raised.length;
       continue;
     }
     // Single-quote minutes / prime and double-prime
@@ -305,11 +303,13 @@ export function parse(source) {
     expect(close);
     return elements;
   };
-  const argGroup = close => {
+  const argGroup = (close, boundSlots = false) => {
     const elements = [];
     if (accept(close)) return elements;
     for (;;) {
-      if (peek().value === ',' || peek().value === close) {
+      if (boundSlots && peek().value === '□') {
+        elements.push({ type: 'omitted', at: take().at });
+      } else if (peek().value === ',' || peek().value === close) {
         elements.push({ type: 'omitted', at: peek().at });
       } else {
         elements.push(expression());
@@ -332,7 +332,26 @@ export function parse(source) {
     else if (kind === 'unit') left = { type: 'unit', name: value, at };
     else if (kind === 'string') left = { type: 'string', value: JSON.parse(value), at };
     else if (isAnyName(tok) && !reservedWords.has(value)) {
-      if (accept('(')) {
+      if (value === 'integral' && accept('[')) {
+        const bounds = argGroup(']', true);
+        if (bounds.length !== 2 || (bounds[0].type === 'omitted') !== (bounds[1].type === 'omitted')) {
+          syntax('Supply both integral bounds or leave both blank', at);
+        }
+        expect('(');
+        const args = argGroup(')');
+        if (args.length !== 2) syntax('Supply an integrand and a variable', at);
+        if (bounds[0].type !== 'omitted') args.push(...bounds);
+        left = { type: 'call', name: value, args, at };
+      } else if (['root', 'd', 'log', 'limit', 'sumseq', 'prodseq'].includes(value) && accept('[')) {
+        const fields = argGroup(']');
+        expect('(');
+        const [expression, ...extra] = argGroup(')');
+        const length = value === 'limit' ? [2, 3] : value === 'd' ? [1, 2]
+          : ['sumseq', 'prodseq'].includes(value) ? [3] : [1];
+        if (!expression || extra.length || !length.includes(fields.length) ||
+            [expression, ...fields].some(field => field.type === 'omitted')) syntax('Complete the template', at);
+        left = { type: 'call', name: value, args: [expression, ...fields], at };
+      } else if (accept('(')) {
         left = { type: 'call', name: value, args: argGroup(')'), at };
       } else {
         left = { type: 'name', name: value, at };
