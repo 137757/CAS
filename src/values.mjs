@@ -1,0 +1,378 @@
+import { arithmetic, exact, integerSquareRoot, numeric, real, approximate } from './numbers.mjs';
+import { matrix, matrixArithmetic } from './collections.mjs';
+import { combineQuantities, formatUnits } from './units.mjs';
+
+export const symbol = name => ({ type: 'symbol', name });
+export const constant = name => ({ type: 'constant', name });
+export const list = items => ({ type: 'list', items });
+export const truth = value => ({ type: 'boolean', value });
+export const operation = (op, left, right) => ({ type: 'operation', op, left, right });
+export const voidValue = () => ({ type: 'void' });
+export const undefValue = () => ({ type: 'undef' });
+export const doneValue = () => ({ type: 'done' });
+export const angleValue = value => ({ type: 'angle', value });
+export const polarValue = (r, theta) => ({ type: 'polar', r, theta });
+export const callableValue = (kind, params, body, source, lib = null) => ({ type: 'callable', kind, params, body, source, lib });
+
+export const zero = value => value?.type === 'exact' ? value.n === '0' : value?.type === 'approximate' && value.value === 0;
+export const one = value => value?.type === 'exact' && value.n === '1' && value.d === '1';
+
+const minusOne = exact(-1n);
+const zeroVal = exact(0n);
+
+export function isInfinity(value) {
+  if (!value) return false;
+  if (value.type === 'constant' && value.name === 'infinity') return true;
+  return value.type === 'operation' && value.op === '*' && numeric(value.left) && !zero(value.left) && isInfinity(value.right);
+}
+
+export function infinitySign(value) {
+  if (value.type === 'constant' && value.name === 'infinity') return 1;
+  return (real(value.left) < 0 ? -1 : 1) * infinitySign(value.right);
+}
+
+export function makeComplex(re, im) {
+  if (zero(im)) return re;
+  const neg = im.type === 'exact' ? BigInt(im.n) < 0n : im.value < 0;
+  const absIm = neg ? arithmetic('*', minusOne, im) : im;
+  const imagBase = one(absIm) ? constant('i') : operation('*', absIm, constant('i'));
+  if (zero(re)) {
+    if (!neg) return imagBase;
+    return one(absIm) ? operation('*', minusOne, constant('i')) : operation('*', im, constant('i'));
+  }
+  return operation(neg ? '-' : '+', re, imagBase);
+}
+
+export function complexParts(value) {
+  if (!value) return null;
+  if (numeric(value)) return { re: value, im: zeroVal };
+  if (value.type === 'constant' && value.name === 'i') return { re: zeroVal, im: exact(1n) };
+  if (value.type !== 'operation') return null;
+  const left = complexParts(value.left);
+  const right = complexParts(value.right);
+  if (!left || !right) return null;
+  const add = (a, b) => arithmetic('+', a, b);
+  const sub = (a, b) => arithmetic('-', a, b);
+  const mul = (a, b) => arithmetic('*', a, b);
+  const div = (a, b) => arithmetic('/', a, b);
+  switch (value.op) {
+    case '+': return { re: add(left.re, right.re), im: add(left.im, right.im) };
+    case '-': return { re: sub(left.re, right.re), im: sub(left.im, right.im) };
+    case '*': return {
+      re: sub(mul(left.re, right.re), mul(left.im, right.im)),
+      im: add(mul(left.re, right.im), mul(left.im, right.re)),
+    };
+    case '/': {
+      const denom = add(mul(right.re, right.re), mul(right.im, right.im));
+      if (zero(denom)) throw new RangeError('Division by zero.');
+      return {
+        re: div(add(mul(left.re, right.re), mul(left.im, right.im)), denom),
+        im: div(sub(mul(left.im, right.re), mul(left.re, right.im)), denom),
+      };
+    }
+    case '^': {
+      if (!zero(right.im) || right.re.type !== 'exact' || right.re.d !== '1') return null;
+      let exp = BigInt(right.re.n);
+      if (exp > 256n || exp < -256n) throw new RangeError('Exact exponent exceeds the size limit.');
+      if (exp === 0n) {
+        if (zero(left.re) && zero(left.im)) throw new RangeError('Undefined operation.');
+        return { re: exact(1n), im: zeroVal };
+      }
+      let base = left;
+      if (exp < 0n) {
+        const denom = add(mul(left.re, left.re), mul(left.im, left.im));
+        if (zero(denom)) throw new RangeError('Division by zero.');
+        base = { re: div(left.re, denom), im: div(mul(minusOne, left.im), denom) };
+        exp = -exp;
+      }
+      let res = { re: exact(1n), im: zeroVal };
+      while (exp > 0n) {
+        if (exp & 1n) {
+          res = {
+            re: sub(mul(res.re, base.re), mul(res.im, base.im)),
+            im: add(mul(res.re, base.im), mul(res.im, base.re)),
+          };
+        }
+        exp >>= 1n;
+        if (exp > 0n) {
+          base = {
+            re: sub(mul(base.re, base.re), mul(base.im, base.im)),
+            im: add(mul(base.re, base.im), mul(base.im, base.re)),
+          };
+        }
+      }
+      return res;
+    }
+    default: return null;
+  }
+}
+
+export function combine(op, left, right) {
+  if (left.type === 'matrix' || right.type === 'matrix') return matrixArithmetic(op, left, right);
+  if (left.type === 'list' || right.type === 'list') {
+    if (left.type === 'list' && right.type === 'list' && left.items.length !== right.items.length) throw new RangeError('List dimensions differ.');
+    const effectiveOp = op.startsWith('.') ? op.slice(1) : op;
+    const items = left.items ?? right.items;
+    return list(items.map((_, i) => combine(effectiveOp, left.items?.[i] ?? left, right.items?.[i] ?? right)));
+  }
+  const actualOp = op.startsWith('.') ? op.slice(1) : op;
+  if (left.type === 'void' || right.type === 'void') return voidValue();
+  if (left.type === 'undef' || right.type === 'undef') return undefValue();
+  if (actualOp === '&') {
+    if (left.type !== 'string' || right.type !== 'string') throw new TypeError('String concatenation (&) requires two strings.');
+    return { type: 'string', value: left.value + right.value };
+  }
+  if (left.type === 'string' || right.type === 'string') {
+    if (left.type === 'string' && right.type === 'string' && ['=', '≠', '<', '≤', '>', '≥'].includes(actualOp)) {
+      const cmp = left.value < right.value ? -1 : left.value > right.value ? 1 : 0;
+      return truth(({ '=': cmp === 0, '≠': cmp !== 0, '<': cmp < 0, '≤': cmp <= 0, '>': cmp > 0, '≥': cmp >= 0 })[actualOp]);
+    }
+    throw new TypeError('Expected matching string operands.');
+  }
+  if (left.type === 'boolean' || right.type === 'boolean') {
+    if (left.type === 'boolean' && right.type === 'boolean' && (actualOp === '=' || actualOp === '≠')) {
+      return truth(actualOp === '=' ? left.value === right.value : left.value !== right.value);
+    }
+    throw new TypeError('Expected a numeric or symbolic expression.');
+  }
+  if (left.type === 'quantity' || right.type === 'quantity') {
+    const combined = combineQuantities(actualOp, left, right, arithmetic);
+    if (combined) return combined;
+  }
+  if (isInfinity(left) || isInfinity(right)) {
+    const ls = isInfinity(left) ? infinitySign(left) : 0;
+    const rs = isInfinity(right) ? infinitySign(right) : 0;
+    const infOf = sign => sign > 0 ? constant('infinity') : operation('*', minusOne, constant('infinity'));
+    if (['=', '≠', '<', '≤', '>', '≥'].includes(actualOp)) {
+      if (ls && rs) {
+        const diff = ls - rs;
+        return truth(({ '=': diff === 0, '≠': diff !== 0, '<': diff < 0, '≤': diff <= 0, '>': diff > 0, '≥': diff >= 0 })[actualOp]);
+      }
+      if (ls && numeric(right)) {
+        return truth(({ '=': false, '≠': true, '<': ls < 0, '≤': ls < 0, '>': ls > 0, '≥': ls > 0 })[actualOp]);
+      }
+      if (rs && numeric(left)) {
+        return truth(({ '=': false, '≠': true, '<': rs > 0, '≤': rs > 0, '>': rs < 0, '≥': rs < 0 })[actualOp]);
+      }
+      return operation(actualOp, left, right);
+    }
+    if (actualOp === '+' || actualOp === '-') {
+      const effRs = actualOp === '-' ? -rs : rs;
+      if (ls && effRs) return ls === effRs ? infOf(ls) : undefValue();
+      if (ls && numeric(right)) return infOf(ls);
+      if (effRs && numeric(left)) return infOf(effRs);
+    }
+    if (actualOp === '*') {
+      if ((ls && zero(right)) || (rs && zero(left))) return undefValue();
+      if (ls && rs) return infOf(ls * rs);
+      if (ls && numeric(right)) return infOf(ls * (real(right) < 0 ? -1 : 1));
+      if (rs && numeric(left)) return infOf(rs * (real(left) < 0 ? -1 : 1));
+    }
+    if (actualOp === '/') {
+      if (ls && rs) return undefValue();
+      if (rs && numeric(left)) return zeroVal;
+      if (ls && numeric(right)) {
+        if (zero(right)) throw new RangeError('Division by zero.');
+        return infOf(ls * (real(right) < 0 ? -1 : 1));
+      }
+    }
+    if (actualOp === '^') {
+      if (ls && numeric(right)) {
+        const p = real(right);
+        if (p === 0) return exact(1n);
+        if (p < 0) return zeroVal;
+        return ls > 0 || Number.isInteger(p) ? infOf(ls < 0 && Math.abs(p) % 2 === 1 ? -1 : 1) : undefValue();
+      }
+      if (numeric(left) && rs) {
+        const b = real(left);
+        if (b === 1) return exact(1n);
+        if (Math.abs(b) > 1) return rs > 0 ? constant('infinity') : zeroVal;
+        if (Math.abs(b) < 1 && b >= 0) return rs > 0 ? zeroVal : constant('infinity');
+      }
+    }
+  }
+  if (['=', '<', '>', '≤', '≥', '≠'].includes(actualOp)) {
+    if (['=', '≠'].includes(actualOp)) {
+      const lc = complexParts(left), rc = complexParts(right);
+      if (lc && rc && (!zero(lc.im) || !zero(rc.im))) {
+        const eq = combine('=', lc.re, rc.re).value && combine('=', lc.im, rc.im).value;
+        return truth(actualOp === '=' ? eq : !eq);
+      }
+    }
+    if (!numeric(left) || !numeric(right)) return operation(actualOp, left, right);
+    const sign = left.type === 'exact' && right.type === 'exact'
+      ? BigInt(left.n) * BigInt(right.d) - BigInt(right.n) * BigInt(left.d)
+      : real(left) - real(right);
+    const equal = sign === 0 || sign === 0n;
+    return truth(({ '=': () => equal, '<': () => sign < 0, '>': () => sign > 0,
+      '≤': () => sign <= 0, '≥': () => sign >= 0, '≠': () => !equal })[actualOp]());
+  }
+  if (actualOp === '/' && zero(right)) throw new RangeError('Division by zero.');
+  if (numeric(left) && numeric(right)) return arithmetic(actualOp, left, right) ?? operation(actualOp, left, right);
+
+  // Complex scalar arithmetic (exact & approximate) when both sides are complex numbers.
+  if (['+', '-', '*', '/', '^'].includes(actualOp)) {
+    const lc = complexParts(left), rc = complexParts(right);
+    if (lc && rc) {
+      const resolved = complexParts(operation(actualOp, left, right));
+      if (resolved) return makeComplex(resolved.re, resolved.im);
+    }
+  }
+
+  if (actualOp === '-' && zero(left)) return combine('*', minusOne, right);
+  if (actualOp === '+' && zero(left)) return right;
+  if (['+', '-'].includes(actualOp) && zero(right)) return left;
+  if (actualOp === '*' && (zero(left) || zero(right))) return zeroVal;
+  if (actualOp === '/' && zero(left)) return zeroVal;
+  if (['*', '/'].includes(actualOp) && one(right)) return left;
+  if (actualOp === '*' && one(left)) return right;
+  if (actualOp === '*' && numeric(left) && right.type === 'operation' && right.op === '*' && numeric(right.left)) {
+    return combine('*', combine('*', left, right.left), right.right);
+  }
+  if (actualOp === '^' && zero(right)) return exact(1n);
+  if (actualOp === '^' && one(right)) return left;
+  if (actualOp === '/' && left.type === 'operation' && left.op === '*' && numeric(left.left) && numeric(right)) {
+    return combine('*', combine('/', left.left, right), left.right);
+  }
+  return operation(actualOp, left, right);
+}
+
+export function squareRoot(value, complex = false) {
+  const c = !numeric(value) ? complexParts(value) : null;
+  if (c && !zero(c.im)) {
+    if (!complex) throw new RangeError('Result is outside the real number domain.');
+    const a = real(c.re), b = real(c.im);
+    const r = Math.hypot(a, b);
+    const re = Math.sqrt((r + a) / 2);
+    const im = (b < 0 ? -1 : 1) * Math.sqrt((r - a) / 2);
+    return makeComplex(approximate(re), approximate(im));
+  }
+  if (!numeric(value)) return { type: 'function', name: 'sqrt', args: [value] };
+  if (value.type === 'approximate' && value.value >= 0) return approximate(Math.sqrt(value.value));
+  if ((value.type === 'exact' && BigInt(value.n) < 0n) || (value.type === 'approximate' && value.value < 0)) {
+    if (!complex) throw new RangeError('Result is outside the real number domain.');
+    return combine('*', squareRoot(combine('*', minusOne, value)), constant('i'));
+  }
+  const n = integerSquareRoot(BigInt(value.n)), d = integerSquareRoot(BigInt(value.d));
+  if (n * n === BigInt(value.n) && d * d === BigInt(value.d)) return exact(n, d);
+  return { type: 'function', name: 'sqrt', args: [value] };
+}
+
+export function approximateValue(value, evaluateFunction) {
+  if (numeric(value)) return approximate(real(value));
+  if (value.type === 'constant') {
+    if (value.name === 'pi') return approximate(Math.PI);
+    if (value.name === 'e') return approximate(Math.E);
+  }
+  const convert = child => approximateValue(child, evaluateFunction);
+  if (value.type === 'quantity') return { type: 'quantity', value: convert(value.value), units: value.units };
+  if (value.type === 'polar') return polarValue(convert(value.r), convert(value.theta));
+  if (value.type === 'angle') return angleValue(convert(value.value));
+  if (value.type === 'operation') {
+    const left = convert(value.left), right = convert(value.right);
+    if (['and', 'or', 'xor', 'nand', 'nor', '⇒', '⇔', '|'].includes(value.op)) return operation(value.op, left, right);
+    return combine(value.op, left, right);
+  }
+  if (value.type === 'list') return list(value.items.map(convert));
+  if (value.type === 'matrix') return matrix(value.rows.map(row => row.map(convert)));
+  if (value.type === 'function') return evaluateFunction(value.name, value.args.map(convert));
+  return value;
+}
+
+function formatFloat(num, digits, settings) {
+  const disp = settings?.displayDigits;
+  if (typeof disp === 'string') {
+    if (disp.startsWith('fix')) {
+      const places = Number(disp.slice(3));
+      const str = num.toFixed(places);
+      return str === '-0.' + '0'.repeat(places) || str === '-0' ? str.slice(1) : str;
+    }
+    if (disp.startsWith('float') && disp.length > 5) digits = Number(disp.slice(5));
+  }
+  const expMode = settings?.expFormat;
+  if (expMode === 'scientific' && num !== 0) {
+    return num.toExponential(Math.max(0, digits - 1)).replace(/e([+-])/, 'e$1');
+  }
+  if (expMode === 'engineering' && num !== 0) {
+    const abs = Math.abs(num);
+    const exp3 = Math.floor(Math.log10(abs) / 3) * 3;
+    const mantissa = num / 10 ** exp3;
+    const text = Number(mantissa.toPrecision(digits)).toString();
+    return exp3 === 0 ? text : text + 'e' + (exp3 > 0 ? '+' : '') + exp3;
+  }
+  return Number(num.toPrecision(digits)).toString();
+}
+
+function formatDms(degValue, digits) {
+  const sign = degValue < 0 ? '-' : '';
+  const abs = Math.abs(degValue);
+  const d = Math.floor(abs + 1e-12);
+  const remMin = Math.max(0, (abs - d) * 60);
+  let m = Math.floor(remMin + 1e-10);
+  let s = Math.max(0, (remMin - m) * 60);
+  if (Math.abs(s - 60) < 1e-7) { s = 0; m += 1; }
+  const secStr = Number(s.toFixed(Math.min(6, Math.max(0, digits - 4)))).toString();
+  return `${sign}${d}°${m}′${secStr}″`;
+}
+
+const precedence = { '→': 1, '|': 1, '⇔': 2, '⇒': 2, xor: 3, nor: 3, nand: 3, or: 3, and: 4, '=': 5, '<': 5, '>': 5, '≤': 5, '≥': 5, '≠': 5, '+': 10, '-': 10, '.+': 10, '.-': 10, '*': 20, '/': 20, '.*': 20, './': 20, '&': 25, '^': 40, '.^': 40 };
+
+export function format(value, digits = 12, min = 0, preserveType = false, settings = null) {
+  const child = (item, binding = 0) => format(item, digits, binding, preserveType, settings);
+  switch (value.type) {
+    case 'void': return '_';
+    case 'undef': return 'undef';
+    case 'done': return 'Done';
+    case 'callable': return value.kind === 'prgm' ? 'Prgm' : 'Func';
+    case 'angle': return '∠' + child(value.value, 50);
+    case 'polar': return '(' + child(value.r, 0) + '∠' + child(value.theta, 0) + ')';
+    case 'quantity': {
+      const vText = child(value.value, 20);
+      const uText = formatUnits(value.units);
+      return vText + '*' + uText;
+    }
+    case 'exact': {
+      const base = value.base ?? (value.d === '1' && settings?.base === 'binary' ? 2 : value.d === '1' && settings?.base === 'hex' ? 16 : 10);
+      if (value.d === '1' && base === 2) {
+        return '0b' + BigInt.asUintN(64, BigInt(value.n)).toString(2);
+      }
+      if (value.d === '1' && base === 16) {
+        return '0h' + BigInt.asUintN(64, BigInt(value.n)).toString(16).toUpperCase();
+      }
+      if (value.display === 'dms') return formatDms(real(value), digits);
+      const text = value.d === '1' ? value.n : value.n + '/' + value.d;
+      return (value.d !== '1' && min >= 20) || (value.n.startsWith('-') && min >= 30) ? '(' + text + ')' : text;
+    }
+    case 'approximate': {
+      if (value.display === 'dms') return formatDms(value.value, digits);
+      let text = formatFloat(value.value, digits, settings);
+      if (preserveType && !/[.e]/.test(text)) text += '.';
+      return value.value < 0 && min >= 30 ? '(' + text + ')' : text;
+    }
+    case 'symbol': return value.name;
+    case 'constant': return value.name === 'infinity' ? '∞' : value.name;
+    case 'boolean': return String(value.value);
+    case 'string': return JSON.stringify(value.value);
+    case 'list': return '{' + value.items.map(item => child(item)).join(', ') + '}';
+    case 'matrix': return '[' + value.rows.map(row => row.map(item => child(item)).join(', ')).join('; ') + ']';
+    case 'function': return value.name + '(' + value.args.map(arg => child(arg)).join(', ') + ')';
+    case 'operation': {
+      const { op, left, right } = value;
+      if (op === '*' && left.type === 'exact' && left.n === '-1' && left.d === '1') {
+        const negated = '-' + child(right, 30);
+        return min > 30 ? '(' + negated + ')' : negated;
+      }
+      if (op === 'not') {
+        const inner = 'not ' + child(right, 5);
+        return 4 < min ? '(' + inner + ')' : inner;
+      }
+      const level = precedence[op] ?? 10;
+      const wordOps = ['and', 'or', 'xor', 'nand', 'nor'];
+      const separator = wordOps.includes(op) ? ' ' + op + ' ' : op;
+      const text = child(left, level + Number(op === '^' || op === '.^')) + separator +
+        child(right, level + Number(!['^', '.^', '+', '*'].includes(op) || (op === '*' && right.op === '/')));
+      return level < min ? '(' + text + ')' : text;
+    }
+    default: throw new TypeError('Unknown result type.');
+  }
+}

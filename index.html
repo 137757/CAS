@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e7ebee">
+  <title>Study CAS</title>
+  <link rel="stylesheet" href="./workbench.css">
+  <script type="module" src="./src/app.mjs"></script>
+</head>
+<body>
+  <header class="desktop-header">
+    <div class="window-title"><span class="app-mark" aria-hidden="true">∑</span> Study CAS</div>
+    <nav aria-label="Desktop tools">
+      <button type="button" data-action="file-menu">Document</button>
+      <button type="button" data-action="calc-menu" title="⌘M on Mac / Ctrl+M on Windows and Linux">Menu</button>
+      <button type="button" data-action="catalog">Catalog</button>
+    </nav>
+    <button type="button" data-action="settings" class="settings-button">Settings</button>
+  </header>
+  <main id="workbench">
+    <aside class="toolbox" aria-label="Handheld keypad">
+      <div class="toolbox-header">Keypad</div>
+      <section class="device" aria-label="Virtual calculator keypad">
+        <div id="keypad" aria-label="Handheld controls"></div>
+      </section>
+    </aside>
+    <section class="workspace" aria-label="Document workspace">
+      <div class="document-frame">
+        <header class="page-header">
+          <span id="page-indicator"></span>
+          <h1 id="page-title">Calculator</h1>
+          <span id="calc-mode"></span>
+          <button type="button" data-action="angle" id="angle-mode" title="Switch angle mode" aria-label="Switch angle mode">RAD</button>
+        </header>
+        <section class="paper" aria-labelledby="page-title">
+          <div id="large-menu-host" class="menu-host"></div>
+          <div id="history" class="history" aria-label="Calculation history"></div>
+          <form id="entry-form" class="entry-line">
+            <span class="entry-prompt" aria-hidden="true">›</span>
+            <div class="editor">
+              <div id="template-preview" aria-label="Math template" hidden></div>
+              <div class="entry-mirror entry" id="entry-mirror" aria-hidden="true"></div>
+              <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" spellcheck="false" >
+            </div>
+          </form>
+          <section id="graph-page" aria-label="Graphs" hidden>
+            <div id="graph-expressions" aria-label="Function definitions"></div>
+            <div id="graph-sliders" aria-label="Graph sliders" hidden></div>
+            <div id="graph-tool" hidden></div>
+            <div class="plot-layout">
+              <div class="plot-surface">
+                <svg id="plot" viewBox="0 0 800 480" preserveAspectRatio="none" aria-label="Function plot" role="img" tabindex="0"></svg>
+                <output id="plot-prompt" role="status" hidden></output>
+              </div>
+              <div id="graph-table" hidden></div>
+            </div>
+            <output id="graph-output" role="status"></output>
+            <div class="graph-toolbar">
+              <button type="button" data-action="graph-window">Window</button>
+              <button type="button" data-action="graph-trace">Trace</button>
+              <button type="button" data-action="graph-analysis" aria-label="Analyze graph">Analyze</button>
+              <button type="button" data-action="graph-table">Table</button>
+            </div>
+            <dialog id="slider-dialog" aria-labelledby="slider-title">
+              <form method="dialog">
+                <header><h2 id="slider-title">Add slider</h2></header>
+                <label>Variable <input name="variable" required autocomplete="off" maxlength="24"></label>
+                <div class="slider-dialog-bounds">
+                  <label>Minimum <input name="minimum" type="number" step="any" value="-5" required></label>
+                  <label>Maximum <input name="maximum" type="number" step="any" value="5" required></label>
+                  <label>Step <input name="step" type="number" step="any" value="0.1" required></label>
+                </div>
+                <div class="dialog-actions"><button type="submit" value="apply">OK</button><button type="submit" value="cancel" formnovalidate>Cancel</button></div>
+              </form>
+            </dialog>
+          </section>
+        </section>
+        <div class="document-tabs">
+          <div class="tabs" id="pages" aria-label="Document pages"></div>
+          <button id="insert-page" type="button" data-action="insert-menu" aria-label="Insert page" title="Insert page">+</button>
+        </div>
+      </div>
+      <footer class="status-bar"><output id="message" role="status"></output><span id="settings-status"></span></footer>
+    </section>
+  </main>
+  <section id="menu-panel" class="screen-menu" aria-label="Calculator menu" hidden></section>
+  <input type="file" id="open-file" accept=".studycas,application/json" hidden>
+  <dialog id="catalog-dialog">
+    <form method="dialog">
+      <header><h2>Catalog</h2><button value="close" aria-label="Close catalog">×</button></header>
+      <input type="search" id="filter" aria-label="Find command" placeholder="Find command" autocomplete="off">
+      <div id="commands"></div>
+    </form>
+  </dialog>
+  <dialog id="distribution-dialog">
+    <form method="dialog" id="distribution-form">
+      <header><h2></h2></header>
+      <div id="distribution-fields"></div>
+      <div class="dialog-actions"><button type="submit">OK</button><button type="button" id="distribution-close">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="system-dialog" aria-labelledby="system-title">
+    <form method="dialog" id="system-form">
+      <header><h2 id="system-title"></h2></header>
+      <div class="system-fields">
+        <label for="equation-count">Number of equations</label>
+        <input type="number" id="equation-count" name="equations" min="2" max="12" step="1" required>
+        <label for="system-variables">Variables</label>
+        <input id="system-variables" name="variables" required autocomplete="off" spellcheck="false" aria-describedby="system-hint">
+      </div>
+      <p id="system-hint">Enter variable names separated by commas.</p>
+      <div class="dialog-actions"><button type="submit" value="apply">OK</button><button type="submit" value="cancel" formnovalidate>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <header><h2>Document settings</h2><button value="cancel" aria-label="Close document settings">×</button></header>
+      <label>Calculation mode <select name="mode"><option value="auto">Auto</option><option value="exact">Exact</option><option value="approximate">Approximate</option></select></label>
+      <label>Angle <select name="angle"><option value="radian">Radian</option><option value="degree">Degree</option><option value="gradian">Gradian</option></select></label>
+      <label>Number domain <select name="complex"><option value="real">Real</option><option value="rectangular">Rectangular complex roots</option><option value="polar">Polar</option></select></label>
+      <label>Significant digits <input name="digits" type="number" min="1" max="15" required></label>
+      <button value="apply">Apply</button>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,975 @@
+import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
+import { approximate } from './numbers.mjs';
+import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
+import { calculatorSpelling, editText } from './editor.mjs';
+
+const width = 800, height = 480;
+const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
+const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
+const display = n => Number(n.toPrecision(9)).toString();
+const svg = (tag, attrs) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+};
+
+function ticks(minimum, maximum) {
+  const scale = (maximum - minimum) / 8;
+  const power = 10 ** Math.floor(Math.log10(scale));
+  const step = [1, 2, 5, 10].find(n => n * power >= scale) * power;
+  const start = Math.ceil(minimum / step);
+  const end = Math.floor(maximum / step);
+  return Array.from({ length: Math.max(0, Math.min(12, end - start + 1)) }, (_, i) => (start + i) * step);
+}
+
+export function createGraphWorkspace(host, onChange) {
+  const get = id => host.querySelector('#' + id);
+  const plot = get('plot'), table = get('graph-table'), expressions = get('graph-expressions');
+  const tool = get('graph-tool'), output = get('graph-output');
+  const sliders = get('graph-sliders'), sliderDialog = get('slider-dialog');
+  let data, variables, settings, active, curves = [], toolMode = '', traceMarker = null, showTable = false;
+  let displayVariables;
+  let compiled = [], compileErrors = [];
+  const resultsByPage = new WeakMap();
+  let results = [], selection = null, snap = null, curveStep = 0, resultId = 0;
+  let analysisCurves = [];
+  const prompt = get('plot-prompt');
+  let focusedRow = 0, bound = null, hover = null;
+  let drag = null, panFrame = 0, hoverFrame = 0, wheelFrame = 0, wheelWindow = null, status = '';
+  const boundedMode = () => toolMode && !['window', 'trace', 'slope'].includes(toolMode);
+  function setPrompt(text) {
+    prompt.textContent = text;
+    prompt.hidden = !text;
+    plot.classList.toggle('choosing-bounds', Boolean(text));
+  }
+  const selected = () => expressions.querySelectorAll('input')[focusedRow] ?? expressions.querySelector('input');
+  const setStatus = text => { status = output.textContent = text; };
+  const scale = () => {
+    const { xMin, xMax, yMin, yMax } = data.window;
+    return {
+      x: value => (value - xMin) / (xMax - xMin) * width,
+      y: value => (yMax - value) / (yMax - yMin) * height,
+    };
+  };
+
+  function drawMarker() {
+    plot.querySelectorAll('.plot-marker').forEach(item => item.remove());
+    const { x, y } = scale();
+    for (const item of results) {
+      const shading = item.shading;
+      if (!shading) continue;
+      const segments = [];
+      let segment = [];
+      const clampY = value => Math.max(-height * 4, Math.min(height * 5, y(value)));
+      for (const point of shading.points) {
+        if (!Number.isFinite(point.y) || !Number.isFinite(point.other)) {
+          if (segment.length > 1) segments.push(segment);
+          segment = [];
+        } else segment.push([x(point.x), clampY(point.y), clampY(point.other)]);
+      }
+      if (segment.length > 1) segments.push(segment);
+      const path = segments.map(points => 'M' + points.map(([a, b]) => a + ' ' + b).join('L') +
+        'L' + [...points].reverse().map(([a, , b]) => a + ' ' + b).join('L') + 'Z').join('');
+      if (path) plot.insertBefore(svg('path', { d: path,
+        class: 'plot-marker plot-area' + (selection?.type === 'result' && selection.id === item.id ? ' selected-object' : ''),
+        'data-result-id': item.id }), plot.querySelector('.plot-curve'));
+    }
+    const vertical = (value, type) => plot.append(svg('line', {
+      x1: x(value), x2: x(value), y1: 0, y2: height, class: 'plot-marker ' + type,
+    }));
+    if (bound !== null && hover !== null) {
+      plot.append(svg('rect', { x: Math.min(x(bound), x(hover)), y: 0, width: Math.abs(x(hover) - x(bound)),
+        height, class: 'plot-marker plot-range-preview' }));
+    }
+    if (bound !== null) vertical(bound, 'plot-bound');
+    if (hover !== null) vertical(hover, 'plot-crosshair');
+    if (snap) plot.append(svg('circle', { cx: x(snap.x), cy: y(snap.y), r: 5, class: 'plot-marker plot-snap' }));
+    for (const item of traceMarker ? [...results, { marker: traceMarker }] : results) {
+      const marker = item.marker ?? item.labelAnchor;
+      if (!marker || !Number.isFinite(marker.y)) continue;
+      const px = x(marker.x), py = y(marker.y);
+      if (px < 0 || px > width || py < 0 || py > height) continue;
+      const selected = selection?.type === 'result' && selection.id === item.id;
+      const metadata = item.id ? { 'data-result-id': item.id } : {};
+      if (item.marker) plot.append(svg('circle', { cx: px, cy: py, r: selected ? 6 : 5,
+        class: 'plot-marker plot-point' + (selected ? ' selected-object' : ''), ...metadata }));
+      const direction = px > width - 170 ? -1 : 1;
+      const offset = item.labelOffset ?? { x: direction * 10, y: py < 28 ? 21 : -10 };
+      const lx = Math.max(12, Math.min(width - 12, px + offset.x));
+      const ly = Math.max(17, Math.min(height - 8, py + offset.y));
+      if (item.labelOffset) plot.append(svg('line', { x1: px, y1: py, x2: lx, y2: ly - 5, class: 'plot-marker plot-leader' }));
+      const text = svg('text', { x: lx, y: ly,
+        'text-anchor': lx > width - 170 ? 'end' : 'start',
+        class: 'plot-marker plot-coordinate' + (selected ? ' selected-object' : ''), ...metadata });
+      text.textContent = item.labelAnchor ? item.summary : '(' + display(marker.x) + ', ' + display(marker.y) + ')';
+      plot.append(text);
+    }
+  }
+
+  function drawTable() {
+    table.hidden = !showTable;
+    if (!showTable) return;
+    const grid = document.createElement('table');
+    grid.setAttribute('aria-label', 'Table of values');
+    const row = grid.createTHead().insertRow();
+    for (const label of ['x', ...curves.map(curve => 'f' + (curve.index + 1))]) {
+      const cell = document.createElement('th');
+      cell.textContent = label;
+      cell.scope = 'col';
+      row.append(cell);
+    }
+    const body = grid.createTBody();
+    const start = Math.ceil(data.window.xMin);
+    const step = Math.max(1, Math.ceil((data.window.xMax - start) / 20));
+    const xs = [];
+    for (let x = start; x <= data.window.xMax; x += step) xs.push(x);
+    for (const x of xs.length ? xs : ticks(data.window.xMin, data.window.xMax)) {
+      const row = body.insertRow();
+      row.insertCell().textContent = display(x);
+      for (const curve of curves) {
+        const y = evaluateGraph(curve.fn, x);
+        row.insertCell().textContent = Number.isFinite(y) ? display(y) : 'undef';
+      }
+    }
+    table.replaceChildren(grid);
+  }
+
+  function compileCurves() {
+    const scope = graphScope(data.expressions, {
+      ...variables,
+      ...Object.fromEntries((data.sliders ?? []).map(slider => [slider.name, approximate(slider.value)])),
+    });
+    compiled = [];
+    compileErrors = [];
+    for (const [index, source] of data.expressions.entries()) {
+      if (!source.trim()) continue;
+      try { compiled.push({ index, fn: graphFunction(source, scope, settings), source }); }
+      catch (error) { compileErrors.push('f' + (index + 1) + ' · ' + error.message); }
+    }
+  }
+
+  function drawPlot(preserveStatus = false) {
+    plot.replaceChildren();
+    const { x, y } = scale();
+    const { xMin, xMax, yMin, yMax } = data.window;
+    const axisY = Math.min(height - 20, Math.max(17, y(0)));
+    const axisX = Math.min(width - 55, Math.max(7, x(0)));
+    const line = (x1, y1, x2, y2, axis) => plot.append(svg('line', { x1, y1, x2, y2, class: axis ? 'plot-axis' : 'plot-grid' }));
+    const label = (x, y, value) => {
+      const node = svg('text', { x, y, class: 'plot-label' });
+      node.textContent = value;
+      plot.append(node);
+    };
+    for (const tick of ticks(xMin, xMax)) {
+      line(x(tick), 0, x(tick), height, tick === 0);
+      label(Math.min(width - 42, x(tick) + 4), axisY + 15, display(tick));
+    }
+    for (const tick of ticks(yMin, yMax)) {
+      line(0, y(tick), width, y(tick), tick === 0);
+      if (tick !== 0 && y(tick) > 20) label(axisX + 6, y(tick) - 4, display(tick));
+    }
+    label(width - 15, axisY - 7, 'x');
+    label(axisX + 6, 14, 'y');
+    curves = [];
+    const errors = [...compileErrors], outside = [];
+    for (const { index, source, fn } of compiled) {
+      try {
+        let path = '', previous;
+        const samples = sampleGraph(fn, xMin, xMax, 480);
+        for (const point of samples) {
+          const coordinate = x(point.x).toFixed(1) + ' ' + Math.max(-height, Math.min(height * 2, y(point.y))).toFixed(1);
+          if (Number.isFinite(point.y)) {
+            let continuous = Number.isFinite(previous?.y);
+            if (continuous && Math.abs(y(point.y) - y(previous.y)) > height * 1.4) {
+              const middle = evaluateGraph(fn, (point.x + previous.x) / 2);
+              const expected = point.y / 2 + previous.y / 2;
+              continuous = Number.isFinite(middle) &&
+                Math.abs(middle - expected) < Math.abs(point.y - previous.y) * 0.35;
+            }
+            path += (continuous ? 'L' : 'M') + coordinate;
+          }
+          previous = point;
+        }
+        if (!path) errors.push('f' + (index + 1) + ' has no defined points in this x window.');
+        else {
+          const values = samples.filter(point => Number.isFinite(point.y));
+          if (values.every(point => point.y > yMax) || values.every(point => point.y < yMin)) outside.push('f' + (index + 1));
+        }
+        plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index, class: 'plot-curve' }));
+        const desired = width * (index % 2 === 0 ? 0.68 : 0.36);
+        const visible = samples.filter(point => Number.isFinite(point.y) && y(point.y) > 32 && y(point.y) < height - 30 &&
+          x(point.x) > 35 && x(point.x) < width - 125);
+        const near = visible.reduce((best, point) => !best || Math.abs(x(point.x) - desired) < Math.abs(x(best.x) - desired) ? point : best, null);
+        if (near) {
+          const curveLabel = svg('foreignObject', { x: x(near.x) + 9, y: y(near.y) - 25, width: 180, height: 55,
+            class: 'plot-curve-label' });
+          const label = document.createElement('div');
+          label.style.color = colors[index];
+          label.append(spatialExpression('f_' + (index + 1) + '(x)' + (source.length <= 14 ? ' = ' + source : ''), -1, -1, displayVariables));
+          curveLabel.append(label);
+          plot.append(curveLabel);
+        }
+        curves.push({ index, fn, samples });
+      } catch (error) {
+        errors.push('f' + (index + 1) + ' · ' + error.message);
+      }
+    }
+    if (!preserveStatus) status = '';
+    output.textContent = errors.join(' ') || status || (outside.length
+      ? outside.join(', ') + ' outside the y window. Use Zoom Fit.' : '');
+    highlightCurves();
+    drawMarker();
+    drawTable();
+  }
+
+  function navigateFunction(direction, advance = false) {
+    const target = focusedRow + direction;
+    if (target >= data.expressions.length && advance && target < 8) {
+      commit([...expressions.querySelectorAll('input')].map(input => input.value).concat(''));
+    }
+    if (target < 0 || target >= data.expressions.length) return false;
+    showFunction(target);
+    focus();
+    return true;
+  }
+
+  function showFunction(index) {
+    focusedRow = Math.min(data.expressions.length - 1, Math.max(0, index));
+    expressions.querySelectorAll('form').forEach((row, i) => { row.hidden = i !== focusedRow; });
+    expressions.querySelector('[data-function-nav="previous"]').disabled = focusedRow === 0;
+    expressions.querySelector('[data-function-nav="next"]').disabled = focusedRow === 7;
+    paintFunction(selected());
+  }
+
+  function paintFunction(input) {
+    const preview = input?.nextElementSibling;
+    if (!preview) return;
+    preview.hidden = !input.value;
+    input.parentElement.classList.toggle('graph-math-active', Boolean(input.value));
+    if (input.value && !input.closest('form').hidden) paintMathEntry(preview, input, displayVariables);
+  }
+
+  function selectFunctionRange(input, start, end = start) {
+    input.setSelectionRange(start, end);
+    paintFunction(input);
+  }
+
+  function moveFunctionField(input, key, backwards = false) {
+    const start = input.selectionStart, end = input.selectionEnd;
+    const template = activeTemplate(input.value, start);
+    if (!template) return false;
+    const fields = template.fields.toSorted((a, b) => a[0] - b[0]);
+    const index = fields.findIndex(([left, right]) => start >= left && end <= right);
+    if (index < 0) return false;
+    const [left, right] = fields[index];
+    const direction = backwards || ['ArrowLeft', 'ArrowUp'].includes(key) ? -1 : 1;
+    if (key === 'ArrowLeft' && start > left || key === 'ArrowRight' && end < right) return false;
+    let next = fields[index + direction];
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const slots = [...input.nextElementSibling.querySelectorAll('[data-math-slot]')];
+      const y = ([a, b]) => slots.find(slot => slot.dataset.mathSlot === a + ':' + b)?.getBoundingClientRect().bottom;
+      next = fields.filter(field => (y(field) - y(fields[index])) * direction > 3)
+        .sort((a, b) => Math.abs(y(a) - y(fields[index])) - Math.abs(y(b) - y(fields[index])))[0];
+      if (!next) return false;
+    }
+    if (!next) {
+      const edge = direction < 0 ? template.start : template.end;
+      if (start === edge && end === edge) return false;
+      selectFunctionRange(input, edge);
+    } else if (input.value.slice(...next) === '□') selectFunctionRange(input, ...next);
+    else selectFunctionRange(input, direction < 0 ? next[1] : next[0]);
+    return true;
+  }
+
+  function deleteFunctionTemplate(input, forward) {
+    const next = structuralDeletion(input.value, input.selectionStart, input.selectionEnd, forward);
+    if (!next) return false;
+    input.value = next.input;
+    selectFunctionRange(input, next.start, next.end);
+    return true;
+  }
+
+  function drawExpressions() {
+    expressions.replaceChildren();
+    const previous = document.createElement('button');
+    const next = document.createElement('button');
+    for (const [button, direction, label, glyph] of [[previous, -1, 'Previous function', '‹'], [next, 1, 'Next function', '›']]) {
+      button.type = 'button';
+      button.textContent = glyph;
+      button.title = label;
+      button.dataset.functionNav = direction < 0 ? 'previous' : 'next';
+      button.setAttribute('aria-label', label);
+      button.addEventListener('click', () => navigateFunction(direction, direction > 0));
+    }
+    expressions.append(previous);
+    for (const [index, source] of data.expressions.entries()) {
+      const row = document.createElement('form');
+      const label = document.createElement('label');
+      const name = document.createElement('span');
+      const input = document.createElement('input');
+      const field = document.createElement('span');
+      const preview = document.createElement('span');
+      field.className = 'graph-math-field';
+      preview.className = 'graph-math-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      name.append(spatialExpression('f_' + (index + 1) + '(x) =', -1, -1));
+      name.style.color = colors[index];
+      input.setAttribute('aria-label', 'f' + (index + 1) + '(x)');
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.maxLength = 2048;
+      input.value = source;
+      for (const event of ['input', 'focus', 'selectionchange', 'select', 'keyup']) {
+        input.addEventListener(event, () => paintFunction(input));
+      }
+      preview.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const range = mathClickSelection(event, input.value);
+        input.focus({ preventScroll: true });
+        selectFunctionRange(input, ...range);
+      });
+      input.addEventListener('beforeinput', event => {
+        if (!event.isComposing && event.data === '^' && event.inputType === 'insertText') {
+          event.preventDefault();
+          insertFunctionTemplate('power');
+          return;
+        }
+        if (!event.isComposing && /^[()[\]{}]$/.test(event.data ?? '') && event.inputType === 'insertText') {
+          event.preventDefault();
+          insert(event.data);
+        }
+      });
+      input.addEventListener('keydown', event => {
+        if (event.metaKey || event.ctrlKey) return;
+        if (['Delete', 'Backspace'].includes(event.key) && deleteFunctionTemplate(input, event.key === 'Delete')) {
+          event.preventDefault();
+          return;
+        }
+        if ((event.key === 'Tab' || !event.shiftKey && !event.altKey && event.key.startsWith('Arrow')) &&
+            moveFunctionField(input, event.key, event.shiftKey)) {
+          event.preventDefault();
+          return;
+        }
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.shiftKey) return;
+        const left = event.key === 'ArrowLeft';
+        const edge = input.selectionStart === input.selectionEnd && input.selectionStart === (left ? 0 : input.value.length);
+        if ((edge || event.altKey) && navigateFunction(left ? -1 : 1, event.altKey)) event.preventDefault();
+      });
+      field.append(input, preview);
+      label.append(name, field);
+      row.append(label);
+      row.addEventListener('submit', event => {
+        event.preventDefault();
+        commit();
+        if (input.value.trim() && data.expressions[index + 1] === '') navigateFunction(1);
+      });
+      expressions.append(row);
+    }
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.textContent = '+ Slider';
+    add.addEventListener('click', () => {
+      const names = (data.sliders ?? []).map(slider => slider.name);
+      if (names.length >= 8) { setStatus('This page already has eight sliders.'); return; }
+      const form = sliderDialog.querySelector('form');
+      form.reset();
+      form.elements.variable.value = [...'abcdefgh'].find(name => !names.includes(name)) ?? 'p';
+      form.elements.variable.setCustomValidity('');
+      sliderDialog.showModal();
+      form.elements.variable.select();
+    });
+    expressions.append(next, add);
+    showFunction(focusedRow);
+  }
+
+  function drawSliders() {
+    sliders.replaceChildren();
+    sliders.hidden = !(data.sliders?.length);
+    for (const slider of data.sliders ?? []) {
+      const row = document.createElement('div');
+      const label = document.createElement('button');
+      const range = document.createElement('input');
+      const value = document.createElement('output');
+      label.type = 'button';
+      label.textContent = slider.name;
+      label.dataset.sliderName = slider.name;
+      label.setAttribute('aria-label', 'Select slider ' + slider.name);
+      label.setAttribute('aria-pressed', String(selection?.type === 'slider' && selection.name === slider.name));
+      label.addEventListener('click', () => selectObject({ type: 'slider', name: slider.name }));
+      range.type = 'range';
+      for (const [key, value] of Object.entries({ min: slider.minimum, max: slider.maximum, step: slider.step, value: slider.value })) range[key] = value;
+      range.setAttribute('aria-label', 'Slider ' + slider.name);
+      range.addEventListener('pointerdown', () => selectObject({ type: 'slider', name: slider.name }));
+      value.textContent = display(slider.value);
+      range.addEventListener('input', () => {
+        value.textContent = display(range.valueAsNumber);
+        onChange({ ...data, sliders: data.sliders.map(item => item.name === slider.name ? { ...item, value: range.valueAsNumber } : item) });
+      });
+      row.append(label, range, value);
+      sliders.append(row);
+    }
+  }
+
+  const sliderForm = sliderDialog.querySelector('form');
+  sliderForm.elements.variable.addEventListener('input', event => event.target.setCustomValidity(''));
+  sliderForm.querySelectorAll('input').forEach(input => input.addEventListener('input', () => sliderForm.elements.variable.setCustomValidity('')));
+  sliderForm.addEventListener('submit', event => {
+    if (event.submitter?.value === 'cancel') return;
+    event.preventDefault();
+    const names = data.sliders ?? [];
+    const { variable, minimum, maximum, step } = Object.fromEntries(new FormData(sliderForm));
+    const slider = { name: variable.trim().toLowerCase(), minimum: Number(minimum), maximum: Number(maximum), step: Number(step),
+      value: Math.max(Number(minimum), Math.min(0, Number(maximum))) };
+    if (!validSlider(slider) || names.some(item => item.name === slider.name)) {
+      sliderForm.elements.variable.setCustomValidity('Use a distinct variable and a positive step between valid bounds.');
+      sliderForm.reportValidity();
+      return;
+    }
+    sliderDialog.close();
+    onChange({ ...data, sliders: [...names, slider] });
+    const label = [...sliders.querySelectorAll('button')].find(button => button.dataset.sliderName === slider.name);
+    label?.focus();
+    selectObject({ type: 'slider', name: slider.name });
+  });
+
+  function focus() { selected()?.focus({ preventScroll: true }); }
+  function insert(text, offset = text.length) {
+    const input = selected();
+    const start = input.selectionStart, end = input.selectionEnd;
+    const edit = editText(input.value, start, end, text, offset);
+    if (edit.skip) selectFunctionRange(input, start + 1);
+    else if (input.value.length - (end - start) + edit.text.length <= input.maxLength) {
+      input.setRangeText(edit.text, start, end, 'end');
+      const cursor = start + edit.offset;
+      selectFunctionRange(input, cursor, input.value[cursor] === '□' ? cursor + 1 : cursor);
+    }
+    focus();
+  }
+
+  function insertFunctionTemplate(kind) {
+    const input = selected();
+    const next = contextualTemplate(input.value, input.selectionStart, input.selectionEnd, kind === 'fraction' ? 'fraction' : 'power');
+    if (next.input.length > input.maxLength) return;
+    input.value = next.input;
+    selectFunctionRange(input, next.start, next.end);
+    focus();
+  }
+
+  function commit(values = [...expressions.querySelectorAll('input')].map(input => input.value)) {
+    const normalized = values.map(value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, '')));
+    if (normalized.some((value, i) => value !== data.expressions[i]) || normalized.length !== data.expressions.length) {
+      onChange({ ...data, expressions: normalized });
+    } else drawPlot();
+  }
+
+  function render(graph, currentVariables, currentSettings, pageId) {
+    host.hidden = !graph;
+    if (!graph) { active = null; return; }
+    if (data === graph && variables === currentVariables && settings === currentSettings && active === pageId) return;
+    const switched = active !== pageId;
+    if (switched) {
+      drag = null;
+      cancelAnimationFrame(panFrame);
+      cancelAnimationFrame(hoverFrame);
+      plot.classList.remove('panning', 'moving-label');
+      focusedRow = 0;
+      closeTool();
+      showTable = false;
+      selection = null;
+      results = resultsByPage.get(graph) ?? [];
+    }
+    const rebuild = switched || data?.expressions.length !== graph.expressions.length;
+    const changed = data?.expressions !== graph.expressions;
+    const structure = data?.sliders?.map(item => item.name).join(',') !== graph.sliders?.map(item => item.name).join(',');
+    const preserve = !switched && !changed && data?.sliders === graph.sliders &&
+      variables === currentVariables && settings === currentSettings;
+    if (!switched && !preserve) {
+      results.splice(0, results.length, ...results.filter(item => item.functions.every(i => data.expressions[i] === graph.expressions[i]) &&
+        data.sliders === graph.sliders && variables === currentVariables && settings === currentSettings));
+      if (selection?.type === 'result' && !results.some(item => item.id === selection.id)) selection = null;
+      traceMarker = null;
+    }
+    resultsByPage.set(graph, results);
+    data = graph;
+    active = pageId;
+    variables = currentVariables;
+    if (!preserve) {
+      displayVariables = { ...variables, ...Object.fromEntries((graph.sliders ?? []).map(slider => [slider.name, true])) };
+      delete displayVariables.x;
+    }
+    settings = currentSettings;
+    if (rebuild) drawExpressions();
+    else if (changed) expressions.querySelectorAll('input').forEach((input, i) => { input.value = data.expressions[i]; });
+    if (!preserve) paintFunction(selected());
+    if (switched || structure) drawSliders();
+    if (!preserve) compileCurves();
+    drawPlot(preserve);
+    if (!preserve && toolMode && toolMode !== 'window') openTool(toolMode);
+  }
+
+  const field = (form, name, value, type = 'number') => {
+    const label = document.createElement('label');
+    label.textContent = name;
+    let control;
+    if (type === 'number') {
+      control = document.createElement('input');
+      control.type = 'text';
+      control.inputMode = 'decimal';
+      control.autocomplete = 'off';
+      control.required = true;
+      control.value = value;
+    } else {
+      control = document.createElement('select');
+      for (const curve of curves) control.add(new Option('f' + (curve.index + 1), curve.index));
+      control.value = value;
+    }
+    control.name = name;
+    control.setAttribute('aria-label', name);
+    label.append(control);
+    form.append(label);
+    return control;
+  };
+  function closeTool() {
+    toolMode = '';
+    bound = hover = snap = traceMarker = null;
+    curveStep = 0;
+    analysisCurves = [];
+    highlightCurves();
+    tool.replaceChildren();
+    tool.hidden = true;
+    setPrompt('');
+  }
+
+  function highlightCurves() {
+    for (const curve of plot.querySelectorAll('[data-curve-index]')) {
+      const index = Number(curve.dataset.curveIndex);
+      curve.classList.toggle('selected-object', selection?.type === 'curve' && index === selection.index);
+      curve.classList.toggle('analysis-selected', analysisCurves.includes(index));
+    }
+  }
+
+  function showAnalysisCurves(form) {
+    const first = form.elements.namedItem('Function');
+    const second = form.elements.namedItem('Second function');
+    analysisCurves = !first || curveStep === 1 ? [] : [Number(first.value)];
+    if (second && curveStep === 0) analysisCurves.push(Number(second.value));
+    highlightCurves();
+  }
+
+  function selectObject(object) {
+    selection = object;
+    highlightCurves();
+    for (const slider of sliders.querySelectorAll('[data-slider-name]')) {
+      slider.setAttribute('aria-pressed', String(object?.type === 'slider' && slider.dataset.sliderName === object.name));
+    }
+    if (object?.type === 'curve') {
+      showFunction(object.index);
+      setStatus('f' + (object.index + 1) + '(x) = ' + data.expressions[object.index]);
+    } else if (object?.type === 'result') {
+      setStatus(results.find(item => item.id === object.id)?.summary ?? '');
+    } else if (object?.type === 'slider') {
+      setStatus('Slider ' + object.name);
+    }
+    drawMarker();
+  }
+
+  function deleteSelection() {
+    if (!selection) return false;
+    const selected = selection;
+    selection = null;
+    if (selected.type === 'result') {
+      const i = results.findIndex(item => item.id === selected.id);
+      if (i >= 0) results.splice(i, 1);
+    } else if (selected.type === 'curve') {
+      commit(data.expressions.map((value, i) => i === selected.index ? '' : value));
+    } else {
+      onChange({ ...data, sliders: data.sliders.filter(slider => slider.name !== selected.name) });
+    }
+    setStatus('');
+    selectObject(null);
+    plot.focus({ preventScroll: true });
+    return true;
+  }
+
+  function boundPrompt() {
+    setPrompt(curveStep === 1 ? 'Select a function' : curveStep === 2 ? 'Select the second function'
+      : bound === null ? 'Lower bound?' : 'Upper bound?');
+  }
+
+  function openTool(mode) {
+    closeTool();
+    drawMarker();
+    if (!mode) { plot.focus({ preventScroll: true }); return; }
+    const needsSecond = ['intersection', 'area'].includes(mode);
+    if (mode !== 'window' && curves.length < (needsSecond ? 2 : 1)) {
+      setStatus(needsSecond ? 'Graph two functions first.' : 'Enter a function and press Enter first.');
+      focus();
+      return;
+    }
+    toolMode = mode;
+    tool.hidden = false;
+    const singlePoint = ['trace', 'slope'].includes(mode);
+    const form = document.createElement('form');
+    const title = document.createElement('strong');
+    title.textContent = actions[mode] ?? (mode === 'window' ? 'Window settings' : 'Graph trace');
+    form.append(title);
+    if (mode === 'window') {
+      for (const name of Object.keys(graphWindow)) field(form, name, data.window[name]);
+    } else {
+      const chosen = selection?.type === 'curve' ? selection.index : focusedRow;
+      const first = field(form, 'Function', (curves.find(curve => curve.index === chosen) ?? curves[0]).index, 'select');
+      if (needsSecond) {
+        const second = field(form, 'Second function', curves.find(curve => curve.index !== Number(first.value)).index, 'select');
+        second.addEventListener('change', () => { curveStep = 0; showAnalysisCurves(form); boundPrompt(); });
+      }
+      first.addEventListener('change', () => {
+        curveStep = needsSecond ? 2 : 0;
+        showAnalysisCurves(form);
+        if (boundedMode()) boundPrompt();
+      });
+      if (singlePoint) field(form, 'x', (data.window.xMin + data.window.xMax) / 2);
+      else {
+        field(form, 'Lower bound', data.window.xMin);
+        field(form, 'Upper bound', data.window.xMax);
+        curveStep = needsSecond ? 1 : curves.length > 1 && selection?.type !== 'curve' ? 1 : 0;
+      }
+    }
+    const submit = document.createElement('button');
+    submit.textContent = mode === 'window' ? 'Apply' : mode === 'trace' ? 'Trace' : 'Find';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.addEventListener('click', () => openTool(''));
+    form.append(submit, close);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      bound = hover = snap = null;
+      setPrompt('');
+      try {
+        const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [
+          name, ['Function', 'Second function'].includes(name) ? Number(value) : graphNumber(value, variables, settings),
+        ]));
+        if (mode === 'window') {
+          if (!validWindow(values)) throw new RangeError('Enter increasing x and y bounds.');
+          closeTool();
+          setWindow(values);
+          focus();
+          return;
+        }
+        const fn = curves.find(curve => curve.index === values.Function)?.fn;
+        const other = curves.find(curve => curve.index === values['Second function'])?.fn;
+        if (needsSecond && fn === other) throw new TypeError('Select two different functions.');
+        const coordinate = point => '(' + display(point.x) + ', ' + (Number.isFinite(point.y) ? display(point.y) : 'undef') + ')';
+        if (mode === 'trace') {
+          traceMarker = { x: values.x, y: evaluateGraph(fn, values.x) };
+          setStatus(title.textContent + ' · ' + coordinate(traceMarker));
+          drawMarker();
+          return;
+        }
+        const lower = values['Lower bound'], upper = values['Upper bound'];
+        const item = { id: ++resultId, functions: [values.Function, ...(needsSecond ? [values['Second function']] : [])] };
+        if (['slope', 'integral', 'area'].includes(mode)) {
+          const value = graphMeasurement(mode, fn, other, values.x ?? lower, upper);
+          if (singlePoint) item.marker = { x: values.x, y: evaluateGraph(fn, values.x) };
+          else {
+            const points = sampleGraph(fn, lower, upper, 220)
+              .map(point => ({ ...point, other: needsSecond ? evaluateGraph(other, point.x) : 0 }));
+            item.shading = { points };
+            const middle = (lower + upper) / 2;
+            const available = points.filter(point => Number.isFinite(point.y) && Number.isFinite(point.other));
+            const center = available.reduce((best, point) => !best || Math.abs(point.x - middle) < Math.abs(best.x - middle) ? point : best, null);
+            if (center) item.labelAnchor = { x: center.x, y: (center.y + center.other) / 2 };
+          }
+          item.summary = title.textContent + ' · ' + display(value);
+        } else {
+          item.marker = analyzeGraph(mode, fn, other, lower, upper);
+          item.summary = title.textContent + ' · ' + coordinate(item.marker);
+        }
+        results.push(item);
+        closeTool();
+        selectObject({ type: 'result', id: item.id });
+        plot.focus({ preventScroll: true });
+      } catch (error) {
+        setStatus(error.message);
+        if (boundedMode()) boundPrompt();
+        drawMarker();
+      }
+    });
+    form.addEventListener('keydown', event => {
+      if (mode !== 'trace' || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      const input = form.elements.namedItem('x');
+      let position;
+      try { position = graphNumber(input.value, variables, settings); } catch { form.requestSubmit(); return; }
+      input.value = position + (data.window.xMax - data.window.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1);
+      form.requestSubmit();
+    });
+    tool.append(form);
+    showAnalysisCurves(form);
+    form.querySelector('input, select').focus({ preventScroll: true });
+    if (mode === 'trace') form.requestSubmit();
+    else if (boundedMode()) boundPrompt();
+  }
+
+  const viewportPosition = event => {
+    const rect = plot.getBoundingClientRect();
+    const u = (event.clientX - rect.left) / rect.width, v = (event.clientY - rect.top) / rect.height;
+    return { u: Number.isFinite(u) ? u : 0.5, v: Number.isFinite(v) ? v : 0.5 };
+  };
+  function graphPosition(event) {
+    const { u, v } = viewportPosition(event);
+    const w = data.window;
+    return { x: w.xMin + u * (w.xMax - w.xMin), y: w.yMax - v * (w.yMax - w.yMin) };
+  }
+
+  function nearestCurve(point, radius = 14) {
+    const box = plot.getBoundingClientRect();
+    const range = data.window.yMax - data.window.yMin;
+    let closest;
+    for (const curve of curves) {
+      const distance = Math.abs(evaluateGraph(curve.fn, point.x) - point.y) * box.height / range;
+      if (distance < radius) { radius = distance; closest = curve; }
+    }
+    return closest;
+  }
+
+  function snapPoint(point) {
+    const box = plot.getBoundingClientRect(), w = data.window;
+    return graphSnap(curves, point, w, (w.xMax - w.xMin) / box.width, (w.yMax - w.yMin) / box.height);
+  }
+
+  function chooseBound(x, form) {
+    if (['trace', 'slope'].includes(toolMode)) {
+      form.elements.namedItem('x').value = display(x);
+      form.requestSubmit();
+    } else if (bound === null) {
+      bound = x;
+      form.elements.namedItem('Lower bound').value = display(x);
+      boundPrompt();
+      drawMarker();
+    } else {
+      const low = Math.min(bound, x), high = Math.max(bound, x);
+      if (low === high) { setStatus('Select two distinct bounds.'); return; }
+      form.elements.namedItem('Lower bound').value = display(low);
+      form.elements.namedItem('Upper bound').value = display(high);
+      form.requestSubmit();
+    }
+  }
+
+  function setWindow(window) {
+    if (validWindow(window)) onChange({ ...data, window });
+  }
+  function panTo(point) {
+    const { xMin, xMax, yMin, yMax } = drag.window;
+    const dx = (point.u - drag.u) * (xMax - xMin);
+    const dy = (point.v - drag.v) * (yMax - yMin);
+    setWindow({ xMin: xMin - dx, xMax: xMax - dx, yMin: yMin + dy, yMax: yMax + dy });
+  }
+  function dragLabel(point) {
+    drag.item.labelOffset = {
+      x: drag.offset.x + (point.u - drag.u) * width,
+      y: drag.offset.y + (point.v - drag.v) * height,
+    };
+    drawMarker();
+  }
+  plot.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    if (wheelWindow) {
+      cancelAnimationFrame(wheelFrame);
+      const window = wheelWindow;
+      wheelFrame = 0;
+      wheelWindow = null;
+      setWindow(window);
+    }
+    const hit = !toolMode && event.target.closest('[data-result-id]:not(.plot-area)');
+    const item = hit && results.find(result => result.id === Number(hit.dataset.resultId));
+    const anchor = item?.marker ?? item?.labelAnchor;
+    const { x, y } = scale();
+    const offset = item?.labelOffset ?? (anchor ? {
+      x: x(anchor.x) > width - 170 ? -10 : 10, y: y(anchor.y) < 28 ? 21 : -10,
+    } : null);
+    drag = { ...viewportPosition(event), id: event.pointerId, window: data.window, item, offset,
+      x: event.clientX, y: event.clientY, moved: false };
+    plot.setPointerCapture(event.pointerId);
+    if (item) {
+      plot.focus({ preventScroll: true });
+      selectObject({ type: 'result', id: item.id });
+    }
+  });
+  plot.addEventListener('pointermove', event => {
+    if (drag?.id === event.pointerId && (drag.moved || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5)) {
+      drag.moved = true;
+      plot.classList.add(drag.item ? 'moving-label' : 'panning');
+      cancelAnimationFrame(panFrame);
+      const point = viewportPosition(event);
+      panFrame = requestAnimationFrame(() => { if (drag) (drag.item ? dragLabel : panTo)(point); });
+    } else if (boundedMode() && !curveStep) {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = requestAnimationFrame(() => {
+        if (!boundedMode() || curveStep) return;
+        const point = graphPosition(event);
+        snap = snapPoint(point);
+        hover = snap?.x ?? point.x;
+        setStatus(snap ? snap.title + ' · (' + display(snap.x) + ', ' + display(snap.y) + ')' : 'x = ' + display(hover));
+        drawMarker();
+      });
+    }
+  });
+  plot.addEventListener('pointerleave', () => {
+    cancelAnimationFrame(hoverFrame);
+    hover = snap = null;
+    drawMarker();
+  });
+  plot.addEventListener('pointercancel', event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = null;
+    cancelAnimationFrame(panFrame);
+    plot.classList.remove('panning', 'moving-label');
+  });
+  plot.addEventListener('pointerup', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    cancelAnimationFrame(panFrame);
+    const { moved, item } = drag;
+    if (moved) (item ? dragLabel : panTo)(viewportPosition(event));
+    drag = null;
+    plot.classList.remove('panning', 'moving-label');
+    if (moved || item) return;
+    const point = graphPosition(event);
+    const form = tool.querySelector('form');
+    plot.focus({ preventScroll: true });
+    if (!form || toolMode === 'window') {
+      const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-result-id]');
+      const curve = nearestCurve(point);
+      if (hit) selectObject({ type: 'result', id: Number(hit.dataset.resultId) });
+      else if (curve) selectObject({ type: 'curve', index: curve.index });
+      else selectObject(null);
+      return;
+    }
+    if (curveStep) {
+      const curve = nearestCurve(point);
+      if (!curve) { setStatus('Click a plotted function or choose it from the list.'); return; }
+      const first = form.elements.namedItem('Function');
+      const second = form.elements.namedItem('Second function');
+      if (curveStep === 2 && Number(first.value) === curve.index) { setStatus('Select a different function.'); return; }
+      (curveStep === 1 ? first : second).value = curve.index;
+      curveStep = curveStep === 1 && second ? 2 : 0;
+      showAnalysisCurves(form);
+      boundPrompt();
+      setStatus('Selected f' + (curve.index + 1) + '(x).');
+      return;
+    }
+    chooseBound((boundedMode() ? snapPoint(point)?.x : null) ?? point.x, form);
+  });
+
+  function scheduleWindow(next) {
+    if (!validWindow(next)) return;
+    wheelWindow = next;
+    if (wheelFrame) return;
+    const page = active;
+    wheelFrame = requestAnimationFrame(() => {
+      const window = wheelWindow;
+      wheelWindow = null;
+      wheelFrame = 0;
+      if (active === page && window) setWindow(window);
+    });
+  }
+  plot.addEventListener('wheel', event => {
+    if (!event.deltaY && !event.deltaX) return;
+    event.preventDefault();
+    const { u, v } = viewportPosition(event);
+    const w = wheelWindow ?? data.window;
+    const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? plot.clientHeight : 1;
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && !event.ctrlKey) {
+      const shift = event.deltaX * multiplier * (w.xMax - w.xMin) / plot.clientWidth;
+      scheduleWindow({ ...w, xMin: w.xMin + shift, xMax: w.xMax + shift });
+      return;
+    }
+    const sensitivity = event.ctrlKey ? 0.012 : 0.0015;
+    const delta = Math.max(-0.34, Math.min(0.34, event.deltaY * multiplier * sensitivity));
+    scheduleWindow(zoomWindow(w, u, v, Math.exp(delta), event.ctrlKey));
+  }, { passive: false });
+
+  let gestureScale = 1;
+  plot.addEventListener('gesturestart', event => { event.preventDefault(); gestureScale = 1; });
+  plot.addEventListener('gesturechange', event => {
+    event.preventDefault();
+    if (!(event.scale > 0)) return;
+    const { u, v } = viewportPosition(event);
+    scheduleWindow(zoomWindow(wheelWindow ?? data.window, u, v, gestureScale / event.scale, true));
+    gestureScale = event.scale;
+  });
+  plot.addEventListener('gestureend', event => event.preventDefault());
+
+  host.addEventListener('keydown', event => {
+    if (['Delete', 'Backspace'].includes(event.key) && (!event.target.matches('input, textarea, select') || event.target.matches('input[type=range]')) && deleteSelection()) {
+      event.preventDefault();
+      return;
+    }
+    if (event.target !== plot) return;
+    const form = tool.querySelector('form');
+    if (boundedMode() && form && !curveStep && ['ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) {
+      event.preventDefault();
+      const w = data.window;
+      if (event.key === 'Enter') chooseBound(hover ?? (w.xMin + w.xMax) / 2, form);
+      else {
+        const x = (hover ?? (w.xMin + w.xMax) / 2) + (w.xMax - w.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1);
+        hover = Math.max(w.xMin, Math.min(w.xMax, x));
+        setStatus('x = ' + display(hover));
+        drawMarker();
+      }
+    } else if (!toolMode && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      navigateFunction(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
+
+  function fit() {
+    const values = curves.flatMap(curve => curve.samples.map(point => point.y).filter(Number.isFinite));
+    if (!values.length) { setStatus('No defined function values in this x window.'); return; }
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = Math.max((high - low) * 0.08, Math.max(1, Math.abs(low), Math.abs(high)) * 0.005);
+    setWindow({ ...data.window, yMin: low - pad, yMax: high + pad });
+  }
+
+  return {
+    focus, insert, render, openTool, fit,
+    insertTemplate: insertFunctionTemplate,
+    confirm() {
+      const form = tool.querySelector('form');
+      if (form && tool.contains(document.activeElement)) form.requestSubmit();
+      else { commit(); focus(); }
+    },
+    edit(action) {
+      if (action === 'delete' && (document.activeElement === plot || document.activeElement.closest('#graph-sliders')) && deleteSelection()) return;
+      const form = tool.querySelector('form');
+      if (toolMode === 'trace' && form && tool.contains(document.activeElement) && action.startsWith('move:')) {
+        form.dispatchEvent(new KeyboardEvent('keydown', { key: action.endsWith('-1') ? 'ArrowLeft' : 'ArrowRight' }));
+        return;
+      }
+      const input = selected();
+      const start = input.selectionStart, end = input.selectionEnd;
+      if (action === 'delete') {
+        if (!deleteFunctionTemplate(input, false)) input.setRangeText('', Math.max(0, start === end ? start - 1 : start), end, 'end');
+      }
+      else if (action === 'clear-entry') input.value = '';
+      else if (action.startsWith('history:')) {
+        showFunction((focusedRow + (action.endsWith('-1') ? data.expressions.length - 1 : 1)) % data.expressions.length);
+      } else if (action === 'tab') {
+        if (moveFunctionField(input, 'Tab')) return;
+        const slot = input.value.indexOf('□', end);
+        if (slot >= 0) input.setSelectionRange(slot, slot + 1);
+        else showFunction((focusedRow + 1) % data.expressions.length);
+      } else if (action.startsWith('move:')) {
+        const left = action.endsWith('-1');
+        if (moveFunctionField(input, left ? 'ArrowLeft' : 'ArrowRight')) return;
+        if (start === end && start === (left ? 0 : input.value.length) && navigateFunction(left ? -1 : 1)) return;
+        const cursor = Math.min(input.value.length, Math.max(0, (left ? start : end) + (start === end ? (left ? -1 : 1) : 0)));
+        input.setSelectionRange(cursor, cursor);
+      }
+      paintFunction(selected());
+      focus();
+    },
+    table() { showTable = !showTable; drawTable(); },
+  };
+}

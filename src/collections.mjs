@@ -1,0 +1,463 @@
+import { approximate, exact, integer, numeric, real } from './numbers.mjs';
+import { combine, constant, list, squareRoot, zero } from './values.mjs';
+
+export const collectionCommands = {
+  augment: [2], colaugment: [2], coldim: [1], colnorm: [1], crossp: [2], cumulativesum: [1],
+  det: [1, 2], diag: [1], dim: [1], dotp: [2], identity: [1], listtomat: [1, 2], mattolist: [1], mean: [1, 2], median: [1, 2],
+  mrow: [3], mrowadd: [4], newlist: [1], newmat: [2], norm: [1], product: [1, 2, 3], ref: [1, 2],
+  rowadd: [3], rowdim: [1], rownorm: [1], rowswap: [3], rref: [1, 2], simult: [2, 3], stdevpop: [1, 2], stdevsamp: [1, 2],
+  submat: [1, 2, 3, 4, 5], sum: [1, 2, 3], unitv: [1], varpop: [1, 2], varsamp: [1, 2],
+};
+export const collectionLabels = {
+  colaugment: 'colAugment', coldim: 'colDim', colnorm: 'colNorm', crossp: 'crossP', cumulativesum: 'cumulativeSum',
+  dotp: 'dotP', listtomat: 'list►mat', mattolist: 'mat►list', mrow: 'mRow', mrowadd: 'mRowAdd', newlist: 'newList', newmat: 'newMat',
+  rowadd: 'rowAdd', rowdim: 'rowDim', rownorm: 'rowNorm', rowswap: 'rowSwap', stdevpop: 'stDevPop', stdevsamp: 'stDevSamp',
+  submat: 'subMat', unitv: 'unitV', varpop: 'varPop', varsamp: 'varSamp',
+};
+
+const zeroValue = exact(0n), oneValue = exact(1n);
+const dimensionLimit = 64, cellLimit = 512, listLimit = 128;
+const dimensionError = () => { throw new RangeError('Matrix dimensions do not match.'); };
+const isMatrix = value => value?.type === 'matrix';
+const isList = value => value?.type === 'list';
+const isScalar = value => value && !['list', 'matrix', 'string'].includes(value.type);
+
+export function matrix(rows) {
+  const width = rows[0]?.length;
+  if (!width || rows.some(row => row.length !== width)) throw new RangeError('A matrix must have equally sized nonempty rows.');
+  if (rows.length > dimensionLimit || width > dimensionLimit || rows.length * width > cellLimit) {
+    throw new RangeError('Matrix exceeds the size limit.');
+  }
+  if (rows.some(row => row.some(value => !isScalar(value)))) throw new TypeError('Matrix entries must be scalar expressions.');
+  return { type: 'matrix', rows };
+}
+
+function rowsOf(value) {
+  if (!isMatrix(value)) throw new TypeError('Expected a matrix.');
+  return value.rows;
+}
+
+function squareRows(value) {
+  const rows = rowsOf(value);
+  if (rows.length !== rows[0].length) throw new RangeError('Expected a square matrix.');
+  return rows;
+}
+
+const quantity = value => exact(BigInt(value));
+const add = (a, b) => combine('+', a, b);
+const sub = (a, b) => combine('-', a, b);
+const mul = (a, b) => combine('*', a, b);
+const div = (a, b) => combine('/', a, b);
+const neg = value => mul(exact(-1n), value);
+const abs = value => numeric(value) && real(value) < 0 ? neg(value) : value;
+const columns = rows => rows[0].map((_, col) => rows.map(row => row[col]));
+const identityRows = size => Array.from({ length: size }, (_, row) =>
+  Array.from({ length: size }, (_, col) => row === col ? oneValue : zeroValue));
+
+function within(value, limit, label) {
+  const size = integer(value);
+  if (size < 1n || size > BigInt(limit)) throw new RangeError(label + ' must be between 1 and ' + limit + '.');
+  return Number(size);
+}
+
+function conjugate(value) {
+  if (value.type === 'constant' && value.name === 'i') return neg(constant('i'));
+  if (value.type === 'operation' && ['+', '-', '*', '/', '^'].includes(value.op)) {
+    if (value.op === '^' && (value.right.type !== 'exact' || value.right.d !== '1')) {
+      throw new TypeError('Conjugation of fractional or symbolic powers is unsupported.');
+    }
+    return combine(value.op, conjugate(value.left), conjugate(value.right));
+  }
+  if (numeric(value) || ['symbol', 'constant'].includes(value.type)) return value;
+  if (value.type === 'function' && value.args.every(arg => numeric(arg) || arg.type === 'symbol')) {
+    // Known real-domain functions preserve their value when their inputs are real.
+    return value;
+  }
+  throw new TypeError('Conjugation of this matrix entry is unsupported.');
+}
+
+export function transposeMatrix(value) {
+  return matrix(columns(rowsOf(value)).map(row => row.map(conjugate)));
+}
+
+function matrixProduct(a, b) {
+  if (a[0].length !== b.length) dimensionError();
+  if (a.length * b[0].length > cellLimit) throw new RangeError('Matrix exceeds the size limit.');
+  if (a.some(row => row.some(value => !numeric(value))) || b.some(row => row.some(value => !numeric(value)))) {
+    let remaining = 4096;
+    function count(value, repetitions) {
+      remaining -= repetitions;
+      if (remaining < 0) throw new RangeError('Symbolic matrix product exceeds the expression size limit.');
+      if (value.type === 'operation') {
+        count(value.left, repetitions);
+        count(value.right, repetitions);
+      }
+      for (const argument of value.args ?? []) count(argument, repetitions);
+    }
+    for (const row of a) for (const value of row) count(value, b[0].length);
+    for (const row of b) for (const value of row) count(value, a.length);
+  }
+  const transposed = columns(b);
+  return a.map(row => transposed.map(col => row.reduce((sum, v, i) => add(sum, mul(v, col[i])), zeroValue)));
+}
+
+export function matrixArithmetic(op, left, right) {
+  const a = isMatrix(left) ? left.rows : null;
+  const b = isMatrix(right) ? right.rows : null;
+  const relation = ['=', '≠', '<', '≤', '>', '≥'].includes(op);
+  const dotted = ['.+', '.-', '.*', './', '.^'].includes(op);
+  if (a && b) {
+    if (op === '*') return matrix(matrixProduct(a, b));
+    if (op !== '+' && op !== '-' && !dotted && !relation) throw new TypeError('Unsupported matrix operator.');
+    if (a.length !== b.length || a[0].length !== b[0].length) dimensionError();
+    return matrix(a.map((row, i) => row.map((value, j) => combine(dotted ? op[1] : op, value, b[i][j]))));
+  }
+  const scalar = a ? right : left;
+  if (!isScalar(scalar)) throw new TypeError('Expected a matrix or scalar expression.');
+  if (op === '^' && a) {
+    const rows = squareRows(left);
+    let exponent = integer(right);
+    if (exponent > 256n || exponent < -256n) throw new RangeError('Matrix exponent exceeds the size limit.');
+    let power = exponent < 0n ? invert(rows) : rows;
+    if (exponent < 0n) exponent = -exponent;
+    let product = identityRows(rows.length);
+    while (exponent > 0n) {
+      if (exponent % 2n) product = matrixProduct(product, power);
+      exponent /= 2n;
+      if (exponent) power = matrixProduct(power, power);
+    }
+    return matrix(product);
+  }
+  if (op === '+' || op === '-') {
+    const rows = squareRows(a ? left : right);
+    return matrix(rows.map((row, i) => row.map((value, j) => {
+      const adjustment = i === j ? scalar : zeroValue;
+      return a ? combine(op, value, adjustment) : combine(op, adjustment, value);
+    })));
+  }
+  if (op !== '*' && !(op === '/' && a) && !dotted) throw new TypeError('Unsupported matrix and scalar operator.');
+  return matrix((a ?? b).map(row => row.map(value =>
+    combine(dotted ? op[1] : op, a ? value : scalar, a ? scalar : value))));
+}
+
+function norm(rows) {
+  return rows.map(row => row.map(abs).reduce(add, zeroValue)).reduce((a, b) => combine('>', b, a).value ? b : a, zeroValue);
+}
+
+function frobenius(items, forceApproximate) {
+  if (!items.every(numeric)) throw new TypeError('Expected real numeric matrix entries.');
+  if (forceApproximate || items.some(value => value.type === 'approximate')) {
+    return approximate(Math.hypot(...items.map(real)));
+  }
+  return squareRoot(items.reduce((sum, value) => add(sum, mul(value, value)), zeroValue));
+}
+
+function numericalRows(rows, tolerance, forceApproximate) {
+  if (rows.some(row => row.some(value => !numeric(value)))) throw new TypeError('Expected real numeric matrix entries.');
+  const floating = forceApproximate || rows.some(row => row.some(value => value.type === 'approximate'));
+  if (!floating) return { copy: rows.map(row => [...row]), isSmall: zero, z: zeroValue, u: oneValue };
+  if (tolerance && (!numeric(tolerance) || real(tolerance) < 0)) throw new RangeError('Expected a nonnegative matrix tolerance.');
+  const scale = 5e-14 * Math.max(rows.length, rows[0].length);
+  const cutoff = tolerance ? real(tolerance)
+    : Math.max(...rows.map(row => row.reduce((sum, value) => sum + scale * Math.abs(real(value)), 0)));
+  const isSmall = value => zero(value) || Math.abs(real(value)) < cutoff;
+  const z = approximate(0), u = approximate(1);
+  return { copy: rows.map(row => row.map(value => isSmall(value) ? z : approximate(real(value)))), isSmall, z, u };
+}
+
+function eliminate(rows, { reduced = false, determinant = false, tolerance, forceApproximate = false, rhs }) {
+  const floating = forceApproximate || Boolean(rhs?.some(row => row.some(value => value.type === 'approximate')));
+  const { copy, isSmall, z, u } = numericalRows(rows, tolerance, floating);
+  const width = rows[0].length;
+  if (rhs) rhs.forEach((row, index) => copy[index].push(...row.map(value => {
+    if (!numeric(value)) throw new TypeError('Expected real numeric matrix entries.');
+    if (tolerance && isSmall(value)) return z;
+    return z.type === 'approximate' ? approximate(real(value)) : value;
+  })));
+  const resultWidth = copy[0].length;
+  let pivot = 0;
+  let product = u;
+  for (let col = 0; col < width && pivot < copy.length; col++) {
+    let next = -1;
+    for (let i = pivot; i < copy.length; i++) {
+      if (!isSmall(copy[i][col]) && (next < 0 ||
+        (z.type === 'approximate' && Math.abs(real(copy[i][col])) > Math.abs(real(copy[next][col]))))) next = i;
+    }
+    if (next < 0) {
+      for (let i = pivot; i < copy.length; i++) copy[i][col] = z;
+      continue;
+    }
+    if (next !== pivot) {
+      [copy[pivot], copy[next]] = [copy[next], copy[pivot]];
+      if (determinant) product = neg(product);
+    }
+    const divisor = copy[pivot][col];
+    if (determinant) product = mul(product, divisor);
+    for (let j = col + 1; j < resultWidth; j++) copy[pivot][j] = div(copy[pivot][j], divisor);
+    copy[pivot][col] = u;
+    for (let i = reduced ? 0 : pivot + 1; i < copy.length; i++) {
+      if (i === pivot) continue;
+      const factor = copy[i][col];
+      if (!(i < pivot ? zero(factor) : isSmall(factor))) {
+        for (let j = col + 1; j < resultWidth; j++) {
+          copy[i][j] = sub(copy[i][j], mul(factor, copy[pivot][j]));
+        }
+      }
+      copy[i][col] = z;
+    }
+    pivot++;
+  }
+  return { copy, pivots: pivot, product, z };
+}
+
+function invert(rows) {
+  const { copy, pivots } = eliminate(rows, { reduced: true, rhs: identityRows(rows.length) });
+  if (pivots < rows.length) throw new RangeError('Matrix is singular.');
+  return copy.map(row => row.slice(rows.length));
+}
+
+function vectorItems(value) {
+  if (isList(value)) return { items: value.items, orientation: 'list' };
+  const rows = rowsOf(value);
+  if (rows.length === 1) return { items: rows[0], orientation: 'row' };
+  if (rows[0].length === 1) return { items: rows.flat(), orientation: 'column' };
+  throw new TypeError('Expected a row or column vector.');
+}
+
+function vectorProduct(name, a, b) {
+  const left = vectorItems(a), right = vectorItems(b);
+  const p = left.items, q = right.items;
+  if (p.length !== q.length) dimensionError();
+  if (left.orientation !== right.orientation) throw new TypeError('Expected two lists or two vectors of the same orientation.');
+  if (name === 'dotp') return p.reduce((sum, value, i) => add(sum, mul(value, q[i])), zeroValue);
+  if (![2, 3].includes(p.length)) throw new RangeError('Cross product requires two matched 2D or 3D vectors.');
+  const [x, y, z = zeroValue] = p;
+  const [u, v, w = zeroValue] = q;
+  const output = [sub(mul(y, w), mul(z, v)), sub(mul(z, u), mul(x, w)), sub(mul(x, v), mul(y, u))];
+  return left.orientation === 'list' ? list(output) : matrix(left.orientation === 'row' ? [output] : output.map(value => [value]));
+}
+
+function range(length, start, end) {
+  const first = start === undefined ? 0 : within(start, length, 'Start index') - 1;
+  const last = end === undefined ? length : within(end, length, 'End index');
+  if (first >= last && length !== 0) throw new RangeError('End index precedes start index.');
+  return [first, last];
+}
+
+function aggregate(name, value, start, end) {
+  const op = name === 'sum' ? add : mul;
+  const initial = name === 'sum' ? zeroValue : oneValue;
+  const fold = items => items.reduce(op, initial);
+  if (isList(value)) return fold(value.items.slice(...range(value.items.length, start, end)));
+  const rows = rowsOf(value);
+  const selected = rows.slice(...range(rows.length, start, end));
+  return matrix([columns(selected).map(fold)]);
+}
+
+function descriptive(name, value, frequencies, forceApproximate) {
+  const summarize = (items, weights) => {
+    if (weights && weights.length !== items.length) throw new RangeError('Frequencies must match the size of the data.');
+    if (items.some(item => !numeric(item))) throw new TypeError('Expected real numeric data.');
+    const weightedPairs = items.map((item, i) => {
+      const count = weights ? integer(weights[i]) : 1n;
+      if (count < 0n) throw new RangeError('Frequencies must be nonnegative integers.');
+      return { item, count };
+    }).filter(({ count }) => count !== 0n);
+    const total = weightedPairs.reduce((sum, { count }) => sum + count, 0n);
+    const dispersion = name !== 'mean' && name !== 'median';
+    if (!total || (dispersion && (items.length < 2 || total < 2n))) throw new RangeError('Insufficient observations.');
+
+    if (name === 'median') {
+      weightedPairs.sort((left, right) => combine('<', left.item, right.item).value ? -1
+        : combine('>', left.item, right.item).value ? 1 : 0);
+      const leftRank = (total + 1n) / 2n;
+      const rightRank = 1n + total / 2n;
+      let cumulative = 0n;
+      let left;
+      for (const { item, count } of weightedPairs) {
+        cumulative += count;
+        if (cumulative >= leftRank) left ??= item;
+        if (cumulative >= rightRank) {
+          if (left === item) return item;
+          if (left.type === 'approximate' || item.type === 'approximate') {
+            return approximate(real(left) / 2 + real(item) / 2);
+          }
+          return div(add(left, item), exact(2n));
+        }
+      }
+    }
+
+    const stdev = name.startsWith('stdev');
+    const sample = name.endsWith('samp');
+    const denom = sample ? total - 1n : total;
+    if (forceApproximate || weightedPairs.some(({ item }) => item.type === 'approximate')) {
+      const scale = Math.max(...weightedPairs.map(({ item }) => Math.abs(real(item))));
+      if (scale === 0) return approximate(0);
+      // Subtract a common origin when possible to preserve the spread of close data.
+      const origin = real(weightedPairs[0].item);
+      const data = weightedPairs.map(({ item, count }) => {
+        const x = real(item);
+        const difference = x - origin;
+        const offset = Number.isFinite(difference) ? difference / scale : x / scale - origin / scale;
+        return { offset, weight: Number(count) / Number(total) };
+      });
+      const center = data.reduce((sum, { offset, weight }) => sum + weight * offset, 0);
+      if (!dispersion) {
+        const mean = data.reduce((sum, { weight }, i) => sum + weight * (real(weightedPairs[i].item) / scale), 0);
+        return approximate(Math.max(-1, Math.min(1, mean)) * scale);
+      }
+      const variance = data.reduce((sum, { offset, weight }) => sum + weight * (offset - center) ** 2, 0)
+        * (Number(total) / Number(denom));
+      const standardDeviation = Math.sqrt(variance) * scale;
+      return approximate(stdev ? standardDeviation : standardDeviation ** 2);
+    }
+    const mean = div(weightedPairs.reduce((sum, { item, count }) => add(sum, mul(item, quantity(count))), zeroValue), quantity(total));
+    if (!dispersion) return mean;
+    const squaredDeviations = weightedPairs.reduce((sum, { item, count }) => {
+      const deviation = sub(item, mean);
+      return add(sum, mul(quantity(count), mul(deviation, deviation)));
+    }, zeroValue);
+    const variance = div(squaredDeviations, quantity(denom));
+    return stdev ? squareRoot(variance) : variance;
+  };
+  if (isList(value)) {
+    if (frequencies && !isList(frequencies)) throw new TypeError('Expected a frequency list.');
+    return summarize(value.items, frequencies?.items);
+  }
+  if (name === 'varpop') throw new TypeError('varPop requires a list.');
+  const rows = rowsOf(value);
+  const frequencyRows = frequencies ? rowsOf(frequencies) : null;
+  if (frequencyRows && (frequencyRows.length !== rows.length || frequencyRows[0].length !== rows[0].length)) dimensionError();
+  const frequencyColumns = frequencyRows ? columns(frequencyRows) : null;
+  return matrix([columns(rows).map((col, i) => summarize(col, frequencyColumns?.[i]))]);
+}
+
+export function calculateCollection(name, args, { approximate: forceApproximate = false } = {}) {
+  const [a, b, c, d, e] = args;
+  switch (name) {
+    case 'augment': {
+      if (isList(a) && isList(b)) {
+        if (a.items.length + b.items.length > listLimit) throw new RangeError('List exceeds the size limit.');
+        return list([...a.items, ...b.items]);
+      }
+      const left = rowsOf(a), right = rowsOf(b);
+      if (left.length !== right.length) dimensionError();
+      return matrix(left.map((row, i) => [...row, ...right[i]]));
+    }
+    case 'colaugment': {
+      const top = rowsOf(a), bottom = rowsOf(b);
+      if (top[0].length !== bottom[0].length) dimensionError();
+      return matrix([...top, ...bottom]);
+    }
+    case 'dim':
+      if (isList(a)) return quantity(a.items.length);
+      if (a.type === 'string') return quantity(Array.from(a.value).length);
+      return list([quantity(rowsOf(a).length), quantity(a.rows[0].length)]);
+    case 'rowdim': return quantity(rowsOf(a).length);
+    case 'coldim': return quantity(rowsOf(a)[0].length);
+    case 'diag': {
+      if (isMatrix(a) && a.rows.length > 1 && a.rows[0].length > 1) {
+        return matrix([squareRows(a).map((row, i) => row[i])]);
+      }
+      const { items } = vectorItems(a);
+      return matrix(items.map((value, i) => items.map((_, j) => i === j ? value : zeroValue)));
+    }
+    case 'dotp':
+    case 'crossp': return vectorProduct(name, a, b);
+    case 'identity': return matrix(identityRows(within(a, dimensionLimit, 'Identity dimension')));
+    case 'listtomat': {
+      if (!isList(a) || a.items.length === 0) throw new TypeError('Expected a nonempty list.');
+      const width = b ? within(b, dimensionLimit, 'Elements per row') : a.items.length;
+      const height = Math.ceil(a.items.length / width);
+      return matrix(Array.from({ length: height }, (_, i) =>
+        Array.from({ length: width }, (_, j) => a.items[i * width + j] ?? zeroValue)));
+    }
+    case 'mattolist': {
+      const rows = rowsOf(a);
+      if (rows.length * rows[0].length > listLimit) throw new RangeError('List exceeds the size limit.');
+      return list(rows.flat());
+    }
+    case 'newlist': return list(Array(within(a, listLimit, 'List dimension')).fill(zeroValue));
+    case 'newmat': {
+      const height = within(a, dimensionLimit, 'Number of rows');
+      const width = within(b, dimensionLimit, 'Number of columns');
+      return matrix(Array.from({ length: height }, () => Array(width).fill(zeroValue)));
+    }
+    case 'norm': return frobenius(rowsOf(a).flat(), forceApproximate);
+    case 'unitv': {
+      const rows = rowsOf(a);
+      const { items } = vectorItems(a);
+      if (items.every(numeric) && (forceApproximate || items.some(value => value.type === 'approximate'))) {
+        const scale = Math.max(...items.map(value => Math.abs(real(value))));
+        if (!scale) throw new RangeError('A zero vector has no unit direction.');
+        const denominator = Math.hypot(...items.map(value => real(value) / scale));
+        return matrix(rows.map(row => row.map(value => approximate((real(value) / scale) / denominator))));
+      }
+      const normValue = frobenius(items, forceApproximate);
+      if (zero(normValue)) throw new RangeError('A zero vector has no unit direction.');
+      return matrix(rows.map(row => row.map(value => zero(value) ? value : div(value, normValue))));
+    }
+    case 'det': {
+      const rows = squareRows(a);
+      if (rows.length <= 2 && rows.some(row => row.some(value => !numeric(value)))) {
+        return rows.length === 1 ? rows[0][0] : sub(mul(rows[0][0], rows[1][1]), mul(rows[0][1], rows[1][0]));
+      }
+      const { pivots, product, z } = eliminate(rows, { determinant: true, tolerance: b, forceApproximate });
+      return pivots === rows.length ? product : z;
+    }
+    case 'ref':
+    case 'rref': return matrix(eliminate(rowsOf(a), { reduced: name === 'rref', tolerance: b, forceApproximate }).copy);
+    case 'simult': {
+      const rows = squareRows(a), rhs = rowsOf(b);
+      if (rows.length !== rhs.length) dimensionError();
+      const { copy, pivots } = eliminate(rows, { reduced: true, tolerance: c, forceApproximate, rhs });
+      if (pivots < rows.length) throw new RangeError('Matrix is singular.');
+      return matrix(copy.map(row => row.slice(rows.length)));
+    }
+    case 'rownorm':
+    case 'colnorm': {
+      const rows = rowsOf(a);
+      if (rows.some(row => row.some(value => !numeric(value)))) throw new TypeError('Expected real numeric matrix entries.');
+      return norm(name === 'rownorm' ? rows : columns(rows));
+    }
+    case 'rowadd':
+    case 'rowswap': {
+      const rows = [...rowsOf(a)];
+      const first = within(b, rows.length, 'Row index') - 1;
+      const second = within(c, rows.length, 'Row index') - 1;
+      if (name === 'rowswap') [rows[first], rows[second]] = [rows[second], rows[first]];
+      else rows[second] = rows[first].map((value, col) => add(value, rows[second][col]));
+      return matrix(rows);
+    }
+    case 'mrow':
+    case 'mrowadd': {
+      if (!isScalar(a)) throw new TypeError('Expected a scalar row multiplier.');
+      const rows = [...rowsOf(b)];
+      const source = within(c, rows.length, 'Row index') - 1;
+      const output = d ? within(d, rows.length, 'Row index') - 1 : source;
+      rows[output] = rows[source].map((value, j) => d ? add(mul(a, value), rows[output][j]) : mul(a, value));
+      return matrix(rows);
+    }
+    case 'submat': {
+      const rows = rowsOf(a);
+      const rowRange = range(rows.length, b, d), columnRange = range(rows[0].length, c, e);
+      return matrix(rows.slice(...rowRange).map(row => row.slice(...columnRange)));
+    }
+    case 'sum':
+    case 'product': return aggregate(name, a, b, c);
+    case 'mean':
+    case 'median':
+    case 'stdevpop':
+    case 'stdevsamp':
+    case 'varpop':
+    case 'varsamp': return descriptive(name, a, b, forceApproximate);
+    case 'cumulativesum': {
+      const cumulative = items => {
+        let sum = zeroValue;
+        return items.map(value => (sum = add(sum, value)));
+      };
+      return isList(a) ? list(cumulative(a.items)) : matrix(columns(columns(rowsOf(a)).map(cumulative)));
+    }
+    default: throw new TypeError('Unknown collection command: ' + name + '.');
+  }
+}
