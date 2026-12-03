@@ -1,6 +1,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { storageKey } from '../src/documents.mjs';
+import { calculatorCases, graphCases } from '../tests/fixtures/command-cases.mjs';
 
 const { chromium } = await import(process.env.STUDY_CAS_PLAYWRIGHT ?? 'playwright');
 const browser = await chromium.launch({
@@ -31,6 +32,43 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('dialog', dialog => dialog.accept());
   await page.goto(url);
+  const auditCases = {
+    calculator: Object.entries(calculatorCases).map(([name, [source]]) => [name, source]),
+    graphs: Object.entries(graphCases),
+  };
+  const renderingFailures = await page.evaluate(async ({ calculator, graphs }) => {
+    const [{ calculate }, { graphFunction }, { spatialExpression }, { mathDisplay }] = await Promise.all([
+      import(new URL('src/engine.mjs', document.baseURI)),
+      import(new URL('src/graph.mjs', document.baseURI)),
+      import(new URL('src/templates.mjs', document.baseURI)),
+      import(new URL('src/math-display.mjs', document.baseURI)),
+    ]);
+    const surface = document.createElement('div');
+    surface.style.cssText = 'position:fixed; left:-2000px; width:1000px; font-size:20px';
+    document.body.append(surface);
+    const measurable = math => {
+      surface.replaceChildren(math);
+      const { width, height } = math.getBoundingClientRect();
+      return width > 0 && height > 0;
+    };
+    const failures = [];
+    for (const [name, source] of calculator) {
+      try {
+        if (!measurable(spatialExpression(source, -1, -1))) failures.push(name + ' input');
+        if (!measurable(mathDisplay(calculate({ source }).result, 12))) failures.push(name + ' result');
+      } catch (error) { failures.push(name + ' · ' + error.message); }
+    }
+    for (const [name, [source, x, expected]] of graphs) {
+      try {
+        const value = graphFunction(source, {}, {})(x);
+        if (!measurable(spatialExpression(source, -1, -1)) || !Number.isFinite(value) ||
+            Math.abs(value - expected) > 1e-7 * Math.max(1, Math.abs(expected))) failures.push('Graph ' + name);
+      } catch (error) { failures.push('Graph ' + name + ' · ' + error.message); }
+    }
+    surface.remove();
+    return failures;
+  }, auditCases);
+  assert.deepEqual(renderingFailures, []);
   assert.equal(await page.locator('.app-mark, .window-title, .toolbox-header').count(), 0);
   assert.ok((await page.locator('.document-tabs').boundingBox()).y < (await page.locator('.paper').boundingBox()).y);
   async function checkKeycaps() {
@@ -362,14 +400,16 @@ try {
   await entry.press('Tab');
   await page.keyboard.type('27');
   await entry.press('Enter');
-  await result('3').waitFor();
+  await page.getByRole('button', { name: 'Recall expression root[3](27)', exact: true }).waitFor();
   await entry.fill('root[□](□)');
-  const rootHeight = (await rootTemplate.boundingBox()).height;
+  await rootTemplate.waitFor();
+  const measureRootHeight = () => page.evaluate(() => document.querySelector('#template-preview mroot').getBoundingClientRect().height);
+  const rootHeight = await measureRootHeight();
   for (const [start, end] of [[5, 6], [8, 9]]) {
     await entry.evaluate((field, range) => field.setSelectionRange(...range), [start, end]);
     await page.waitForFunction(range => Boolean(document.querySelector(
       `#template-preview [data-math-slot="${range.join(':')}"] .math-caret-anchor`)), [start, end]);
-    assert.ok(Math.abs((await rootTemplate.boundingBox()).height - rootHeight) < 1);
+    assert.ok(Math.abs((await measureRootHeight()) - rootHeight) < 1);
   }
   await entry.fill('sqrt((1)/(2)+root[3](8))');
   assert.ok(await page.locator('#template-preview msqrt').evaluate(root => {
@@ -379,6 +419,14 @@ try {
       return bounds.top >= outline.top - 1 && bounds.bottom <= outline.bottom + 1;
     });
   }));
+  for (const source of ['sqrt(8)+8', 'root[3](8)+8']) {
+    await entry.fill(source);
+    assert.ok(await page.locator('#template-preview math').evaluate(math => {
+      const inner = math.querySelector('mroot mtext, msqrt mtext').getBoundingClientRect();
+      const outer = [...math.querySelectorAll('mtext')].find(node => node.textContent === '+8').getBoundingClientRect();
+      return Math.abs(inner.bottom - outer.bottom) < 1;
+    }), source);
+  }
   await entry.fill('∫[□,□](□,□)');
   assert.ok(await page.locator('#template-preview msubsup').evaluate(bounds => {
     const [sign, lower, upper] = [...bounds.children].map(node => node.getBoundingClientRect());
@@ -444,6 +492,19 @@ try {
     await page.locator('#history .calculation').nth(before)
       .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
   }
+  await entry.fill('');
+  await page.keyboard.press(chord);
+  for (const key of ['4', '2']) await page.keyboard.press(key);
+  const pointFields = page.locator('#template-preview .math-empty');
+  assert.equal(await pointFields.count(), 4);
+  assert.deepEqual(await pointFields.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).outlineStyle)),
+    ['dashed', 'dashed', 'dashed', 'dashed']);
+  for (const [i, value] of ['x*x', 'x', 'x', '7'].entries()) {
+    if (i) await entry.press('Tab');
+    await page.keyboard.type(value);
+  }
+  await entry.press('Enter');
+  await result('14').waitFor();
 
   await entry.fill('');
   await page.keyboard.press(chord);
@@ -662,6 +723,11 @@ try {
   await graphSearch('4', '1', '3', 'Intersection', [2, 0]);
   await graphSearch('2', '-1', '1', 'Minimum', [0, -4]);
   assert.equal(await page.locator('.plot-coordinate').last().textContent(), '(0, -4)');
+  await (await showFunction(1)).fill('x^3+x');
+  await f1.press('Enter');
+  await graphSearch('5', '-0.4', '1.4', 'Inflection', [0, 0]);
+  await f1.fill('x^2-4');
+  await f1.press('Enter');
   const plot = page.locator('#plot');
   async function checkPlotScale() {
     await page.waitForFunction(() => {
@@ -737,7 +803,7 @@ try {
   await prev.click();
 
   await page.keyboard.press(chord);
-  for (const key of ['6', '7']) await page.keyboard.press(key);
+  for (const key of ['6', '8']) await page.keyboard.press(key);
   await page.getByLabel('Lower bound', { exact: true }).fill('1');
   await page.getByLabel('Upper bound', { exact: true }).fill('3');
   await page.getByRole('button', { name: 'Find', exact: true }).click();
@@ -774,7 +840,7 @@ try {
   await (await showFunction(1)).focus();
   await page.keyboard.press(chord);
   await page.keyboard.press('6');
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await page.locator('#graph-tool').getByLabel('Function', { exact: true }).dispatchEvent('change');
   await page.mouse.move(...await pointAt(0, 0));
   await page.locator('.plot-snap').waitFor();

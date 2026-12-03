@@ -26,8 +26,8 @@ Verified menu references include the Algebra ordering and the Statistics path fo
 | --- | --- |
 | Plot and compare functions | Graphs pages accept up to eight real functions of `x`, including restricted and piecewise functions. Each page remembers its entries and window. |
 | Trace and table | Graph Trace at `5 → 1`; trace by typing an x-coordinate, clicking the plot, or stepping with arrow keys. Table shows sampled values for the plotted functions. |
-| Roots and extrema | Analyze Graph at `6 → 1/2/3/4` for Zero, Minimum, Maximum, and Intersection. Pick curves, then click the two bounds or type them. A dashed line follows the pointer during selection and turning points carry coordinate labels. The solver uses function evaluations within the bounds. |
-| Measurements | Analyze Graph at `6 → 5/6/7` for numerical slope, signed integral, and shaded area between two functions. Signed-integral regions are shaded to the x-axis. |
+| Roots, extrema, and inflection | Analyze Graph at `6 → 1/2/3/4/5` for Zero, Minimum, Maximum, Intersection, and Inflection. Pick curves, then click the two bounds or type them. A dashed line follows the pointer during selection and measured points carry coordinate labels. Inflection checks for a change in concavity and rejects sampled discontinuities. |
+| Measurements | Analyze Graph at `6 → 6/7/8` for numerical slope, signed integral, and shaded area between two functions. Signed-integral regions are shaded to the x-axis. |
 | Window and storage | Window Settings at `4 → 1`, Zoom Standard at `4 → 5`, and selected presets. Drag to pan, scroll to zoom both axes, and pinch for horizontal scale. Zoom Fit resets the y window to the sampled curves. Completed analysis stays visible and the tool exits. Manual `.studycas` exports hold Calculator and Graphs pages, problem variables, and settings. |
 
 [TI graph analysis workflow](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/21770) · [TI window menu](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/27950)
