@@ -98,7 +98,8 @@ export function graphFunction(source, variables, settings) {
 
 export function sampleGraph(fn, minimum, maximum, count) {
   return Array.from({ length: count + 1 }, (_, i) => {
-    const x = minimum + (maximum - minimum) * i / count;
+    const fraction = i / count;
+    const x = minimum * (1 - fraction) + maximum * fraction;
     return { x, y: evaluateGraph(fn, x) };
   });
 }
@@ -123,20 +124,95 @@ export function graphMeasurement(kind, fn, other, lower, upper = lower) {
     if (![left, right].every(Number.isFinite) || Math.abs(left - right) > 1e-5 * Math.max(1, Math.abs(left), Math.abs(right))) {
       throw new RangeError('No finite derivative at this point.');
     }
-    return left / 2 + right / 2;
+    return (8 * (d - b) - (e - a)) / (12 * h);
   }
   const integrand = x => {
     const y = evaluateGraph(fn, x);
     return kind === 'area' ? Math.abs(y - evaluateGraph(other, x)) : y;
   };
-  const result = numericalIntegrate(integrand, lower, upper);
+  const result = numericalIntegrate(integrand, lower, upper, 1e-8, kind === 'area' ? 24 : 16);
   if (result.warning) throw new RangeError('Integral did not converge over these bounds.');
   return result.value;
 }
 
+function graphRoot(residual, lower, upper) {
+  const midpoint = lower / 2 + upper / 2;
+  const tolerance = 8 * Number.EPSILON * Math.max(Math.abs(lower), Math.abs(upper), upper - lower);
+  const origin = lower <= 0 && 0 <= upper ? residual(0) : null;
+  const solve = (a, b) => numericalSolve(residual, { lower: a, upper: b, guess: a / 2 + b / 2 });
+  const holeNear = x => {
+    if (x === null) return null;
+    const nearby = Math.abs(x) <= tolerance && origin !== null ? 0 : Number(x.toPrecision(15));
+    if (nearby < lower || nearby > upper || Number.isFinite(residual(nearby))) return null;
+    // A rounded plateau next to a hole can compare equal at several adjacent inputs.
+    const step = 16 * Number.EPSILON * Math.abs(x);
+    return residual(x) !== 0 || residual(x - step) === 0 && residual(x + step) === 0 ? nearby : null;
+  };
+  let x = solve(lower, upper);
+  if (origin === 0 && (x === null || Math.abs(x) <= tolerance && residual(x) !== 0)) return 0;
+  const hole = holeNear(x);
+  if (hole !== null) {
+    // Remove the undefined point and its numerical uncertainty from the search.
+    const intervals = [[lower, hole - tolerance], [hole + tolerance, upper]];
+    const roots = intervals.filter(([a, b]) => a < b).map(([a, b]) => solve(a, b))
+      .filter(root => root !== null && holeNear(root) === null);
+    x = roots.sort((a, b) => Math.abs(a - midpoint) - Math.abs(b - midpoint))[0] ?? null;
+  }
+  if (x === null) {
+    // A repeated root can touch zero too flatly for sign bracketing or Newton updates.
+    const tangent = graphExtremum(t => Math.abs(residual(t)), lower, upper);
+    if (tangent !== null && residual(tangent) === 0 && holeNear(tangent) === null) return tangent;
+  }
+  return x;
+}
+
+function graphExtremum(objective, lower, upper) {
+  const samples = sampleGraph(objective, lower, upper, 256);
+  const candidates = [];
+  for (const [i, sample] of samples.entries()) {
+    const previous = samples[i - 1], next = samples[i + 1];
+    const neighbors = [previous, next].filter(Boolean);
+    if (Number.isFinite(sample.y) && neighbors.every(point => Number.isFinite(point.y) && sample.y <= point.y)
+        && neighbors.some(point => sample.y < point.y)) {
+      candidates.push({ left: previous?.x ?? lower, right: next?.x ?? upper, sample });
+    }
+  }
+  candidates.sort((a, b) => a.sample.y - b.sample.y);
+  const probe = (upper - lower) / 4096;
+  const precision = 8 * Number.EPSILON * (upper - lower);
+  for (const { left, right, sample } of candidates.slice(0, 24)) {
+    let a = left, b = right;
+    for (let i = 0; i < 80; i++) {
+      const c = a + (b - a) / 3, d = b - (b - a) / 3;
+      if (c === a || d === b || c >= d) break;
+      const first = objective(c), second = objective(d);
+      if (!Number.isFinite(first) || !Number.isFinite(second)) break;
+      if (first <= second) b = d;
+      if (second <= first) a = c;
+    }
+    let x = a / 2 + b / 2;
+    if (left <= 0 && 0 <= right && Math.abs(x) <= probe / 10000 && objective(0) <= objective(x) &&
+        objective(-probe) === objective(probe)) x = 0;
+    else if (sample.x >= a && sample.x <= b && sample.y <= objective(x)) x = sample.x;
+    for (const digits of [8, 12, 15]) {
+      const rounded = Number(x.toPrecision(digits));
+      if (lower < rounded && rounded < upper && Math.abs(rounded - x) <= precision &&
+          objective(rounded) < objective(x)) x = rounded;
+    }
+    const step = Math.min(probe, (x - lower) / 2, (upper - x) / 2);
+    if (!(step > 0)) continue;
+    const center = objective(x);
+    const sides = [x - step, x + step].map(objective);
+    const outside = [x - 2 * step, x + 2 * step].map(objective);
+    if (sides.every((y, i) => Number.isFinite(y) && Number.isFinite(outside[i]) &&
+        y >= center && outside[i] >= y && outside[i] > center)) return x;
+  }
+  return null;
+}
+
 export function analyzeGraph(kind, fn, other, lower, upper) {
   if (!['zero', 'intersection', 'minimum', 'maximum'].includes(kind) ||
-      !Number.isFinite(lower) || !Number.isFinite(upper) || lower >= upper) {
+      !Number.isFinite(lower) || !Number.isFinite(upper - lower) || lower >= upper) {
     throw new RangeError('Use finite, increasing graph bounds and a supported analysis.');
   }
   if (kind === 'intersection' && !other) throw new TypeError('Select two functions.');
@@ -146,64 +222,27 @@ export function analyzeGraph(kind, fn, other, lower, upper) {
   let x;
   if (kind === 'zero' || kind === 'intersection') {
     const residual = kind === 'zero' ? main : t => main(t) - comparison(t);
-    const midpoint = (upper + lower) / 2;
+    const midpoint = lower / 2 + upper / 2;
     const values = [lower, midpoint, upper].map(residual);
-    if (values.every(y => y === 0) && sampleGraph(residual, lower, upper, 17).every(point => point.y === 0)) {
-      throw new RangeError('The functions coincide throughout the selected interval.');
+    if (values.every(y => y === 0 || !Number.isFinite(y))) {
+      const finite = sampleGraph(residual, lower, upper, 17).filter(point => Number.isFinite(point.y));
+      if (finite.length > 1 && finite.every(point => point.y === 0)) {
+        throw new RangeError('The functions coincide throughout the selected interval.');
+      }
     }
-    x = numericalSolve(residual, { lower, upper, guess: midpoint });
-    // Asymmetric samples can approach zero without evaluating it. A tangent
-    // contact can also evade sign bracketing entirely.
-    const roundoff = 4 * Number.EPSILON * Math.max(Math.abs(lower), Math.abs(upper));
-    if (lower <= 0 && upper >= 0 &&
-        (x === null || x !== 0 && Math.abs(x) <= roundoff && residual(x) !== 0) &&
-        residual(0) === 0) x = 0;
+    x = graphRoot(residual, lower, upper);
   } else {
     const sign = kind === 'maximum' ? -1 : 1;
-    const objective = t => sign * main(t);
-    const samples = sampleGraph(objective, lower, upper, 256);
-    const candidates = [];
-    for (let i = 1; i < samples.length - 1; i++) {
-      const [a, b, c] = samples.slice(i - 1, i + 2);
-      if ([a.y, b.y, c.y].every(Number.isFinite) && b.y <= a.y && b.y <= c.y && (b.y < a.y || b.y < c.y)) {
-        candidates.push([a, b, c]);
-      }
-    }
-    candidates.sort((left, right) => left[1].y - right[1].y);
-    const brackets = candidates.slice(0, 1);
-    for (const [edge, neighbor] of [[samples[0], samples[1]], [samples.at(-1), samples.at(-2)]]) {
-      if (edge.y < neighbor.y && Number.isFinite(edge.y) && Number.isFinite(neighbor.y)) {
-        brackets.push([edge, edge, neighbor].toSorted((p, q) => p.x - q.x));
-      }
-    }
-    for (const bracket of brackets) {
-      let [a, , b] = bracket.map(point => point.x);
-      for (let i = 0; i < 60; i++) {
-        const c = a + (b - a) / 3, d = b - (b - a) / 3;
-        if (objective(c) <= objective(d)) b = d;
-        else a = c;
-      }
-      let point = a / 2 + b / 2;
-      const sampled = bracket[1];
-      if (sampled.x > lower && sampled.x < upper && sampled.y === objective(point)) point = sampled.x;
-      const maxStep = (upper - lower) / 4096;
-      // Floating-point evaluation can make a symmetric turning point look flat near zero.
-      if (lower < 0 && upper > 0 && Math.abs(point) < maxStep / 10000 &&
-          objective(0) <= objective(point) && objective(-maxStep) === objective(maxStep)) point = 0;
-      const step = Math.min(maxStep, (point - lower) / 2, (upper - point) / 2);
-      if (step <= 0 || point - step === point || point + step === point) continue;
-      const center = objective(point);
-      const sides = [point - step, point + step].map(objective);
-      const neighborhoods = [point - 2 * step, point + 2 * step].map(objective);
-      if (sides.every((y, i) => Number.isFinite(y) && y >= center &&
-          neighborhoods[i] - y >= (y - center) / 8) && (x === undefined || center < objective(x))) x = point;
-    }
+    x = graphExtremum(t => sign * main(t), lower, upper);
   }
-  const y = x == null ? NaN : main(x);
-  if (!Number.isFinite(y)) {
+  if (Object.is(x, -0)) x = 0;
+  const y = x === null ? NaN : main(x);
+  const otherY = kind === 'intersection' && x !== null ? comparison(x) : y;
+  if (!Number.isFinite(y) || !Number.isFinite(otherY)) {
     throw new RangeError('No ' + kind + ' found within these bounds.');
   }
-  return { x: x === 0 ? 0 : x, y: kind === 'zero' || y === 0 ? 0 : y };
+  if (kind === 'zero' || y === 0 || otherY === 0) return { x, y: 0 };
+  return { x, y: kind === 'intersection' && y !== otherY ? y / 2 + otherY / 2 : y };
 }
 
 export function graphSnap(curves, point, w, xPerPixel, yPerPixel) {
@@ -211,6 +250,7 @@ export function graphSnap(curves, point, w, xPerPixel, yPerPixel) {
   if (left >= right) return null;
   const targets = [];
   const signsDiffer = (a, b) => Number.isFinite(a) && Number.isFinite(b) && (a === 0 || b === 0 || Math.sign(a) !== Math.sign(b));
+  const nearRoot = (a, b, c) => signsDiffer(a, c) || Math.abs(b) < Math.min(Math.abs(a), Math.abs(c));
   const contact = (curve, x) => evaluateGraph(curve.fn, x);
   const nearby = curves.filter(curve => [left, point.x, right].some(x => Math.abs(contact(curve, x) - point.y) < yPerPixel * 24));
   function find(kind, title, curve, other = null) {
@@ -219,11 +259,13 @@ export function graphSnap(curves, point, w, xPerPixel, yPerPixel) {
   }
   for (const [index, curve] of nearby.entries()) {
     const a = contact(curve, left), b = contact(curve, point.x), c = contact(curve, right);
-    if (signsDiffer(a, c)) find('zero', 'Zero', curve);
+    if (nearRoot(a, b, c)) find('zero', 'Zero', curve);
     if (Number.isFinite(b) && b <= a && b <= c) find('minimum', 'Minimum', curve);
     if (Number.isFinite(b) && b >= a && b >= c) find('maximum', 'Maximum', curve);
     for (const other of nearby.slice(index + 1)) {
-      if (signsDiffer(a - contact(other, left), c - contact(other, right))) find('intersection', 'Intersection', curve, other);
+      if (nearRoot(a - contact(other, left), b - contact(other, point.x), c - contact(other, right))) {
+        find('intersection', 'Intersection', curve, other);
+      }
     }
     for (let i = 1; i < curve.samples.length; i++) {
       const p = curve.samples[i - 1], q = curve.samples[i];

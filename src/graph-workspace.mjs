@@ -823,6 +823,16 @@ export function createGraphWorkspace(host, onChange) {
     };
     drawMarker();
   }
+  function hitMeasurement(event) {
+    const hit = event.target.closest('[data-result-id]:not(.plot-area)');
+    if (hit) return results.find(item => item.id === Number(hit.dataset.resultId));
+    const rect = plot.getBoundingClientRect();
+    const { x, y } = scale();
+    return results.findLast(({ marker }) => marker && Math.hypot(
+      x(marker.x) / width * rect.width + rect.left - event.clientX,
+      y(marker.y) / height * rect.height + rect.top - event.clientY,
+    ) <= 8);
+  }
   plot.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
     if (wheelWindow) {
@@ -832,8 +842,7 @@ export function createGraphWorkspace(host, onChange) {
       wheelWindow = null;
       setWindow(window);
     }
-    const hit = !toolMode && event.target.closest('[data-result-id]:not(.plot-area)');
-    const item = hit && results.find(result => result.id === Number(hit.dataset.resultId));
+    const item = !toolMode && hitMeasurement(event);
     const anchor = item?.marker ?? item?.labelAnchor;
     const { x, y } = scale();
     const offset = item?.labelOffset ?? (anchor ? {

@@ -438,7 +438,25 @@ try {
     }
     return desired;
   }
-  await f1.fill('x');
+  await f1.fill('3x-6x');
+  await f1.press('Enter');
+  await f2.fill('x^2');
+  await f2.press('Enter');
+  await page.keyboard.press(chord);
+  for (const key of ['6', '4']) await page.keyboard.press(key);
+  const crossing = page.locator('#graph-tool');
+  assert.equal(await page.locator('#plot-prompt').textContent(), 'Lower bound?');
+  await crossing.getByLabel('Lower bound', { exact: true }).fill('-0.8');
+  await crossing.getByLabel('Upper bound', { exact: true }).fill('0.4');
+  await crossing.getByRole('button', { name: 'Find', exact: true }).click();
+  assert.equal(await page.locator('#graph-output').textContent(), 'Intersection · (0, 0)');
+  assert.equal(await page.locator('#plot .plot-coordinate').last().textContent(), '(0, 0)');
+  await (await showFunction(2)).fill('');
+  await f2.press('Enter');
+  await showFunction(1);
+  await f1.fill('');
+  await f1.press('x');
+  await f1.press('End');
   await f1.press('^');
   await f1.press('2');
   await page.locator('#graph-expressions form:visible .graph-math-preview msup').waitFor();
@@ -522,6 +540,7 @@ try {
   assert.equal(await page.locator('.plot-bound').count(), 0);
   assert.equal(await page.locator('.plot-curve.analysis-selected').count(), 0);
   assert.match(await page.locator('#graph-output').textContent(), /Intersection · \(2, 0\)/);
+  await checkPlotScale();
   if (process.env.STUDY_CAS_GRAPH_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_GRAPH_SCREENSHOT });
   const labelId = await plot.locator('.plot-coordinate').filter({ hasText: '(2, 0)' }).last().getAttribute('data-result-id');
   const label = plot.locator(`.plot-coordinate[data-result-id="${labelId}"]`);

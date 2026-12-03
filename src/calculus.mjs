@@ -413,13 +413,13 @@ function gk15(fn, a, b) {
   return { result, err };
 }
 
-export function numericalIntegrate(fn, lower, upper, tol = 1e-8) {
+export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16) {
   if (Number.isNaN(lower) || Number.isNaN(upper) || !Number.isFinite(tol) || tol <= 0) {
     throw new RangeError('Use valid integral bounds and a positive tolerance.');
   }
   if (lower === upper) return { value: 0, warning: false };
   if (lower > upper) {
-    const rev = numericalIntegrate(fn, upper, lower, tol);
+    const rev = numericalIntegrate(fn, upper, lower, tol, maxDepth);
     return { value: -rev.value, warning: rev.warning };
   }
   // Transform improper integrals onto [-1, 1] or [0, 1]
@@ -459,7 +459,7 @@ export function numericalIntegrate(fn, lower, upper, tol = 1e-8) {
       continue;
     }
     const target = Math.max(tol * Math.abs(quad.result), 1e-12);
-    if (quad.err <= target || depth >= 16 || Math.abs(hi - lo) <= 1e-13 * Math.max(1, Math.abs(lo))) {
+    if (quad.err <= target || depth >= maxDepth || Math.abs(hi - lo) <= 1e-13 * Math.max(1, Math.abs(lo))) {
       total += quad.result;
       totalErr += quad.err;
       if (quad.err > target) warning = true;

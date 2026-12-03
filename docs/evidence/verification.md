@@ -1,6 +1,6 @@
 # Methods workspace verification
 
-The build, compatibility audit, and 50 Node tests passed on Node 24.11.1. The macOS wrapper compiled on Apple silicon. Its native file dialogs were outside the browser verification run.
+The build, compatibility audit, and 52 Node tests passed on Node 24.11.1. The macOS wrapper compiled on Apple silicon. Its native file dialogs were outside the browser verification run.
 
 ## Installed TI comparison
 
@@ -42,3 +42,5 @@ The origin regression checks that `-3x` and `x²` return exactly `(0, 0)` with a
 ## Graph decimal display and numerical edge cases
 
 The browser checked that the document page bar is above the plot, that key legends fit at desktop and phone widths, and that changing Graph decimal places formats a small trace coordinate as a decimal. Tests cover crossings, tangency at the origin, a one-sided jump, extrema close to interval bounds, a cusp with no derivative, a very large constant with a zero derivative, and a large finite integral. The full Calculator, solver and Methods test suites passed. This supplies regression evidence for those cases and does not certify numerical parity across all commands.
+
+The numerical graph audit verified the intersection of `3x-6x` and `x^2` at `(0, 0)` for asymmetric bounds and both curve orders. Regression checks also cover repeated roots, removed points, very small nonzero coordinates, extrema near the search bounds, horizontal tangents, and area across multiple crossings. A separate 448-case sweep varied the curve order, translations and search windows for intersections, quartic zeros and turning points.
