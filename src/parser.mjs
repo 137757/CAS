@@ -1,5 +1,5 @@
 const aliases = {
-  '∞': 'infinity', '−': '-', '×': '*', '÷': '/', 'π': 'pi', '√': 'sqrt', '∫': 'integral',
+  '∞': 'infinity', '−': '-', '×': '*', '·': '*', '÷': '/', 'π': 'pi', '∫': 'integral',
   '∑': 'sumseq', 'Σ': 'sumseq', '∏': 'prodseq', 'Π': 'prodseq',
   '²': '^2', '³': '^3', '<=': '≤', '>=': '≥', '!=': '≠', '/=': '≠',
   '=>': '⇒', '<=>': '⇔', '=:': '→', '@t': 'ᵀ', '@T': 'ᵀ',
@@ -357,6 +357,7 @@ export function parse(source) {
         left = { type: 'name', name: value, at };
       }
     }
+    else if (value === '√') left = { type: 'call', name: 'sqrt', args: [expression(41)], at };
     else if (value === '+' || value === '-') left = { type: 'prefix', op: value, arg: expression(30), at };
     else if (value === 'not') left = { type: 'call', name: 'not', args: [expression(4.5)], at };
     else if (value === '#') left = { type: 'indirection', arg: expression(60), at };
@@ -423,8 +424,8 @@ export function parse(source) {
         left = { type: 'subscript', target: left, indices: argGroup(']'), at: next.at };
         continue;
       }
-      // Adjacent identifiers, units, or opening '(' begin an implicit product.
-      const implicit = (isName(next) || next.kind === 'unit' || next.value === '(') &&
+      // Adjacent identifiers, units, radicals, or opening '(' begin an implicit product.
+      const implicit = (isName(next) || next.kind === 'unit' || ['(', '√'].includes(next.value)) &&
         !['→', ':=', '|', '⇔', '⇒'].includes(next.value);
       const op = implicit ? '*' : next.value;
       const level = binding[op];

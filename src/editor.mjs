@@ -10,11 +10,14 @@ export function calculatorSpelling(source) {
   return source.replace(tokens, text => commandCase.get(text.toLowerCase()) ?? text);
 }
 
+const displayToken = text => text === '*' || text === '×' ? '·' : commandCase.get(text.toLowerCase()) ?? text;
+export const calculatorDisplay = source => source.replace(tokens, displayToken);
+
 export function expressionBefore(source, start, end, mode) {
   let boundary = start;
   const stack = [];
   const operators = new Set(mode === 'power'
-    ? ['+', '-', '−', '*', '×', '/', '÷', ',', ';', ':', '|', '=', '<', '>', '≤', '≥', '≠', '→']
+    ? ['+', '-', '−', '*', '×', '·', '/', '÷', ',', ';', ':', '|', '=', '<', '>', '≤', '≥', '≠', '→']
     : [',', ';', ':', '|', '=', '<', '>', '≤', '≥', '≠', '→']);
   for (const match of source.slice(start, end).matchAll(tokens)) {
     const [text] = match;
@@ -51,7 +54,7 @@ export function expressionTokens(input, cursor, variables) {
   const parts = Array.from(input.matchAll(tokens), match => {
     const [text] = match;
     const command = '∫∑∏'.includes(text) || Object.hasOwn(commands, text.toLowerCase()) || /^(define|delvar|zinterval_1prop)$/i.test(text);
-    return { text, display: commandCase.get(text.toLowerCase()) ?? text, at: match.index, command,
+    return { text, display: displayToken(text), at: match.index, command,
       bound: !command && isBoundSymbol(text, variables) };
   });
   const stack = [], matches = [];

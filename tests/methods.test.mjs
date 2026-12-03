@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculate } from '../src/engine.mjs';
 import { decodeDocument, encodeDocument } from '../src/documents.mjs';
-import { calculatorSpelling, editText, expressionTokens } from '../src/editor.mjs';
+import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from '../src/editor.mjs';
 import { contextualTemplate, structuralDeletion, templateRegions } from '../src/templates.mjs';
-import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
+import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
 import { createSession, pageOf, problemOf, reduce } from '../src/session.mjs';
 import { format } from '../src/values.mjs';
 import { real } from '../src/numbers.mjs';
@@ -230,6 +230,40 @@ test('graph zoom keeps the pointer anchored, and pinch changes only the x scale'
   assert.deepEqual(pinched, { ...original, xMin: -7.5, xMax: 2.5 });
   assert.equal(validSlider({ name: 'a', minimum: -5, maximum: 5, step: 1, value: 0 }), true);
   assert.equal(validSlider({ name: 'x', minimum: -5, maximum: 5, step: 1, value: 0 }), false);
+});
+
+test('graph parameters resolve short coefficient notation and respect existing definitions', () => {
+  const options = { settings: {} };
+  const a = result('2', options), ax = result('4', options);
+  assert.deepEqual(graphParameters('ax+bx+c', {}, {}), ['a', 'b', 'c']);
+  assert.deepEqual(graphParameters('ax+bx+c', { a }, {}), ['b', 'c']);
+  assert.deepEqual(graphParameters('ax', { ax }, {}), []);
+  assert.deepEqual(graphParameters('piecewise(x,x<a,0)', {}, {}), ['a']);
+  assert.deepEqual(graphParameters('a(x-h)^2+b', {}, {}), ['a', 'h', 'b']);
+  assert.deepEqual(graphParameters('floor(ax)', {}, {}), ['a']);
+  assert.deepEqual(graphParameters('normPdf(x,a,b)', {}, {}), ['a', 'b']);
+  assert.throws(() => graphParameters('∑[k,1,3](k)+x', {}, {}), /unavailable/);
+  assert.deepEqual(graphParameters('e*x+π', {}, {}), []);
+  assert.equal(graphFunction('ax^2', { a }, {})(3), 18);
+  assert.equal(graphFunction('ax', { ax }, {})(3), 4);
+  assert.equal(graphFunction('a(x-1)^2', { a }, {})(3), 8);
+  const defined = calculate({ source: 'Define h(x)=x^2' }).variables;
+  assert.equal(graphFunction('h(x)', defined, {})(3), 9);
+  const scope = graphScope(['ax^2', 'f1(x)+b'], { a });
+  assert.deepEqual(graphParameters('f1(x)+b', scope, {}), ['b']);
+  assert.equal(graphFunction('f2(x)', { ...scope, b: ax }, {})(3), 22);
+});
+
+test('calculator notation supports multiplication dots and typed radicals', () => {
+  assert.equal(calculatorDisplay('x*4+2×x+"a*b×c"'), 'x·4+2·x+"a*b×c"');
+  assert.equal(show('2·(3×4)'), '24');
+  assert.equal(show('2.·{3,4}'), '{6, 8}');
+  assert.equal(show('√9+√(16)'), '7');
+  assert.equal(show('2√9'), '6');
+  assert.equal(show('root[3](-27)'), '-3');
+  assert.equal(show('√(root[3](64))'), '2');
+  assert.equal(templateRegions('√(4)')[0].kind, 'sqrt');
+  assert.equal(graphFunction('√(x)*2', {}, {})(9), 6);
 });
 
 test('plot snapping identifies intersections and restricted-domain endpoints at screen scale', () => {

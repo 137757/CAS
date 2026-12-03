@@ -47,6 +47,22 @@ try {
     await select(option);
   };
 
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+  await entry.fill('');
+  for (const letter of alphabet) await keypad(letter);
+  assert.equal(await entry.inputValue(), alphabet);
+  await entry.fill('');
+  for (const letter of alphabet) {
+    await keypad('shift');
+    await keypad(letter);
+  }
+  assert.equal(await entry.inputValue(), alphabet.toUpperCase());
+  await entry.fill('');
+  const digits = '0123456789';
+  for (const digit of digits) await keypad(digit);
+  assert.equal(await entry.inputValue(), digits);
+  await entry.fill('');
+
   await entry.fill('1');
   await keypad('divide');
   await keypad('3');
@@ -129,6 +145,33 @@ try {
   await entry.fill('');
   await entry.press(modifier + '+Shift+Digit6');
   assert.equal(await entry.inputValue(), 'root[□](□)');
+  await entry.fill('2');
+  await keypad('multiply');
+  await entry.press('4');
+  assert.equal(await page.locator('#entry-mirror').textContent(), '2·4');
+  await entry.press('Enter');
+  await result('8').waitFor();
+  await entry.fill('');
+  await keypad('ctrl');
+  await keypad('square');
+  assert.equal(await entry.inputValue(), 'sqrt(□)');
+  const radicalBox = page.locator('#template-preview msqrt mspace.math-empty');
+  await radicalBox.waitFor();
+  assert.equal(await radicalBox.evaluate(box => getComputedStyle(box).outlineStyle), 'dashed');
+  assert.ok((await radicalBox.boundingBox()).width > 8);
+  await page.waitForFunction(() => document.querySelector('.math-edit-caret')?.getAnimations().some(
+    animation => animation.animationName === 'math-caret-blink' && animation.playState === 'running'));
+  await entry.press('8');
+  await entry.press('1');
+  await entry.press('Enter');
+  await result('9').waitFor();
+  await keypad('catalog');
+  await page.locator('#filter').fill('sqrt');
+  await page.locator('#filter').press('Enter');
+  assert.equal(await entry.inputValue(), 'sqrt(□)');
+  await entry.fill('');
+  await page.keyboard.insertText('√');
+  assert.equal(await entry.inputValue(), 'sqrt(□)');
   await entry.fill('4→x');
   await entry.press('Enter');
   await page.getByRole('button', { name: 'Recall expression 4→x', exact: true }).waitFor();
@@ -315,6 +358,43 @@ try {
   await result('6*x').waitFor();
   await page.getByRole('button', { name: 'Recall expression d[x,2](x^(3))', exact: true }).locator('math mfrac').waitFor();
 
+  const templateCases = [
+    ['Fraction', ['7', '9'], '7/9'],
+    ['Power', ['3', '4'], '81'],
+    ['Square Root', ['144'], '12'],
+    ['Nth Root', ['3', '-125'], '-5'],
+    ['Exponential', ['0'], '1'],
+    ['Logarithm with Base', ['3', '81'], '4'],
+    ['Piecewise', ['19', '1=1', '31', '1=0'], '19'],
+    ['Absolute Value', ['-56'], '56'],
+    ['2 × 2 Matrix', ['5', '6', '7', '8'], '[5, 6; 7, 8]'],
+    ['List', ['2,3,5'], '{2, 3, 5}'],
+    ['First Derivative', ['x', 'x*x'], '2*x'],
+    ['Sum', ['k', '1', '5', 'k'], '15'],
+    ['Product', ['k', '1', '5', 'k'], '120'],
+    ['Second Derivative', ['x', 'x*x'], '2'],
+    ['Nth Derivative', ['x', '3', 'x*x*x'], '6'],
+    ['Definite Integral', ['0', '3', 'x', 'x'], '9/2'],
+    ['Indefinite Integral', ['x', 'x'], 'x^2/2'],
+    ['Limit', ['x', '2', 'x+3'], '5'],
+  ];
+  assert.deepEqual([...templateCases.map(([name]) => name), 'System of Equations'].sort(),
+    tiles.map(tile => tile.name).sort());
+  for (const [name, fields, expected] of templateCases) {
+    await entry.fill('');
+    await keypad('templates');
+    await select(name);
+    const before = await page.locator('#history .calculation').count();
+    for (const [i, value] of fields.entries()) {
+      if (i) await entry.press('Tab');
+      assert.equal(await entry.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), '□', name);
+      await page.keyboard.type(value);
+    }
+    await entry.press('Enter');
+    await page.locator('#history .calculation').nth(before)
+      .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
+  }
+
   await entry.fill('');
   await page.keyboard.press(chord);
   await page.keyboard.press('3');
@@ -405,6 +485,9 @@ try {
   await renderedMatrix.waitFor();
   assert.equal(await renderedMatrix.locator('mtd').count(), 4);
 
+  await entry.fill('DelVar a');
+  await entry.press('Enter');
+  await page.getByRole('button', { name: 'Recall expression DelVar a', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Insert page' }).click();
   await select('B Graphs');
   const f1 = page.getByRole('textbox', { name: 'f1(x)', exact: true });
@@ -419,6 +502,51 @@ try {
     }
     return desired;
   }
+  await f1.focus();
+  await keypad('ctrl');
+  await keypad('square');
+  await page.locator('#graph-expressions form:visible msqrt .math-empty').waitFor();
+  await f1.press('Enter');
+  assert.match(await page.locator('#graph-output').textContent(), /Fill each template field/);
+  await f1.press('x');
+  await f1.press('Enter');
+  await page.locator('.plot-curve').waitFor();
+  await (await showFunction(1)).fill('');
+  await keypad('ctrl');
+  await keypad('power');
+  await page.locator('#graph-expressions form:visible mroot .math-empty').first().waitFor();
+  await f1.press('3');
+  await f1.press('Tab');
+  await f1.press('x');
+  assert.equal(await f1.inputValue(), 'root[3](x)');
+  await f1.press('Enter');
+  await page.locator('.plot-curve').waitFor();
+  await (await showFunction(1)).fill('');
+  await f1.press('Enter');
+  await f1.fill('ax');
+  await f1.press('Enter');
+  const sliderPrompt = page.getByRole('dialog', { name: 'Create Sliders' });
+  assert.equal(await sliderPrompt.getByRole('checkbox', { name: 'a', exact: true }).isChecked(), true);
+  await sliderPrompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await f1.inputValue(), 'ax');
+  assert.equal(await page.locator('.plot-curve').count(), 0);
+  await f1.fill('ax+b');
+  await f1.press('Enter');
+  assert.deepEqual(await sliderPrompt.getByRole('checkbox').count(), 2);
+  await sliderPrompt.getByRole('checkbox', { name: 'a', exact: true }).uncheck();
+  await sliderPrompt.getByRole('checkbox', { name: 'b', exact: true }).uncheck();
+  assert.equal(await sliderPrompt.getByRole('button', { name: 'OK', exact: true }).isEnabled(), false);
+  await sliderPrompt.getByRole('checkbox', { name: 'a', exact: true }).check();
+  await sliderPrompt.getByRole('checkbox', { name: 'b', exact: true }).check();
+  await sliderPrompt.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.locator('.plot-curve').first().waitFor();
+  for (const name of ['a', 'b']) {
+    await page.getByRole('button', { name: 'Select slider ' + name, exact: true }).click();
+    await page.keyboard.press('Delete');
+  }
+  await showFunction(1);
+  await f1.fill('3*x');
+  assert.match(await page.locator('.graph-math-preview:visible').textContent(), /3·x/);
   await f1.fill('3x-6x');
   await f1.press('Enter');
   await f2.fill('x^2');
