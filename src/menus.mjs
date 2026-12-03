@@ -132,3 +132,55 @@ export const templateMenu = [
   ['Definite Integral', 'definite'], ['Indefinite Integral', 'integral'], ['Limit', 'limit'],
 ].map(([label, icon]) => ({ label, icon, action: icon === 'system' ? 'solve-system' : 'template:' + (icon === 'power' ? 'power-base' : icon) }));
 export const symbolMenu = ['π', 'e', 'i', '∞', '!', '→', '|', 'ᵀ'].map(symbol => action(symbol, 'emit:' + symbol));
+
+// The desktop guide and TI classroom screenshots establish the numbered categories.
+// Use the eGuide inventories for leaves whose accelerators vary between versions.
+export const sheetMenu = [
+  group('Actions', [
+    unavailable('Move Column', '1'), unavailable('Resize', '2'),
+    group('Select', [
+      action('Select Row', 'sheet-select-row', '1'), action('Select Column', 'sheet-select-column', '2'),
+      unavailable('Select Range', '3'),
+    ], '3'),
+    action('Go To', 'sheet-goto', '4'), action('Recalculate', 'sheet-recalculate', '5'), action('Sort', 'sheet-sort', '6'),
+  ], '1'),
+  group('Insert', [unavailable('Insert Cell', '1'), unavailable('Insert Row', '2'), unavailable('Insert Column', '3')], '2'),
+  group('Data', [
+    unavailable('Generate Sequence', '1'),
+    group('Data Capture', [unavailable('Automatic'), unavailable('Manual')], '2'),
+    action('Fill', 'sheet-fill', '3'), action('Clear Data', 'sheet-clear', '4'),
+    group('Random', [
+      command('Number', 'rand'), command('Integer', 'randInt'), command('Normal', 'randNorm'), command('Binomial', 'randBin'),
+    ], '5'),
+    group('List Math', [
+      command('Mean', 'mean'), command('Median', 'median'), command('Sum', 'sum'), command('Product', 'product'),
+      command('Sample Standard Deviation', 'stDevSamp'), command('Population Standard Deviation', 'stDevPop'),
+    ], '6'),
+    unavailable('List Operations', '7'),
+    action('Summary Plot', 'sheet-summary', '8'), action('Quick Graph', 'sheet-quick', '9'),
+  ], '3'),
+  group('Statistics', [
+    group('Stat Calculations', [
+      action('One-Variable Statistics', 'sheet-stat:one', '1'),
+      action('Two-Variable Statistics', 'sheet-stat:two', '2'),
+      action('Linear Regression (mx+b)', 'sheet-stat:linear-mx', '3'),
+      action('Linear Regression (a+bx)', 'sheet-stat:linear-ab', '4'),
+      ...['Median-Median Line', 'Quadratic Regression', 'Cubic Regression', 'Quartic Regression',
+        'Power Regression', 'Exponential Regression', 'Logarithmic Regression', 'Sinusoidal Regression',
+        'Logistic Regression (d=0)', 'Logistic Regression (d≠0)', 'Multiple Linear Regression']
+        .map(label => unavailable(label)),
+    ], '1'),
+    group('Distributions', distributions.items.map(({ label, action: route, unavailable: inactive }) =>
+      inactive ? unavailable(label) : action(label, route)), '2'),
+    group('Confidence Intervals', [
+      ...['z Interval', 't Interval', '2-Sample z Interval', '2-Sample t Interval'].map(label => unavailable(label)),
+      unavailable('1-Prop z Interval'),
+      ...['2-Prop z Interval', 'Linear Reg t Intervals', 'Multiple Reg Intervals'].map(label => unavailable(label)),
+    ], '3'),
+    group('Stat Tests', ['z Test', 't Test', '2-Sample z Test', '2-Sample t Test', '1-Prop z Test',
+      '2-Prop z Test', 'χ² GOF', 'χ² 2-way Test', '2-Sample F Test', 'Linear Reg t Test',
+      'Multiple Reg Tests', 'ANOVA', 'ANOVA2-Way'].map(label => unavailable(label)), '4'),
+  ], '4'),
+  group('Table', ['Switch to Function Table', 'Select Function', 'Edit Function Table Settings',
+    'Delete Column', 'Edit Function Expression'].map(label => unavailable(label)), '5'),
+];

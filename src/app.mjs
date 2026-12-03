@@ -5,7 +5,7 @@ import { createSession, pageOf, problemOf, reduce } from './session.mjs';
 import { decodeDocument, encodeDocument, newDocument } from './documents.mjs';
 import { format } from './values.mjs';
 import { mathDisplay } from './math-display.mjs';
-import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields } from './menus.mjs';
+import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
 import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from './editor.mjs';
 import { evaluateSheets, plotTypes } from './data.mjs';
@@ -695,7 +695,7 @@ function named(action) {
     dispatch({ type: 'data', data: { ...pageOf(state).data, type: action.slice(10) } });
     return;
   }
-  if (action === 'sheet-quick' && onSheet()) { $('sheet-page').querySelector('button')?.click(); return; }
+  if (action.startsWith('sheet-') && onSheet()) { sheet.tool(action); return; }
   if (onSheet() && sheet.edit(action)) return;
   if (onData() && /^(enter|approximate|delete|clear-entry|move:|history:)/.test(action)) return;
   if (onGraph()) {
@@ -761,9 +761,7 @@ function named(action) {
         return;
       }
       if (onSheet()) {
-        openMenu(action, 'Lists & Spreadsheet', [
-          { label: 'Data', items: [{ label: 'Quick Graph', action: 'sheet-quick' }] },
-        ]);
+        openMenu(action, 'Lists & Spreadsheet', sheetMenu);
         return;
       }
       if (onData()) {
@@ -1031,6 +1029,12 @@ entry.addEventListener('keydown', event => {
 document.addEventListener('keydown', event => {
   if (event.isComposing) return;
   flashPhysicalKey(event);
+  if (onSheet() && !menuName && !document.querySelector('dialog[open]') && calculatorModifier(event) &&
+      !event.altKey && !event.shiftKey && ['g', 'r'].includes(event.key.toLowerCase())) {
+    event.preventDefault();
+    sheet.tool(event.key.toLowerCase() === 'g' ? 'sheet-goto' : 'sheet-recalculate');
+    return;
+  }
   if (document.querySelector('dialog[open]')) return;
   const shortcut = event.key.toLowerCase() === 'm' && calculatorModifier(event) && !event.altKey && !(event.metaKey && !mac);
   if (shortcut || (!event.metaKey && !event.ctrlKey && !event.altKey && useMenuKey(event.key))) {

@@ -1,6 +1,72 @@
+# OS / Finder metadata
 .DS_Store
-dist/
+.AppleDouble
+.LSOverride
+._*
+Icon?
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editors, agent harnesses and local tool state
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.fleet/
+.history/
+.codex/
+.freebuff/
+
+# Node.js dependencies, caches and logs
 node_modules/
-references/local/
-references/CAS.jpg
-references/TI-NspireCAS_Reference_Guide_EN.pdf
+.npm/
+.pnpm-store/
+coverage/
+.nyc_output/
+.eslintcache
+.stylelintcache
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build output (web bundle, offline service worker and native macOS app)
+/dist/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Python helper scripts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environment and caches
+.env
+.env.*
+!.env.example
+.cache/
+
+# Temporary files
+*.tmp
+*.temp
+*.pid
+*.seed
+
+# Local research downloads (copyrighted TI material; never redistributed)
+# The fetcher writes downloaded manuals and images into references/local/.
+/references/local/
+/references/CAS.jpg
+/references/TI-NspireCAS_Reference_Guide_EN.pdf

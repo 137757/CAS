@@ -1,4 +1,5 @@
-import { columnLetter, sheetWidth, sheetHeight, validListName, plotTypes, dataModel } from './data.mjs';
+import { numeric, real } from './numbers.mjs';
+import { columnLetter, sheetWidth, sheetHeight, validListName, plotTypes, dataModel, statsColumn } from './data.mjs';
 import { format } from './values.mjs';
 import { graphDisplay } from './graph.mjs';
 
@@ -10,16 +11,15 @@ function element(tag, attrs = {}, text) {
 }
 
 export function createSheet(root, update, quickGraph) {
-  const controls = element('div', { class: 'sheet-tools' });
-  const more = element('button', { type: 'button' }, 'More Rows');
-  const quick = element('button', { type: 'button' }, 'Quick Graph');
   const note = element('output', { role: 'status' });
-  controls.append(quick, more, note);
   const scroller = element('div', { class: 'sheet-scroll' });
   const table = element('table', { 'aria-label': 'Lists & Spreadsheet' });
   scroller.append(table);
-  root.append(controls, scroller);
-  let sheet, values, settings, page, active, anchor, selected = [], count = 24;
+  const dialog = element('dialog');
+  const form = element('form');
+  dialog.append(form);
+  root.append(scroller, note, dialog);
+  let sheet, values, settings, page, active, anchor, selected = [], selectedRow = 0, count = 24;
 
   function field(kind, key, label, value) {
     const input = element('input', { 'data-kind': kind, 'data-key': key, 'aria-label': label,
@@ -35,9 +35,13 @@ export function createSheet(root, update, quickGraph) {
       const button = column.querySelector('button');
       if (button) button.setAttribute('aria-pressed', String(chosen));
     }
+    for (const row of table.tBodies[0]?.rows ?? []) {
+      row.classList.toggle('sheet-row-selected', Number(row.dataset.row) === selectedRow);
+    }
   }
 
   function selectColumns(column, extend) {
+    selectedRow = 0;
     if (!extend || !anchor) anchor = column;
     const low = Math.min(anchor.charCodeAt(0), column.charCodeAt(0));
     const high = Math.max(anchor.charCodeAt(0), column.charCodeAt(0));
@@ -71,14 +75,24 @@ export function createSheet(root, update, quickGraph) {
       heading.append(field('names', key, 'Column ' + letter + ' name', sheet.names[key]));
       names.append(heading);
       const formula = field('formulas', key, 'Column ' + letter + ' formula', sheet.formulas[key]);
+      formula.readOnly = Boolean(statsColumn(sheet, key));
       formula.title = values.errors.get(page + ':' + key) ?? '';
       const formulaCell = formulas.insertCell();
       formulaCell.dataset.column = key;
       formulaCell.append(formula);
     }
-    const body = table.createTBody();
-    for (let row = 1; row <= count; row++) {
+    table.createTBody();
+    appendRows(1);
+    active = focus && table.querySelector('[data-kind="' + focus.kind + '"][data-key="' + focus.key + '"]');
+    if (refocus) active?.focus();
+    extendViewport();
+  }
+
+  function appendRows(start) {
+    const body = table.tBodies[0];
+    for (let row = start; row <= count; row++) {
       const line = body.insertRow();
+      line.dataset.row = row;
       line.append(element('th', { scope: 'row' }, row));
       for (let col = 0; col < sheetWidth; col++) {
         const letter = columnLetter(col), key = letter.toLowerCase() + row;
@@ -88,17 +102,27 @@ export function createSheet(root, update, quickGraph) {
           (value.type === 'string' ? value.value : format(value, settings.digits)) : sheet.cells[key] === '_' ? '_' : '';
         const input = field('cells', key, letter + row, display);
         input.title = error ?? '';
-        input.readOnly = Boolean(sheet.formulas[key[0]]);
+        input.readOnly = Boolean(sheet.formulas[key[0]] || statsColumn(sheet, key[0]));
         const cell = line.insertCell();
         cell.dataset.column = key[0];
         cell.append(input);
       }
     }
     showSelection();
-    more.disabled = count >= sheetHeight;
-    active = focus && table.querySelector('[data-kind="' + focus.kind + '"][data-key="' + focus.key + '"]');
-    if (refocus) active?.focus();
   }
+
+  function grow() {
+    if (!sheet || root.hidden || count >= sheetHeight) return;
+    const start = count + 1;
+    count = Math.min(count + 24, sheetHeight);
+    appendRows(start);
+  }
+  function extendViewport() {
+    if (!sheet || root.hidden || !scroller.clientHeight || !table.tBodies.length) return;
+    while (count < sheetHeight && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120) grow();
+  }
+  scroller.addEventListener('scroll', extendViewport);
+  new ResizeObserver(extendViewport).observe(scroller);
 
   function commit(input, source = input.value) {
     const { kind, key } = input.dataset;
@@ -124,7 +148,7 @@ export function createSheet(root, update, quickGraph) {
   }
   root.addEventListener('focusin', event => {
     if (!event.target.dataset.kind) return;
-    if (event.target !== active) { selected = []; anchor = undefined; showSelection(); }
+    if (event.target !== active) { selected = []; selectedRow = 0; anchor = undefined; showSelection(); }
     active = event.target;
     const { kind, key } = active.dataset;
     if (!active.readOnly) active.value = sheet[kind][key] ?? '';
@@ -162,7 +186,7 @@ export function createSheet(root, update, quickGraph) {
     const row = kind === 'names' ? -1 : kind === 'formulas' ? 0 : Number(key.slice(1));
     const next = Math.max(-1, Math.min(sheetHeight, row + step));
     commit(active);
-    if (next > count) { count = Math.min(sheetHeight, count + 24); draw(); }
+    if (next >= count - 4) grow();
     focusCell(next < 0 ? 'names' : next === 0 ? 'formulas' : 'cells', key[0] + (next > 0 ? next : ''));
   }
 
@@ -177,7 +201,7 @@ export function createSheet(root, update, quickGraph) {
     for (const [dy, line] of text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').slice(0, sheetHeight - row + 1).entries()) {
       for (const [dx, value] of line.split('\t').slice(0, sheetWidth - col).entries()) {
         const column = columnLetter(col + dx).toLowerCase();
-        if (sheet.formulas[column]) continue;
+        if (sheet.formulas[column] || statsColumn(sheet, column)) continue;
         const key = column + (row + dy);
         if (value.trim()) cells[key] = value.trim().slice(0, 2048);
         else delete cells[key];
@@ -186,8 +210,7 @@ export function createSheet(root, update, quickGraph) {
     }
     update({ ...sheet, cells });
   });
-  more.onclick = () => { count = Math.min(count + 24, sheetHeight); draw(); };
-  quick.onclick = () => {
+  function graphSelection() {
     const columns = selected.length ? selected : active ? [active.dataset.key[0]] : [];
     if (!columns.length || columns.length > 2 || columns.some(column => !sheet.names[column])) {
       note.textContent = 'Select one or two adjacent named columns.';
@@ -196,12 +219,165 @@ export function createSheet(root, update, quickGraph) {
     quickGraph({ x: sheet.names[columns[0]], y: sheet.names[columns[1]] ?? '' });
   };
 
+  function wizard(title, fields, submit) {
+    const heading = element('h2', {}, title);
+    const error = element('output', { role: 'status' });
+    form.replaceChildren(heading);
+    for (const [key, label, value = '', required = true] of fields) {
+      const row = element('label', {}, label + ' ');
+      const input = element('input', { name: key, spellcheck: 'false', autocomplete: 'off', maxlength: '48' });
+      input.required = required;
+      input.value = value;
+      row.append(input);
+      form.append(row);
+    }
+    const buttons = element('div', { class: 'dialog-actions' });
+    const ok = element('button', { type: 'submit' }, 'OK');
+    const cancel = element('button', { type: 'button' }, 'Cancel');
+    cancel.onclick = () => dialog.close();
+    buttons.append(ok, cancel);
+    form.append(error, buttons);
+    form.onsubmit = event => {
+      event.preventDefault();
+      try {
+        const afterClose = submit(Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim().toLowerCase()])));
+        dialog.close();
+        afterClose?.();
+      } catch (failure) { error.textContent = failure.message; }
+    };
+    dialog.showModal();
+    form.querySelector('input')?.select();
+  }
+
+  const currentColumn = () => selected[0] ?? active?.dataset.key[0] ?? 'a';
+  function busy(column) {
+    return Boolean(sheet.names[column] || sheet.formulas[column] || statsColumn(sheet, column) ||
+      Object.keys(sheet.cells).some(key => key[0] === column));
+  }
+
+  function statistics(kind) {
+    const title = { one: 'One-Variable Statistics', two: 'Two-Variable Statistics',
+      'linear-mx': 'Linear Regression (mx+b)', 'linear-ab': 'Linear Regression (a+bx)' }[kind];
+    const first = currentColumn(), next = String.fromCharCode(Math.min(112, first.charCodeAt(0) + 1));
+    const free = Array.from({ length: sheetWidth - 1 }, (_, i) => columnLetter(i).toLowerCase())
+      .find((column, i) => !busy(column) && !busy(columnLetter(i + 1).toLowerCase()));
+    wizard(title, [
+      ['x', kind === 'one' ? 'X1 List' : 'X List', first + '[]'],
+      ...(kind === 'one' ? [] : [['y', 'Y List', (selected[1] ?? next) + '[]']]),
+      ['frequency', 'Frequency List', '', false], ['destination', '1st Result', free ? free + '[]' : ''],
+    ], ({ x, y = '', frequency, destination }) => {
+      const first = destination.replace(/\[\]$/, '');
+      if (!/^[a-o]$/.test(first)) throw new Error('Choose two adjacent result columns, starting at a[] through o[].');
+      const second = String.fromCharCode(first.charCodeAt(0) + 1);
+      const existing = sheet.statistics?.[first];
+      if (!existing && (busy(first) || busy(second))) throw new Error('Choose two empty columns for the results.');
+      if ([x, y, frequency].some(source => source === first + '[]' || source === second + '[]')) {
+        throw new Error('The input and result columns must differ.');
+      }
+      const request = { kind, x, y, frequency };
+      values.analyze(page, request);
+      update({ ...sheet, statistics: { ...sheet.statistics, [first]: request } });
+      return () => focusCell('cells', first + '1');
+    });
+  }
+
+  function goTo(address) {
+    const key = address.toLowerCase();
+    if (!/^[a-p][1-9]\d{0,2}$/.test(key) || Number(key.slice(1)) > sheetHeight) {
+      throw new Error('Enter a cell address from A1 to P' + sheetHeight + '.');
+    }
+    while (Number(key.slice(1)) > count) grow();
+    return () => focusCell('cells', key);
+  }
+
+  function fill() {
+    const key = active?.dataset.kind === 'cells' ? active.dataset.key : '';
+    const source = sheet.cells[key];
+    if (!source) { note.textContent = 'Select a cell containing the value or formula to fill.'; return; }
+    const row = Number(key.slice(1));
+    wizard('Fill', [['end', 'Last Cell', key[0] + Math.min(row + 1, sheetHeight)]], ({ end }) => {
+      const last = Number(end.slice(1));
+      if (!/^[a-p][1-9]\d{0,2}$/.test(end) || end[0] !== key[0] || last <= row || last > sheetHeight) {
+        throw new Error('Choose a cell below the source in the same column.');
+      }
+      const cells = { ...sheet.cells };
+      for (let target = row + 1; target <= last; target++) {
+        cells[key[0] + target] = !source.startsWith('=') ? source : source.replace(
+          /"(?:[^"\\]|\\.)*"|\b([a-p])([1-9]\d{0,2})\b/gi,
+          (match, column, reference) => column ? column + (Number(reference) + target - row) : match);
+      }
+      update({ ...sheet, cells });
+    });
+  }
+
+  function sortColumns() {
+    const columns = selected.length ? selected : [currentColumn()];
+    if (columns.some(column => sheet.formulas[column] || statsColumn(sheet, column))) {
+      note.textContent = 'Select columns with manually entered values to sort.';
+      return;
+    }
+    wizard('Sort', [['key', 'Sort By', columns[0]], ['order', 'Order', 'Ascending']], ({ key, order }) => {
+      if (!columns.includes(key) || !['ascending', 'descending'].includes(order)) {
+        throw new Error('Choose a selected column and Ascending or Descending.');
+      }
+      const cells = { ...sheet.cells };
+      const last = Math.max(0, ...Object.keys(cells).filter(key => columns.includes(key[0])).map(key => Number(key.slice(1))));
+      const rows = Array.from({ length: last }, (_, i) => {
+        const row = i + 1;
+        const value = values.read(page, key + row);
+        if (value.type !== 'undef' && (!numeric(value) || !Number.isFinite(real(value)))) {
+          throw new Error('The sort column must contain numbers.');
+        }
+        return { row, number: value.type === 'undef' ? null : real(value) };
+      });
+      const sign = order === 'ascending' ? 1 : -1;
+      rows.sort((a, b) => a.number === null ? (b.number === null ? 0 : 1) :
+        b.number === null ? -1 : sign * (a.number - b.number));
+      for (const [index, { row }] of rows.entries()) for (const column of columns) {
+        const value = sheet.cells[column + row];
+        const destination = column + (index + 1);
+        if (value === undefined) delete cells[destination];
+        else cells[destination] = value;
+      }
+      update({ ...sheet, cells });
+    });
+  }
+
+  function tool(action) {
+    if (action === 'sheet-quick') graphSelection();
+    if (action === 'sheet-recalculate') update({ ...sheet });
+    if (action === 'sheet-select-column') selectColumns(currentColumn(), false);
+    if (action === 'sheet-select-row' && active?.dataset.kind === 'cells') {
+      selected = []; anchor = undefined; selectedRow = Number(active.dataset.key.slice(1)); showSelection();
+    }
+    if (action === 'sheet-goto') wizard('Go To', [['address', 'Cell', active?.dataset.key ?? 'a1']], ({ address }) => goTo(address));
+    if (action === 'sheet-fill') fill();
+    if (action === 'sheet-sort') sortColumns();
+    if (action === 'sheet-clear') {
+      const column = currentColumn();
+      const stats = statsColumn(sheet, column);
+      const formulas = { ...sheet.formulas }, statistics = { ...sheet.statistics };
+      delete formulas[column];
+      if (stats) delete statistics[stats[0]];
+      const cells = Object.fromEntries(Object.entries(sheet.cells).filter(([key]) => key[0] !== column));
+      update({ ...sheet, cells, formulas, statistics });
+    }
+    if (action.startsWith('sheet-stat:')) statistics(action.slice(11));
+    if (action === 'sheet-summary') wizard('Summary Plot', [
+      ['x', 'X List', sheet.names[currentColumn()] ?? ''], ['y', 'Summary List'],
+    ], ({ x, y }) => {
+      if ([x, y].some(name => values.variables[name]?.type !== 'list')) throw new Error('Choose two named lists.');
+      quickGraph({ x, y, type: 'bar' });
+    });
+  }
+
   return {
+    tool,
     render(next, result, prefs, index) {
       root.hidden = !next;
       if (!next) { sheet = undefined; active = undefined; return; }
       if (sheet === next && values === result && settings === prefs && page === index) return;
-      if (!sheet || page !== index) { active = anchor = undefined; selected = []; count = 24; note.textContent = ''; }
+      if (!sheet || page !== index) { active = anchor = undefined; selected = []; selectedRow = 0; count = 24; note.textContent = ''; }
       sheet = next; values = result; settings = prefs; page = index;
       count = Math.max(count, ...Object.keys(sheet.cells).map(key => Number(key.slice(1))),
         ...Object.keys(sheet.formulas).map(key => values.read(page, key).items?.length ?? 0));

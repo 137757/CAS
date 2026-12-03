@@ -80,3 +80,28 @@ test('a single numeric Y variable starts a vertical dot plot', () => {
   assert.equal(plot.vertical, true);
   assert.deepEqual(plot.points.map(point => [point.x, point.y]), [[1, 1], [1, 2], [2, 1]]);
 });
+
+test('spreadsheet result columns calculate and recalculate from TI-style column references', () => {
+  const sheet = { ...emptySheet(), cells: { a1: '1', a2: '2', a3: '5', a4: '8' },
+    formulas: { b: '=2*a[]' }, statistics: { c: { kind: 'one', x: 'a[]', y: '', frequency: '' },
+      e: { kind: 'linear-mx', x: 'a[]', y: 'b[]', frequency: '' } } };
+  const state = reduce(reduce(createSession(), { type: 'addPage', sheet: true }), { type: 'sheet', sheet });
+  const doc = decodeDocument(encodeDocument(state.document));
+  const problem = doc.problems[0];
+  let link = evaluateSheets(problem, {});
+  assert.equal(real(link.read(1, 'd1')), 4);
+  assert.equal(real(link.read(1, 'f1')), 2);
+  problem.pages[1].sheet.cells.a4 = '12';
+  link = evaluateSheets(problem, {});
+  assert.equal(real(link.read(1, 'd1')), 5);
+  assert.equal(real(link.read(1, 'f1')), 2);
+});
+
+test('paired statistics reject mismatched list lengths and use frequency weights', () => {
+  const { analyze } = evaluateSheets({ pages: [{ sheet: emptySheet() }], variables: {
+    input: numbers(1, 3, 7), outcome: numbers(3, 7, 15), frequency: numbers(1, 2, 1), short: numbers(9),
+  } }, {});
+  assert.equal(real(analyze(0, { kind: 'one', x: 'input', frequency: 'frequency' }).values.items[0]), 3.5);
+  assert.equal(real(analyze(0, { kind: 'linear-mx', x: 'input', y: 'outcome' }).values.items[0]), 2);
+  assert.throws(() => analyze(0, { kind: 'two', x: 'input', y: 'short' }), /same length/);
+});

@@ -58,3 +58,5 @@ The workflow checks also cover keyboard selection of adjacent spreadsheet column
 ## Python page
 
 TI's Python Workspaces and Run Menu describe the Editor to Shell transition, Run and Check Syntax & Save shortcuts. Study CAS stores program source in its document format and uses two views on the same page. Tests exercise indentation, running from the Editor, Shell evaluation, syntax errors, source restoration, and execution and allocation bounds.
+
+Spreadsheet menu review used the official student area overview, the TI classroom screenshot of the Data submenu, and TI solutions 22610 and 23590 for the numbered Statistics routes. Browser smoke checks automatic row growth, the One-Variable Statistics wizard and Quick Graph through the Data menu. Unit tests cover column references, recalculation, optional frequency weights, and regression.

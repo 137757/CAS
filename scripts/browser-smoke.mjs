@@ -914,6 +914,11 @@ try {
     await input.press('Enter');
   }
   await addDataPage('Lists & Spreadsheet');
+  assert.equal(await dataPage.locator('#sheet-page').getByRole('button', { name: /Quick Graph|More Rows/ }).count(), 0);
+  const rowsBeforeScroll = await dataPage.locator('.sheet-scroll tbody tr').count();
+  await dataPage.locator('.sheet-scroll').evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await dataPage.getByRole('textbox', { name: 'A' + (rowsBeforeScroll + 1), exact: true }).waitFor();
+  await dataPage.locator('.sheet-scroll').evaluate(node => { node.scrollTop = 0; });
   await setCell('Column A name', 'distance');
   await setCell('Column B name', 'time');
   await setCell('A1', '1');
@@ -921,13 +926,22 @@ try {
   await setCell('A3', '=a2+2');
   await setCell('Column B formula', '=2*distance');
   assert.equal(await dataPage.getByRole('textbox', { name: 'B3', exact: true }).inputValue(), '10');
+  await dataPage.locator('#key-menu').click();
+  const sheetMenu = dataPage.locator('#menu-panel .menu-active');
+  await sheetMenu.getByRole('button', { name: '4 Statistics', exact: true }).click();
+  await sheetMenu.getByRole('button', { name: '1 Stat Calculations', exact: true }).click();
+  await sheetMenu.getByRole('button', { name: '1 One-Variable Statistics', exact: true }).click();
+  await dataPage.getByLabel('X1 List').fill('a[]');
+  await dataPage.getByLabel('1st Result').fill('c[]');
+  await dataPage.locator('#sheet-page dialog').getByRole('button', { name: 'OK', exact: true }).click();
+  assert.equal(await dataPage.getByRole('textbox', { name: 'D1', exact: true }).inputValue(), '3');
   const columnA = dataPage.getByRole('button', { name: 'Select column A', exact: true });
   await columnA.click();
   await columnA.press('Shift+ArrowRight');
   assert.equal(await dataPage.getByRole('button', { name: 'Select column B', exact: true }).getAttribute('aria-pressed'), 'true');
   await dataPage.locator('#key-menu').click();
-  await dataPage.locator('#menu-panel').getByRole('button', { name: 'Data', exact: true }).click();
-  await dataPage.locator('#menu-panel').getByRole('button', { name: 'Quick Graph', exact: true }).click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '3 Data', exact: true }).click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '9 Quick Graph', exact: true }).click();
   await dataPage.locator('#data-page svg circle').first().waitFor();
   assert.equal(await dataPage.locator('#data-page svg circle').count(), 3);
   await dataPage.getByLabel('Linear Fit').check();

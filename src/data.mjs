@@ -1,3 +1,4 @@
+import { sheetStatistics, sheetAnalyses } from './sheet-stats.mjs';
 import { calculate, commands } from './engine.mjs';
 import { parse } from './parser.mjs';
 import { approximate, numeric, real } from './numbers.mjs';
@@ -28,6 +29,14 @@ export function validSheet(sheet) {
   const entries = (value, limit, check) => value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length <= limit && Object.entries(value).every(check);
   const source = value => typeof value === 'string' && value.length <= 2048;
+  const statsSource = value => value === '' || (typeof value === 'string' &&
+    (/^[a-p]\[\]$/.test(value) || validListName(value)));
+  const stats = sheet?.statistics;
+  if (stats !== undefined && !entries(stats, sheetWidth / 2, ([key, value]) =>
+    /^[a-o]$/.test(key) && value && sheetAnalyses.has(value.kind) &&
+    value.x && [value.x, value.y, value.frequency].every(statsSource) &&
+    (value.kind === 'one' ? value.y === '' : Boolean(value.y)) &&
+    !Object.hasOwn(stats, String.fromCharCode(key.charCodeAt(0) + 1)))) return false;
   return entries(sheet?.names, sheetWidth, ([key, value]) => /^[a-p]$/.test(key) && validListName(value)) &&
     entries(sheet.formulas, sheetWidth, ([key, value]) => /^[a-p]$/.test(key) && source(value)) &&
     entries(sheet.cells, sheetWidth * sheetHeight, ([key, value]) =>
@@ -48,10 +57,17 @@ function references(node, names) {
   for (const value of Object.values(node)) references(value, names);
 }
 
+export function statsColumn(sheet, column) {
+  if (sheet.statistics?.[column]) return [column, 'labels'];
+  const previous = String.fromCharCode(column.charCodeAt(0) - 1);
+  if (sheet.statistics?.[previous]) return [previous, 'values'];
+  return null;
+}
+
 export function evaluateSheets(problem, settings) {
   const sheets = problem.pages.map(page => page.sheet);
   const owners = new Map(), cache = new Map(), pending = new Set();
-  const errors = new Map();
+  const errors = new Map(), calculatedStats = new Map();
   for (const [page, sheet] of sheets.entries()) {
     for (const [column, name] of Object.entries(sheet?.names ?? {})) {
       if (!owners.has(name)) owners.set(name, [page, column]);
@@ -67,7 +83,13 @@ export function evaluateSheets(problem, settings) {
     const sheet = sheets[page];
     try {
       let value;
-      if (key.length === 1) {
+      const stat = statsColumn(sheet, key[0]);
+      if (stat) {
+        const [first, kind] = stat, id = page + ':' + first;
+        if (!calculatedStats.has(id)) calculatedStats.set(id, analyze(page, sheet.statistics[first]));
+        const column = calculatedStats.get(id)[kind];
+        value = key.length === 1 ? column : column.items[Number(key.slice(1)) - 1] ?? missing;
+      } else if (key.length === 1) {
         const formula = sheet.formulas[key];
         if (formula) {
           value = expression(page, formula.replace(/^=/, ''));
@@ -100,17 +122,44 @@ export function evaluateSheets(problem, settings) {
   }
 
   function expression(page, source) {
-    const ast = parse(source);
+    const columns = new Map(), aliases = new Map();
+    const used = new Set(source.toLowerCase().match(/[a-z][a-z0-9_]*/g));
+    const translated = source.replace(/"(?:[^"\\]|\\.)*"|\b([a-p])\[\]/gi, (match, letter) => {
+      if (!letter) return match;
+      const column = letter.toLowerCase();
+      let name = aliases.get(column);
+      if (!name) {
+        name = 'sheet_col_' + column;
+        while (used.has(name)) name += '_';
+        aliases.set(column, name);
+        columns.set(name, column);
+        used.add(name);
+      }
+      return name;
+    });
+    const ast = parse(translated);
     if (ast.length !== 1 || ['statement', 'store', 'define', 'assign'].includes(ast[0].type)) throw new Error('Enter a single expression');
     const names = new Set();
     references(ast, names);
     const variables = { ...problem.variables };
     for (const name of names) {
       const owner = owners.get(name);
-      if (owner) variables[name] = evaluate(...owner);
+      if (columns.has(name)) variables[name] = evaluate(page, columns.get(name));
+      else if (owner) variables[name] = evaluate(...owner);
       else if (cellName.test(name)) variables[name] = evaluate(page, name);
     }
-    return calculate({ source, variables, settings }, ast).result;
+    return calculate({ source: translated, variables, settings }, ast).result;
+  }
+
+  function analyze(page, { kind, x, y, frequency }) {
+    const items = source => {
+      const owner = owners.get(source);
+      const value = /^[a-p]\[\]$/.test(source) ? evaluate(page, source[0]) :
+        owner ? evaluate(...owner) : problem.variables[source];
+      if (value?.type !== 'list') throw new TypeError('Expected a named list or a column reference such as a[].');
+      return value.items;
+    };
+    return sheetStatistics(kind, items(x), y ? items(y) : null, frequency ? items(frequency) : null);
   }
 
   function read(page, key) {
@@ -119,7 +168,7 @@ export function evaluateSheets(problem, settings) {
   }
   const variables = { ...problem.variables };
   for (const [name, [page, column]] of owners) variables[name] = read(page, column);
-  return { variables, read, errors, owners };
+  return { variables, read, errors, owners, analyze };
 }
 
 const median = values => {

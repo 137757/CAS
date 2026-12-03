@@ -318,8 +318,8 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 
 #sheet-page, #data-page { grid-row: 1 / -1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #sheet-page[hidden], #data-page[hidden] { display: none; }
-.sheet-tools, .data-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 6px 8px; }
-.sheet-tools output, #data-page output { font-size: 13px; }
+.data-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 6px 8px; }
+#sheet-page output, #data-page output { font-size: 13px; }
 .sheet-scroll { overflow: auto; min-height: 0; flex: 1; background: #fff; }
 .sheet-scroll table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; }
 .sheet-scroll thead { position: sticky; top: 0; z-index: 1; background: #eceff2; }
@@ -360,3 +360,9 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 .python-shell form { display: flex; gap: 6px; align-items: center; padding: 4px 8px; border-top: 1px solid #bcc5ce; }
 .python-shell input { flex: 1; min-width: 0; border: 0; }
 #python-page output { padding: 3px 8px; min-height: 20px; font-size: 13px; }
+
+#sheet-page output:not(:empty) { padding: 5px 8px; }
+.sheet-scroll .sheet-row-selected td { background: #dce8fa; }
+.sheet-scroll .sheet-row-selected th { background: #b9cef0; }
+#sheet-page dialog form { display: grid; gap: 8px; }
+#sheet-page dialog label { display: flex; justify-content: space-between; gap: 16px; }
