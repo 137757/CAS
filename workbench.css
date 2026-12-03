@@ -168,10 +168,11 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 #graph-tool input, #graph-tool select { font-size: 12px; }
 .plot-layout { display: flex; flex: 1; min-height: 105px; overflow: hidden; }
 #plot { width: 0; flex: 1; height: 100%; align-self: stretch; overflow: hidden; }
-.plot-grid, .plot-axis, .plot-crosshair { vector-effect: non-scaling-stroke; }
-.plot-grid { stroke: #e2e9ed; }
-.plot-axis { stroke: #768a94; }
-.plot-label { font: 15px system-ui, sans-serif; fill: #4d6371; }
+.plot-axis, .plot-crosshair { vector-effect: non-scaling-stroke; }
+.plot-axis { stroke: #47515a; }
+.plot-axis-tip { fill: #47515a; }
+.plot-label { font: 12px system-ui, sans-serif; fill: #39454e; pointer-events: none; }
+.plot-axis-name { font: italic 14px Georgia, serif; }
 .plot-curve { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .plot-crosshair { stroke: #48758a; stroke-dasharray: 4 4; }
 .plot-point { fill: #2b6d84; stroke: #fff; stroke-width: 1; }

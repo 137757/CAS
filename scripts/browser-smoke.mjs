@@ -9,14 +9,16 @@ const browser = await chromium.launch({
 });
 try {
   const live = process.env.STUDY_CAS_URL;
-  const url = live ?? 'http://study-cas.test/';
+  const url = live ?? 'http://study-cas.test/CAS/';
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: live ? 'allow' : 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
   const root = await realpath('dist');
   if (!live) await context.route('http://study-cas.test/**', async route => {
-    const path = new URL(route.request().url()).pathname;
+    const pathname = new URL(route.request().url()).pathname;
+    assert.ok(pathname.startsWith('/CAS/'), 'Request left the project-site path: ' + pathname);
+    const path = pathname.slice('/CAS'.length);
     if (path === '/offline.js') {
       await route.fulfill({ status: 404 });
       return;
@@ -411,7 +413,10 @@ try {
   const next = page.getByRole('button', { name: 'Next function' });
   async function showFunction(index) {
     const desired = index === 1 ? f1 : f2;
-    if (!await desired.isVisible()) await (index === 1 ? prev : next).click();
+    while (!await desired.isVisible()) {
+      const name = await page.locator('#graph-expressions form:visible input').getAttribute('aria-label');
+      await (Number(name.match(/^f(\d+)/)[1]) > index ? prev : next).click();
+    }
     return desired;
   }
   await f1.fill('x');
@@ -462,6 +467,21 @@ try {
   await graphSearch('2', '-1', '1', 'Minimum', [0, -4]);
   assert.equal(await page.locator('.plot-coordinate').last().textContent(), '(0, -4)');
   const plot = page.locator('#plot');
+  async function checkPlotScale() {
+    await page.waitForFunction(() => {
+      const plot = document.querySelector('#plot');
+      const matrix = plot.querySelector('.plot-label')?.getScreenCTM();
+      const box = plot.viewBox.baseVal;
+      const rect = plot.getBoundingClientRect();
+      return matrix && Math.abs(matrix.a - 1) < 0.001 && Math.abs(matrix.d - 1) < 0.001 &&
+        Math.abs(box.width - rect.width) < 0.01 && Math.abs(box.height - rect.height) < 0.01;
+    });
+  }
+  await checkPlotScale();
+  await page.setViewportSize({ width: 1040, height: 760 });
+  await checkPlotScale();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await checkPlotScale();
   const pointAt = async (x, y, bounds = [-10, 10, -6, 6]) => {
     const box = await plot.boundingBox();
     return [box.x + (x - bounds[0]) / (bounds[1] - bounds[0]) * box.width,
@@ -471,13 +491,8 @@ try {
   await page.keyboard.press(chord);
   await page.keyboard.press('6');
   await page.keyboard.press('4');
-  assert.equal(await page.locator('#plot-prompt').textContent(), 'Select a function');
-  await plotClick(0, -4);
-  assert.equal(await page.locator('#plot-prompt').textContent(), 'Select the second function');
-  assert.equal(await page.locator('.plot-curve.analysis-selected').count(), 1);
-  assert.equal(await page.locator('.plot-curve.analysis-selected').getAttribute('data-curve-index'), '0');
-  await plotClick(0, -2);
   assert.equal(await page.locator('#plot-prompt').textContent(), 'Lower bound?');
+  assert.equal(await page.locator('#graph-tool select').count(), 0);
   assert.equal(await page.locator('.plot-curve.analysis-selected').count(), 2);
   await page.mouse.move(...await pointAt(2, 0));
   await page.locator('.plot-snap').waitFor();
@@ -488,6 +503,7 @@ try {
   assert.equal(await page.locator('.plot-bound').count(), 0);
   assert.equal(await page.locator('.plot-curve.analysis-selected').count(), 0);
   assert.match(await page.locator('#graph-output').textContent(), /Intersection · \(2, 0\)/);
+  if (process.env.STUDY_CAS_GRAPH_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_GRAPH_SCREENSHOT });
   const label = page.locator('.plot-coordinate').last();
   const labelId = await label.getAttribute('data-result-id');
   const anchor = plot.locator(`.plot-point[data-result-id="${labelId}"]`);
@@ -503,6 +519,24 @@ try {
   assert.equal(await plot.locator('.plot-curve').first().getAttribute('d'), plottedLine);
   await plot.press('Delete');
   assert.equal(await anchor.count(), 0);
+
+  await showFunction(2);
+  await next.click();
+  const f3 = page.getByRole('textbox', { name: 'f3(x)', exact: true });
+  await f3.fill('1');
+  await f3.press('Enter');
+  await page.keyboard.press(chord);
+  for (const key of ['6', '4']) await page.keyboard.press(key);
+  assert.equal(await page.locator('#plot-prompt').textContent(), 'Select a function');
+  await plotClick(0, -4);
+  assert.equal(await page.locator('#plot-prompt').textContent(), 'Select the second function');
+  await plotClick(0, -2);
+  assert.equal(await page.locator('#plot-prompt').textContent(), 'Lower bound?');
+  assert.equal(await plot.locator('.plot-curve.analysis-selected').count(), 2);
+  await page.keyboard.press('Escape');
+  await f3.fill('');
+  await f3.press('Enter');
+  await prev.click();
 
   await page.keyboard.press(chord);
   for (const key of ['6', '7']) await page.keyboard.press(key);
@@ -539,7 +573,7 @@ try {
 
   await (await showFunction(1)).fill('x^2');
   await f1.press('Enter');
-  await f1.focus();
+  await (await showFunction(1)).focus();
   await page.keyboard.press(chord);
   await page.keyboard.press('6');
   await page.keyboard.press('6');
@@ -632,7 +666,7 @@ try {
   const file = await download;
   const payload = await readFile(await file.path());
   assert.equal(JSON.parse(payload).problems.length, 2);
-  assert.deepEqual(JSON.parse(payload).problems[0].pages[2].graph.expressions, ['x^2-4', 'x-2']);
+  assert.deepEqual(JSON.parse(payload).problems[0].pages[2].graph.expressions, ['x^2-4', 'x-2', '']);
   assert.equal(JSON.parse(payload).problems[0].pages[2].graph.window.xMin, -5);
   await options('Document', 'New Document');
   assert.equal(await page.locator('#history button').count(), 0);

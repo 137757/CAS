@@ -3,7 +3,7 @@
   "denominator": null,
   "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
   "featureCounts": {
-    "implemented": 51,
+    "implemented": 53,
     "discovered": 16,
     "not_applicable": 2,
     "blocked": 3
@@ -104,7 +104,8 @@
         "app.lists",
         "app.stats",
         "app.notes",
-        "app.acquisition"
+        "app.acquisition",
+        "methods.graph-viewport"
       ],
       "exhaustive": false
     },
@@ -292,7 +293,8 @@
     {
       "id": "ti-graph-bounds",
       "mappedTopics": [
-        "methods.graph"
+        "methods.graph",
+        "methods.graph-auto-pair"
       ],
       "exhaustive": false
     },

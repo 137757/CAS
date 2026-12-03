@@ -23,3 +23,5 @@ Graphs parse each expression once per render and evaluate real functions through
 The calculator retains a native text input as the keyboard and selection model. A single active line renders recognized structures in MathML. Editable fields resolve to source ranges, and arrow navigation uses their screen geometry where it crosses rows. A small parser adapter translates slot-first notation such as `root[3](27)` to the same command AST as `root(27,3)`.
 
 The Graphs page keeps the plot viewport and optional parameter sliders in the document state. Curves are compiled once per expression or setting change and resampled on viewport changes. Completed measurements and object selection belong to the active editing session.
+
+The Graphs SVG uses its rendered viewport dimensions as its coordinate system. Resizing redraws the projection, so glyphs, hit areas, and label drag offsets stay in CSS pixels. Bounds remain in graph coordinates. The view model selects the only available pair for two-function analysis and keeps curve selection available when more than two functions are plotted.

@@ -4,6 +4,10 @@ Study CAS is an independent, open-source calculator and graphing workspace for V
 
 The public build is available at [Study CAS on GitHub Pages](https://137757.github.io/CAS/). The `gh-pages` branch serves the static build and works without a local server.
 
+## Run in your browser
+
+[Study CAS on GitHub Pages](https://cypherico.github.io/CAS/) runs calculations and stores documents locally in your browser. The deployment workflow publishes the static build from `main`.
+
 ## Run locally
 
 Use Node.js 22 or later. From the repository, run:

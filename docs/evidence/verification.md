@@ -30,3 +30,9 @@ The editor and distributions run verified contextual fraction entry, structural 
 The Graphs browser run verified inline exponent and base-log editing, visible curve selection during an intersection, a dragged coordinate label with its measured point still anchored, Delete and Backspace for selected measurements, and on-plot bounded-area labels. The Calculator run checked bold constants and defined variables, a subscript in a general trigonometric solution, and the held macOS Command appearance on the keypad.
 
 The public HTTPS release passed the complete Chrome and WebKit browser workflows, including offline reload. A separate iPhone-size WebKit test verified keypad taps, calculation, and viewport fit. WebKit verification also identified and confirmed the fixes for rounding near a symmetric turning point and keyboard focus when selecting a slider. [Production site](https://137757.github.io/CAS/) · [GitHub Pages deployment](https://github.com/137757/CAS/actions/runs/47082982395)
+
+## Responsive axes and two-curve analysis
+
+The browser workflow checked plot label transforms at 1280 × 900 and 1040 × 760, with the SVG coordinate extent matching the rendered viewport. With two curves, Intersection opened at the lower-bound prompt, highlighted the pair and found `(2, 0)` between the chosen bounds. With three curves, the same command requested two distinct selections before asking for bounds. The bounded-area, label-drag, pan, zoom and document round-trip checks passed in the same run. See the [completed intersection](graphs-intersection.png).
+
+The standalone build was regenerated and its packaged HTML was checked for the updated graph code. Its JavaScriptCore calculation check returned the exact result `1/3`. The graph workflow was exercised in Chromium.
