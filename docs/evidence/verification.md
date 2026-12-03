@@ -46,3 +46,9 @@ The browser checked that the document page bar is above the plot, that key legen
 The numerical graph audit verified the intersection of `3x-6x` and `x^2` at `(0, 0)` for asymmetric bounds and both curve orders. Regression checks also cover repeated roots, removed points, very small nonzero coordinates, extrema near the search bounds, horizontal tangents, and area across multiple crossings. A separate 448-case sweep varied the curve order, translations and search windows for intersections, quartic zeros and turning points.
 
 The input audit exercised all 19 template routes, each digit and letter key, and Shift with every letter. It checked square and nth roots in Calculator and Graphs, dotted multiplication, blank field sizing, and the blinking caret. The Graphs slider workflow checked review and selection of multiple parameters, cancellation, graph refresh, and deletion.
+
+## Spreadsheet and Data & Statistics
+
+Reviewed the local CAS Reference Guide sections for `invNorm` (printed p. 95), `LinRegMx` (pp. 99–100) and `OneVar` (pp. 128–129), and the official application help for named lists, numeric plot types and normal PDF overlays. These inform the mathematical and document flows. No target-build capture was used to verify the new layout.
+
+`tests/data.test.mjs` checks formula linkage and circular references, save/reopen data, paired rows with omissions, fit and residuals, weighted histogram endpoints, quartiles, outliers, normal quantiles and category aggregation. The browser smoke script exercises named lists, formulas, Quick Graph, histogram selection, a Graphs scatter overlay and list use in Calculator.

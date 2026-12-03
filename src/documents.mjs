@@ -1,3 +1,4 @@
+import { validSheet, validData } from './data.mjs';
 import { parse } from './parser.mjs';
 import { defaultGraphDecimals, validSlider, validWindow } from './graph.mjs';
 
@@ -128,6 +129,11 @@ export function decodeDocument(text) {
     }
     for (const page of problem.pages) {
       if (!record(page) || !Array.isArray(page.history) || page.history.length > 200) fail();
+      if ([page.graph, page.sheet, page.data].filter(value => value !== undefined).length > 1 ||
+          (page.sheet !== undefined && !validSheet(page.sheet)) ||
+          (page.data !== undefined && !validData(page.data))) fail();
+      if (page.graph?.scatter !== undefined && (!record(page.graph.scatter) ||
+          !['x', 'y'].every(key => typeof page.graph.scatter[key] === 'string' && page.graph.scatter[key].length <= 2048))) fail();
       if (page.graph?.sliders !== undefined && (!Array.isArray(page.graph.sliders) || page.graph.sliders.length > 8 ||
           !page.graph.sliders.every(validSlider) || new Set(page.graph.sliders.map(slider => slider.name)).size !== page.graph.sliders.length)) fail();
       if (page.graph !== undefined && (!record(page.graph) || !validWindow(page.graph.window) ||

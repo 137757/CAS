@@ -315,3 +315,24 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 .plot-snap { fill: #fbfcfe; stroke: #16677c; stroke-width: 2; }
 
 #distribution-fields .distribution-form-choice { display: flex; align-items: center; gap: 8px; }
+
+#sheet-page, #data-page { grid-row: 1 / -1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#sheet-page[hidden], #data-page[hidden] { display: none; }
+.sheet-tools, .data-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 6px 8px; }
+.sheet-tools output, #data-page output { font-size: 13px; }
+.sheet-scroll { overflow: auto; min-height: 0; flex: 1; background: #fff; }
+.sheet-scroll table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; }
+.sheet-scroll thead { position: sticky; top: 0; z-index: 1; background: #eceff2; }
+.sheet-scroll tr > * { height: 26px; border-right: 1px solid #c5cbd1; border-bottom: 1px solid #c5cbd1; padding: 0; }
+.sheet-scroll th { background: #eceff2; font-size: 12px; font-weight: 500; }
+.sheet-scroll tr > :first-child { width: 38px; position: sticky; left: 0; background: #eceff2; }
+.sheet-scroll input { width: 104px; height: 26px; border: 0; padding: 2px 5px; background: transparent; color: inherit; font: 14px system-ui; }
+.sheet-scroll thead th input { width: 78px; }
+.sheet-scroll input:focus { outline: 2px solid #3567ce; outline-offset: -2px; background: #fff; }
+.sheet-scroll input:read-only { color: #43566f; }
+#data-page svg { display: block; width: 100%; flex: 1 1 260px; min-height: 160px; background: #fff; border: 1px solid #bcc5ce; }
+#data-page svg text { font: 12px system-ui; fill: #39434c; }
+#data-page svg circle.picked, #data-page svg circle:focus { stroke: #203453; stroke-width: 2; outline: none; }
+#data-page input[type="number"] { width: 48px; }
+#data-page output { min-height: 20px; padding-inline: 8px; }
+#graph-scatter[hidden] { display: none; }

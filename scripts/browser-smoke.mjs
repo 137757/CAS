@@ -899,6 +899,44 @@ try {
   await alternatePlatform.keyboard.press('1');
   assert.equal(await alternatePlatform.locator('#entry').inputValue(), 'solve()');
   await alternatePlatform.close();
+  const dataPage = await context.newPage();
+  await dataPage.addInitScript(key => localStorage.removeItem(key), storageKey);
+  dataPage.setDefaultTimeout(5000);
+  dataPage.on('pageerror', error => errors.push(error.message));
+  await dataPage.goto(url);
+  async function addDataPage(label) {
+    await dataPage.getByRole('button', { name: 'Insert page' }).click();
+    await dataPage.locator('#menu-panel').getByRole('button', { name: label, exact: true }).click();
+  }
+  async function setCell(label, text) {
+    const input = dataPage.getByRole('textbox', { name: label, exact: true });
+    await input.fill(text);
+    await input.press('Enter');
+  }
+  await addDataPage('Lists & Spreadsheet');
+  await setCell('Column A name', 'distance');
+  await setCell('Column B name', 'time');
+  await setCell('A1', '1');
+  await setCell('A2', '3');
+  await setCell('A3', '=a2+2');
+  await setCell('Column B formula', '=2*distance');
+  assert.equal(await dataPage.getByRole('textbox', { name: 'B3', exact: true }).inputValue(), '10');
+  await dataPage.getByRole('button', { name: 'Quick Graph' }).click();
+  await dataPage.locator('#data-page svg circle').first().waitFor();
+  assert.equal(await dataPage.locator('#data-page svg circle').count(), 3);
+  await dataPage.getByLabel('Linear Fit').check();
+  await dataPage.getByText('y = 2x + 0', { exact: true }).waitFor();
+  await dataPage.getByLabel('Plot Type').selectOption('histogram');
+  assert.equal(await dataPage.locator('#data-page svg rect').count(), 8);
+  await addDataPage('B Graphs');
+  await dataPage.getByLabel('Scatter X').selectOption('time');
+  await dataPage.getByLabel('Scatter Y').selectOption('distance');
+  assert.equal(await dataPage.locator('[data-scatter-point]').count(), 3);
+  await dataPage.getByRole('button', { name: '1.1 Calculator', exact: true }).click();
+  await dataPage.locator('#entry').fill('sum(distance)');
+  await dataPage.locator('#entry').press('Enter');
+  await dataPage.getByRole('button', { name: 'Recall result 9', exact: true }).waitFor();
+  await dataPage.close();
   assert.deepEqual(errors, []);
   console.log('Browser workflow checks passed.');
 } finally {

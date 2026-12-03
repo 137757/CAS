@@ -3,7 +3,7 @@
   "denominator": null,
   "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
   "featureCounts": {
-    "implemented": 54,
+    "implemented": 58,
     "discovered": 16,
     "not_applicable": 2,
     "blocked": 3
@@ -30,7 +30,8 @@
         "command.polyroots",
         "command.cpolyroots",
         "methods.calculus",
-        "methods.sampling"
+        "methods.sampling",
+        "data.regression"
       ],
       "exhaustive": false
     },
@@ -106,7 +107,11 @@
         "app.notes",
         "app.acquisition",
         "methods.graph-viewport",
-        "methods.graph-decimals"
+        "methods.graph-decimals",
+        "data.sheet",
+        "data.plots",
+        "data.regression",
+        "data.graph-scatter"
       ],
       "exhaustive": false
     },

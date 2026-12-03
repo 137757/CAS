@@ -1,3 +1,4 @@
+import { dataModel } from './data.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
@@ -24,6 +25,7 @@ function ticks(minimum, maximum, density = 8) {
 export function createGraphWorkspace(host, onChange) {
   const get = id => host.querySelector('#' + id);
   const plot = get('plot'), table = get('graph-table'), expressions = get('graph-expressions');
+  const scatter = get('graph-scatter');
   const tool = get('graph-tool'), output = get('graph-output');
   const sliders = get('graph-sliders'), sliderDialog = get('slider-dialog');
   const createSliders = get('create-sliders-dialog'), sliderOptions = get('create-sliders-options');
@@ -157,6 +159,32 @@ export function createGraphWorkspace(host, onChange) {
     });
   }
 
+  function scatterPoints() {
+    if (!data.scatter?.x || !data.scatter.y) return [];
+    return dataModel({ ...data.scatter, type: 'scatter' }, variables).points ?? [];
+  }
+
+  function drawScatterControls() {
+    const names = Object.keys(variables).filter(name => variables[name].type === 'list').sort();
+    scatter.hidden = names.length === 0 && !data.scatter?.x && !data.scatter?.y;
+    scatter.replaceChildren();
+    if (scatter.hidden) return;
+    const selected = data.scatter ?? { x: '', y: '' };
+    for (const [key, title] of [['x', 'Scatter X'], ['y', 'Scatter Y']]) {
+      const label = document.createElement('label');
+      const select = document.createElement('select');
+      label.textContent = title + ' ';
+      select.setAttribute('aria-label', title);
+      select.add(new Option('None', ''));
+      for (const name of names) select.add(new Option(name));
+      if (selected[key] && !names.includes(selected[key])) select.add(new Option(selected[key] + ' (unavailable)', selected[key]));
+      select.value = selected[key];
+      select.onchange = () => onChange({ ...data, scatter: { ...selected, [key]: select.value } });
+      label.append(select);
+      scatter.append(label);
+    }
+  }
+
   function drawPlot(preserveStatus = false) {
     const frame = plot.getBoundingClientRect();
     if (frame.width && frame.height) {
@@ -246,6 +274,14 @@ export function createGraphWorkspace(host, onChange) {
       } catch (error) {
         errors.push('f' + (index + 1) + ' · ' + error.message);
       }
+    }
+    for (const point of scatterPoints()) {
+      if (point.x < xMin || point.x > xMax || point.y < yMin || point.y > yMax) continue;
+      const marker = svg('circle', { cx: x(point.x), cy: y(point.y), r: 4, fill: '#744598', 'data-scatter-point': point.row });
+      const label = svg('title', {});
+      label.textContent = coordinate(point);
+      marker.append(label);
+      plot.append(marker);
     }
     if (!preserveStatus) status = '';
     output.textContent = errors.join(' ') || status || (outside.length
@@ -583,6 +619,7 @@ export function createGraphWorkspace(host, onChange) {
       selection = null;
       results = resultsByPage.get(graph) ?? [];
     }
+    const scatterChanged = switched || data?.scatter !== graph.scatter || variables !== currentVariables;
     const rebuild = switched || data?.expressions.length !== graph.expressions.length;
     const changed = data?.expressions !== graph.expressions;
     const structure = data?.sliders?.map(item => item.name).join(',') !== graph.sliders?.map(item => item.name).join(',');
@@ -609,6 +646,7 @@ export function createGraphWorkspace(host, onChange) {
     if (precisionChanged && preserve) {
       setStatus(selection?.type === 'result' ? describe(results.find(item => item.id === selection.id)) : '');
     }
+    if (scatterChanged) drawScatterControls();
     if (rebuild) drawExpressions();
     else if (changed) expressions.querySelectorAll('input').forEach((input, i) => { input.value = data.expressions[i]; });
     if (!preserve) paintFunction(selected());
@@ -1055,10 +1093,19 @@ export function createGraphWorkspace(host, onChange) {
 
   function fit() {
     const values = curves.flatMap(curve => curve.samples.map(point => point.y).filter(Number.isFinite));
-    if (!values.length) { setStatus('No defined function values in this x window.'); return; }
+    const points = scatterPoints();
+    values.push(...points.map(point => point.y));
+    if (!values.length) { setStatus('No defined values to fit.'); return; }
+    const window = { ...data.window };
+    if (points.length) {
+      const min = Math.min(...points.map(point => point.x)), max = Math.max(...points.map(point => point.x));
+      const padding = Math.max((max - min) * 0.08, Math.max(1, Math.abs(min), Math.abs(max)) * 0.005);
+      window.xMin = curves.length ? Math.min(window.xMin, min - padding) : min - padding;
+      window.xMax = curves.length ? Math.max(window.xMax, max + padding) : max + padding;
+    }
     const low = Math.min(...values), high = Math.max(...values);
     const pad = Math.max((high - low) * 0.08, Math.max(1, Math.abs(low), Math.abs(high)) * 0.005);
-    setWindow({ ...data.window, yMin: low - pad, yMax: high + pad });
+    setWindow({ ...window, yMin: low - pad, yMax: high + pad });
   }
 
   return {
