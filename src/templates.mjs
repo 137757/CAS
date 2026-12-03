@@ -7,6 +7,36 @@ const node = (tag, ...contents) => {
   return element;
 };
 const op = value => node('mo', value);
+const parenthesized = content => node('mrow', op('('), content, op(')'));
+function padded(content, attributes) {
+  const element = node('mpadded', content);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  return element;
+}
+
+const gap = () => {
+  const space = node('mspace');
+  space.setAttribute('width', '.15em');
+  return space;
+};
+
+export function mathRadical(content, degree) {
+  const body = node('mrow', content);
+  body.classList.add('radical-body');
+  const index = degree && padded(node('mrow', degree, gap()), { voffset: '-.075em' });
+  const radical = degree ? node('mroot', body, index) : node('msqrt', body);
+  // Leave the native stretch metrics in place for tall and nested radicands.
+  if (!body.querySelector('mfrac, mroot, msqrt, mtable, msub, msup, msubsup, munderover')) {
+    radical.classList.add('radical-compact');
+  }
+  return radical;
+}
+
+function integralSign(definite) {
+  const sign = op('∫');
+  sign.classList.add(definite ? 'integral-bounded' : 'integral-unbounded');
+  return sign;
+}
 
 export function templateIcon(kind, field, count = 3) {
   const slot = index => {
@@ -25,17 +55,17 @@ export function templateIcon(kind, field, count = 3) {
     const d = node('mi', 'd');
     const v = slot(variable);
     return node('mrow', node('mfrac', order ? node('msup', d, order()) : d,
-      node('mrow', node('mi', 'd'), order ? node('msup', v, order()) : v)), op('('), slot(expression), op(')'));
+      node('mrow', node('mi', 'd'), order ? node('msup', v, order()) : v)), parenthesized(slot(expression)));
   };
   let shape;
   switch (kind) {
     case 'fraction': shape = node('mfrac', slot(0), slot(1)); break;
     case 'power': shape = node('msup', slot(0), slot(1)); break;
     case 'subscript': shape = node('msub', slot(0), slot(1)); break;
-    case 'sqrt': shape = node('msqrt', slot(0)); break;
-    case 'root': shape = node('mroot', slot(1), slot(0)); break;
+    case 'sqrt': shape = mathRadical(slot(0)); break;
+    case 'root': shape = mathRadical(slot(1), slot(0)); break;
     case 'exponential': shape = node('msup', node('mi', 'e'), slot(0)); break;
-    case 'log-base': shape = node('mrow', node('msub', node('mi', 'log'), slot(0)), op('('), slot(1), op(')')); break;
+    case 'log-base': shape = node('mrow', node('msub', node('mi', 'log'), slot(0)), parenthesized(slot(1))); break;
     case 'matrix': shape = matrix([[0, 1], [2, 3]]); break;
     case 'list': shape = node('mrow', op('{'), slot(0), op('}')); break;
     case 'piecewise': shape = matrix(Array.from({ length: Math.ceil((field ? count : 4) / 2) },
@@ -45,11 +75,15 @@ export function templateIcon(kind, field, count = 3) {
     case 'derivative': shape = derivative(null, 0, 1); break;
     case 'second-derivative': shape = derivative(() => node('mn', '2'), 0, 1); break;
     case 'nth-derivative': shape = derivative(() => slot(1), 0, 2); break;
-    case 'integral': shape = node('mrow', op('∫'), slot(0), node('mi', 'd'), slot(1)); break;
-    case 'definite': shape = node('mrow', node('msubsup', op('∫'), slot(0), slot(1)), slot(2), node('mi', 'd'), slot(3)); break;
-    case 'sum': case 'product': shape = node('mrow',
-      node('munderover', op(kind === 'sum' ? '∑' : '∏'), node('mrow', slot(0), op('='), slot(1)), slot(2)), slot(3)); break;
-    case 'limit': shape = node('mrow', node('munder', node('mi', 'lim'), node('mrow', slot(0), op('→'), slot(1))), slot(2)); break;
+    case 'integral': shape = node('mrow', integralSign(false), slot(0), gap(), node('mi', 'd'), slot(1)); break;
+    case 'definite': shape = node('mrow', node('msubsup', integralSign(true), slot(0), slot(1)), slot(2), gap(), node('mi', 'd'), slot(3)); break;
+    case 'sum': case 'product': {
+      const sign = op(kind === 'sum' ? '∑' : '∏');
+      sign.setAttribute('movablelimits', 'false');
+      shape = node('mrow', node('munderover', sign, node('mrow', slot(0), op('='), slot(1)), slot(2)), gap(), parenthesized(slot(3)));
+      break;
+    }
+    case 'limit': shape = node('mrow', node('munder', node('mi', 'lim'), node('mrow', slot(0), op('→'), slot(1))), gap(), parenthesized(slot(2))); break;
     default: shape = node('mrow', slot(0), op(','), slot(1));
   }
   return node('math', shape);
@@ -246,8 +280,8 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
     const marker = node('mspace');
     anchorPlaced = true;
     marker.setAttribute('width', '.015em');
-    marker.setAttribute('height', '0.9em');
-    marker.setAttribute('depth', '0.23em');
+    marker.setAttribute('height', '0');
+    marker.setAttribute('depth', '0');
     marker.classList.add('math-caret-anchor');
     return marker;
   };
@@ -328,8 +362,11 @@ export function paintMathEntry(preview, input, variables) {
   }
   const inset = value[start] === '□' ? 3 : 0;
   caret.style.left = (position.left - frame.left + preview.scrollLeft + inset) + 'px';
-  caret.style.top = (position.top - frame.top + preview.scrollTop) + 'px';
-  caret.style.height = Math.max(8, position.height) + 'px';
+  const fontSize = Number.parseFloat(getComputedStyle(anchor).fontSize);
+  const caretHeight = Math.max(8, fontSize * .9);
+  const top = position.bottom - caretHeight * .83;
+  caret.style.top = (top - frame.top + preview.scrollTop) + 'px';
+  caret.style.height = caretHeight + 'px';
 }
 
 export function mathClickSelection(event, source) {
