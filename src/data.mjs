@@ -9,7 +9,7 @@ export const columnLetter = index => String.fromCharCode(65 + index);
 export const emptySheet = () => ({ names: {}, formulas: {}, cells: {} });
 export const plotTypes = {
   auto: 'Automatic', dot: 'Dot Plot', scatter: 'Scatter Plot', line: 'X–Y Line Plot',
-  box: 'Box Plot', modified: 'Modified Box Plot', histogram: 'Histogram',
+  modified: 'Box Plot', box: 'Standard Box Plot', histogram: 'Histogram',
   normal: 'Normal Probability Plot', dotchart: 'Dot Chart', bar: 'Bar Chart', pie: 'Pie Chart',
   residual: 'Residual Plot',
 };
@@ -131,9 +131,12 @@ const scalar = value => numeric(value) && Number.isFinite(real(value)) ? real(va
 
 export function dataModel(data, variables) {
   const items = key => variables[data[key]]?.type === 'list' ? variables[data[key]].items : [];
-  const x = items('x'), y = items('y'), frequency = items('frequency');
+  const y = items('y'), frequency = items('frequency');
+  const vertical = !data.x && y.length > 0 && ['auto', 'dot'].includes(data.type) &&
+    y.every(value => typeof scalar(value) !== 'string');
+  const x = vertical ? y : items('x');
   const category = x.some(value => typeof scalar(value) === 'string') || (data.type === 'bar' && y.length > 0);
-  const type = data.type === 'auto' ? y.length ? (category ? 'bar' : 'scatter') : category ? 'dotchart' : 'dot' : data.type;
+  const type = data.type === 'auto' ? y.length && !vertical ? (category ? 'bar' : 'scatter') : category ? 'dotchart' : 'dot' : data.type;
   const paired = ['scatter', 'line', 'residual'].includes(type);
   // Keep original row indices for paired values, missing cells and point inspection.
   const rows = [];
@@ -160,7 +163,7 @@ export function dataModel(data, variables) {
   if (rows.some(row => typeof row.x !== 'number')) throw new Error('This plot requires numeric values');
   if (!rows.length) return { type, points: [] };
   if (paired) {
-    const points = rows.slice().sort((a, b) => a.x - b.x);
+    const points = rows;
     const n = rows.reduce((sum, row) => sum + row.count, 0);
     const xMean = rows.reduce((sum, row) => sum + row.x * (row.count / n), 0);
     const yMean = rows.reduce((sum, row) => sum + row.y * (row.count / n), 0);
@@ -210,7 +213,7 @@ export function dataModel(data, variables) {
     return { type, points };
   }
   const heights = new Map();
-  return { type, points: rows.map(row => {
+  return { type, vertical, points: rows.map(row => {
     const y = (heights.get(row.x) ?? 0) + row.count;
     heights.set(row.x, y);
     return { ...row, y };

@@ -68,3 +68,15 @@ test('normal quantiles are symmetric and categorical plots aggregate repeated va
     assert.deepEqual(dataModel(config(type), { values }).categories, [['A', 2], ['B', 1]]);
   }
 });
+
+test('X–Y line plots connect points in the stored row order', () => {
+  const scope = { values: numbers(4, 1, 3), outcome: numbers(7, 2, 5) };
+  assert.deepEqual(dataModel(config('line', { y: 'outcome' }), scope).points.map(point => point.x), [4, 1, 3]);
+});
+
+test('a single numeric Y variable starts a vertical dot plot', () => {
+  const plot = dataModel({ ...emptyData(), y: 'values' }, { values: numbers(1, 1, 2) });
+  assert.equal(plot.type, 'dot');
+  assert.equal(plot.vertical, true);
+  assert.deepEqual(plot.points.map(point => [point.x, point.y]), [[1, 1], [1, 2], [2, 1]]);
+});

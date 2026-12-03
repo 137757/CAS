@@ -3,7 +3,7 @@
   "denominator": null,
   "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
   "featureCounts": {
-    "implemented": 58,
+    "implemented": 61,
     "discovered": 16,
     "not_applicable": 2,
     "blocked": 3
@@ -12,7 +12,8 @@
     {
       "id": "guide-index",
       "mappedTopics": [
-        "app.program"
+        "app.program",
+        "python.editor-shell"
       ],
       "exhaustive": false
     },
@@ -111,7 +112,9 @@
         "data.sheet",
         "data.plots",
         "data.regression",
-        "data.graph-scatter"
+        "data.graph-scatter",
+        "data.selected-quick-graph",
+        "data.axis-selection"
       ],
       "exhaustive": false
     },

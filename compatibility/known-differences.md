@@ -19,3 +19,11 @@
 - Data & Statistics supports one saved plot per page, numeric and categorical plot types, equal-width histogram bins, optional frequency lists and linear fits. Additional regressions, inferential wizards, arbitrary overlays, custom bin boundaries, multi-variable displays and linked point dragging remain open.
 - Graphs can overlay paired lists. Scatter points do not participate in function analysis. Other Graphs types such as parametric, polar, sequence, relations, slope fields and 3D remain open.
 - The new controls and chart geometry are independent implementations. Exact menu positions, plot conventions and visual parity require comparison with the target TI build. The normal probability plot uses Blom plotting positions.
+
+Quick Graph opens a separate plot page. The reference can place the plot beside the spreadsheet. Axis variable controls support one list per axis. Single-variable charts other than numeric dot plots currently use the x-axis.
+
+## Python
+
+- The editor and shell are views of one document page. Program source saves with the document. The shell state and history reset when leaving the page or reopening the document.
+- The interpreter implements a bounded subset on both desktop and web. It supports assignments, arithmetic, strings, lists, indexing, functions, conditionals, loops, common built-ins and selected math functions. It uses JavaScript numeric precision. General module loading, interactive input, list mutation, exceptions, comprehensions, TI graphics/device modules, and Python/TI data exchange remain open.
+- The editor supports indentation and reports syntax errors by line. Syntax highlighting and the full Python menu and shortcut inventory remain open.

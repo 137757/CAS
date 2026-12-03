@@ -19,13 +19,30 @@ export function createSheet(root, update, quickGraph) {
   const table = element('table', { 'aria-label': 'Lists & Spreadsheet' });
   scroller.append(table);
   root.append(controls, scroller);
-  let sheet, values, settings, page, active, count = 24;
+  let sheet, values, settings, page, active, anchor, selected = [], count = 24;
 
   function field(kind, key, label, value) {
     const input = element('input', { 'data-kind': kind, 'data-key': key, 'aria-label': label,
       autocomplete: 'off', spellcheck: 'false', maxlength: kind === 'names' ? 24 : 2048 });
     input.value = value ?? '';
     return input;
+  }
+
+  function showSelection() {
+    for (const column of table.querySelectorAll('[data-column]')) {
+      const chosen = selected.includes(column.dataset.column);
+      column.classList.toggle('sheet-column-selected', chosen);
+      const button = column.querySelector('button');
+      if (button) button.setAttribute('aria-pressed', String(chosen));
+    }
+  }
+
+  function selectColumns(column, extend) {
+    if (!extend || !anchor) anchor = column;
+    const low = Math.min(anchor.charCodeAt(0), column.charCodeAt(0));
+    const high = Math.max(anchor.charCodeAt(0), column.charCodeAt(0));
+    selected = Array.from({ length: high - low + 1 }, (_, i) => String.fromCharCode(low + i));
+    showSelection();
   }
 
   function draw() {
@@ -38,12 +55,26 @@ export function createSheet(root, update, quickGraph) {
     formulas.append(element('th', { scope: 'row' }, '='));
     for (let col = 0; col < sheetWidth; col++) {
       const letter = columnLetter(col), key = letter.toLowerCase();
-      const heading = element('th', { scope: 'col' }, letter + ' ');
+      const heading = element('th', { scope: 'col', 'data-column': key });
+      const selector = element('button', { type: 'button', 'aria-label': 'Select column ' + letter }, letter);
+      selector.onclick = event => selectColumns(key, event.shiftKey);
+      selector.onkeydown = event => {
+        if (!event.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        const next = col + (event.key === 'ArrowLeft' ? -1 : 1);
+        if (next < 0 || next >= sheetWidth) return;
+        event.preventDefault();
+        const nextKey = columnLetter(next).toLowerCase();
+        selectColumns(nextKey, true);
+        table.querySelector('th[data-column="' + nextKey + '"] button').focus();
+      };
+      heading.append(selector);
       heading.append(field('names', key, 'Column ' + letter + ' name', sheet.names[key]));
       names.append(heading);
       const formula = field('formulas', key, 'Column ' + letter + ' formula', sheet.formulas[key]);
       formula.title = values.errors.get(page + ':' + key) ?? '';
-      formulas.insertCell().append(formula);
+      const formulaCell = formulas.insertCell();
+      formulaCell.dataset.column = key;
+      formulaCell.append(formula);
     }
     const body = table.createTBody();
     for (let row = 1; row <= count; row++) {
@@ -58,9 +89,12 @@ export function createSheet(root, update, quickGraph) {
         const input = field('cells', key, letter + row, display);
         input.title = error ?? '';
         input.readOnly = Boolean(sheet.formulas[key[0]]);
-        line.insertCell().append(input);
+        const cell = line.insertCell();
+        cell.dataset.column = key[0];
+        cell.append(input);
       }
     }
+    showSelection();
     more.disabled = count >= sheetHeight;
     active = focus && table.querySelector('[data-kind="' + focus.kind + '"][data-key="' + focus.key + '"]');
     if (refocus) active?.focus();
@@ -90,6 +124,7 @@ export function createSheet(root, update, quickGraph) {
   }
   root.addEventListener('focusin', event => {
     if (!event.target.dataset.kind) return;
+    if (event.target !== active) { selected = []; anchor = undefined; showSelection(); }
     active = event.target;
     const { kind, key } = active.dataset;
     if (!active.readOnly) active.value = sheet[kind][key] ?? '';
@@ -153,10 +188,12 @@ export function createSheet(root, update, quickGraph) {
   });
   more.onclick = () => { count = Math.min(count + 24, sheetHeight); draw(); };
   quick.onclick = () => {
-    const selected = sheet.names[active?.dataset.key?.[0]];
-    const names = Object.values(sheet.names);
-    if (!names.length) { note.textContent = 'Name a column before using Quick Graph.'; return; }
-    quickGraph(names.length === 2 ? { x: names[0], y: names[1] } : { x: selected ?? names[0] });
+    const columns = selected.length ? selected : active ? [active.dataset.key[0]] : [];
+    if (!columns.length || columns.length > 2 || columns.some(column => !sheet.names[column])) {
+      note.textContent = 'Select one or two adjacent named columns.';
+      return;
+    }
+    quickGraph({ x: sheet.names[columns[0]], y: sheet.names[columns[1]] ?? '' });
   };
 
   return {
@@ -164,7 +201,7 @@ export function createSheet(root, update, quickGraph) {
       root.hidden = !next;
       if (!next) { sheet = undefined; active = undefined; return; }
       if (sheet === next && values === result && settings === prefs && page === index) return;
-      if (!sheet || page !== index) { active = undefined; count = 24; note.textContent = ''; }
+      if (!sheet || page !== index) { active = anchor = undefined; selected = []; count = 24; note.textContent = ''; }
       sheet = next; values = result; settings = prefs; page = index;
       count = Math.max(count, ...Object.keys(sheet.cells).map(key => Number(key.slice(1))),
         ...Object.keys(sheet.formulas).map(key => values.read(page, key).items?.length ?? 0));
@@ -257,7 +294,33 @@ function drawChart(svg, model, config, decimals) {
     return;
   }
   const points = model.points ?? [], bins = model.bins ?? [], box = model.box ?? [];
-  if (!points.length && !bins.length && !box.length && !categories.length) return;
+  if (!points.length && !bins.length && !box.length && !categories.length) {
+    line(left, bottom, right, bottom);
+    line(left, top, left, bottom);
+    return;
+  }
+  if (model.vertical) {
+    const values = points.map(point => point.x);
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.06;
+    const span = hi - lo + 2 * pad;
+    if (!Number.isFinite(span)) throw new Error('Plot range is outside numeric precision');
+    const y = value => bottom - (bottom - top) * ((value - lo + pad) / span);
+    const maxCount = Math.max(...points.map(point => point.y));
+    const step = Math.max(1, Math.ceil(maxCount / 160));
+    const spacing = Math.min(12, (right - left - 12) / maxCount);
+    line(left, bottom, right, bottom);
+    line(left, top, left, bottom);
+    for (let i = 0; i <= 4; i++) {
+      const value = lo - pad + span * i / 4;
+      line(left - 4, y(value), left + 4, y(value));
+      label(left - 8, y(value) + 4, display(value), 'end');
+    }
+    for (const point of points) for (let i = point.y - point.count + 1; i <= point.y; i += step) {
+      circle(left + i * spacing, y(point.x), 'Row ' + point.row + ' · ' + display(point.x));
+    }
+    return;
+  }
   const xs = [...points.map(point => point.x), ...bins.flatMap(bin => [bin.x, bin.x + model.width]), ...box];
   const ys = [...points.map(point => point.y).filter(Number.isFinite), ...bins.map(bin => bin.y), ...categories.map(([, n]) => n)];
   if (config.density && model.sd > 0) ys.push(model.densityScale / (model.sd * Math.sqrt(2 * Math.PI)));
@@ -289,9 +352,8 @@ function drawChart(svg, model, config, decimals) {
     label(left - 8, y(value) + 4, display(value), 'end');
   }
   if (model.type === 'residual') line(left, y(0), right, y(0), '#adb6bf');
-  if (config.x) label((left + right) / 2, height - 10, config.x);
   const yName = model.type === 'normal' ? 'Normal quantile' : model.type === 'histogram' ?
-    { count: 'Frequency', percent: 'Percent', density: 'Density' }[config.scale] : model.type === 'residual' ? 'Residual' : config.y;
+    { count: 'Frequency', percent: 'Percent', density: 'Density' }[config.scale] : model.type === 'residual' ? 'Residual' : '';
   if (!box.length && yName && model.type !== 'dot') {
     const node = add('text', { transform: `translate(14 ${(top + bottom) / 2}) rotate(-90)`, 'text-anchor': 'middle' });
     node.textContent = yName;
@@ -353,9 +415,11 @@ export function createDataWorkspace(root, update) {
   const tools = element('div', { class: 'data-tools' });
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('aria-label', 'Statistical plot');
-  const axes = element('div', { class: 'data-tools' });
+  const surface = element('div', { class: 'data-surface' });
+  const axes = element('div', { class: 'data-axes' });
+  surface.append(svg, axes);
   const status = element('output', { role: 'status' });
-  root.append(tools, svg, axes, status);
+  root.append(tools, surface, status);
   let page, variables, settings, model;
   function paint() {
     if (!page || !model) { svg.replaceChildren(); return; }
@@ -372,12 +436,17 @@ export function createDataWorkspace(root, update) {
     }
     field.value = page[key];
     field.onchange = () => update({ ...page, [key]: field.value });
-    const wrapper = element('label', {}, title + ' ');
+    const axis = key === 'x' || key === 'y';
+    const wrapper = axis ? element('label', { class: 'data-axis data-axis-' + key }) :
+      element('label', {}, title + ' ');
     wrapper.append(field);
     parent.append(wrapper);
   }
   return {
-    focus() { axes.querySelector('select')?.focus(); },
+    focus(axis = 'x') {
+      const select = axes.querySelector('.data-axis-' + axis + ' select');
+      select?.focus();
+    },
     render(data, lists, prefs) {
       root.hidden = !data;
       if (!data) { page = undefined; return; }
@@ -387,9 +456,9 @@ export function createDataWorkspace(root, update) {
       page = data; variables = lists; settings = prefs;
       tools.replaceChildren(); axes.replaceChildren(); model = undefined;
       const options = Object.fromEntries(Object.keys(variables).filter(name => variables[name].type === 'list').sort().map(name => [name, name]));
-      select(axes, 'x', 'X variable', options, 'Choose a list');
-      select(axes, 'y', 'Y variable', options, 'None');
-      select(axes, 'frequency', 'Frequency list', options, 'None');
+      select(axes, 'x', 'X variable', options, 'Click to add variable');
+      select(axes, 'y', 'Y variable', options, 'Click to add variable');
+      select(tools, 'frequency', 'Frequency list', options, 'None');
       select(tools, 'type', 'Plot Type', plotTypes);
       status.textContent = '';
       try {
@@ -410,7 +479,7 @@ export function createDataWorkspace(root, update) {
         };
         if (model.type === 'histogram') toggle('density', 'Normal PDF');
         if (['scatter', 'line'].includes(model.type)) toggle('fit', 'Linear Fit');
-        if (!page.x) status.textContent = 'Choose a named list to plot.';
+        if (!page.x && !model.vertical) status.textContent = 'Choose a named list on the x-axis.';
         else if (!model.points?.length && !model.categories?.length && !model.bins?.length && !model.box) status.textContent = 'No plottable data for these variables.';
         else if (page.fit && model.fit && model.type !== 'residual') status.textContent =
           'y = ' + graphDisplay(model.fit.slope, prefs.graphDecimals) + 'x ' +

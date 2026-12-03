@@ -1,3 +1,4 @@
+import { createPythonWorkspace } from './python-workspace.mjs';
 import { catalog, systemVariableError } from './engine.mjs';
 import { controls } from './controls.mjs';
 import { createSession, pageOf, problemOf, reduce } from './session.mjs';
@@ -21,8 +22,10 @@ const sheet = createSheet($('sheet-page'), value => dispatch({ type: 'sheet', sh
   axes => replaceContext('addPage', { data: axes }));
 const dataPage = createDataWorkspace($('data-page'), data => dispatch({ type: 'data', data }));
 const onSheet = () => Boolean(pageOf(state).sheet);
+const python = createPythonWorkspace($('python-page'), source => dispatch({ type: 'python', source }));
+const onPython = () => Boolean(pageOf(state).python);
 const onData = () => Boolean(pageOf(state).data);
-const pageTitle = page => page.graph ? 'Graphs' : page.sheet ? 'Lists & Spreadsheet' : page.data ? 'Data & Statistics' : 'Calculator';
+const pageTitle = page => page.graph ? 'Graphs' : page.sheet ? 'Lists & Spreadsheet' : page.data ? 'Data & Statistics' : page.python ? 'Python' : 'Calculator';
 let lastVariables, lastSheets = [], lastPrefs, derived;
 function linkedData() {
   const problem = problemOf(state), prefs = state.document.settings;
@@ -77,6 +80,7 @@ function undoEntry(redo) {
 
 function focusEntry() {
   if (onSheet()) { sheet.focus(); return; }
+  if (onPython()) { python.focus(); return; }
   if (onData()) { dataPage.focus(); return; }
   if (onGraph()) { graph.focus(); return; }
   entry.focus({ preventScroll: true });
@@ -250,7 +254,7 @@ function drawTabs() {
 
 function render() {
   const page = pageOf(state), settings = state.document.settings;
-  const calculator = !page.graph && !page.sheet && !page.data;
+  const calculator = !page.graph && !page.sheet && !page.data && !page.python;
   const angle = { radian: 'RAD', degree: 'DEG', gradian: 'GRAD' }[settings.angle];
   $('page-title').textContent = state.inScratch ? 'Scratchpad · Calculate' : pageTitle(page);
   $('page-indicator').textContent = state.inScratch ? 'Scratchpad' : (state.problem + 1) + '.' + (state.page + 1);
@@ -281,6 +285,7 @@ function render() {
   graph.render(page.graph, variables, settings, state.problem + '.' + state.page);
   sheet.render(page.sheet, linked, settings, state.page);
   dataPage.render(page.data, variables, settings);
+  python.render(page.python, state.problem + '.' + state.page);
   const tabs = state.document.problems.map(item => item.pages.map(pageTitle).join('|')).join(',') +
     ';' + state.problem + '.' + state.page + ';' + state.inScratch;
   if (tabs !== shownTabs) {
@@ -345,8 +350,13 @@ function evaluate(forceApproximate = false) {
 }
 
 function insert(text, offset = text.length) {
+  if (onPython()) {
+    const spelling = { '×': '*', '÷': '/', '−': '-', '²': '**2', '≤': '<=', '≥': '>=', '≠': '!=' }[text];
+    python.insert(spelling ?? text, spelling === undefined ? offset : spelling.length);
+    return;
+  }
   if (onSheet()) { sheet.insert(text, offset ?? text.length); return; }
-  if (onData()) return;
+  if (onData() || onPython()) return;
   if (onGraph()) { graph.insert(text, offset); return; }
   const edit = editText(state.input, state.start, state.end, text, offset);
   if (edit.skip) dispatch({ type: 'move', direction: 1 });
@@ -355,6 +365,11 @@ function insert(text, offset = text.length) {
 }
 
 function insertContextualTemplate(kind) {
+  if (onPython()) {
+    if (kind === 'power' || kind === 'power-base') python.insert('**');
+    else if (kind === 'fraction') python.insert('/');
+    return;
+  }
   if (onData()) return;
   if (onSheet()) {
     const text = { fraction: '()/()', power: '^()', 'power-base': '^()' }[kind];
@@ -666,6 +681,16 @@ function systemWizard(command) {
 }
 
 function named(action) {
+  if (onPython() && action.startsWith('python:')) { python.action(action.slice(7)); return; }
+  if (onPython() && python.edit(action)) return;
+  if (onData() && action.startsWith('plot-axis:')) {
+    dataPage.focus(action.slice(-1));
+    return;
+  }
+  if (onData() && action.startsWith('plot-remove:')) {
+    dispatch({ type: 'data', data: { ...pageOf(state).data, [action.slice(-1)]: '', type: 'auto' } });
+    return;
+  }
   if (action.startsWith('plot-type:') && onData()) {
     dispatch({ type: 'data', data: { ...pageOf(state).data, type: action.slice(10) } });
     return;
@@ -698,6 +723,7 @@ function named(action) {
     case 'clear': case 'undo': dispatch({ type: action }); focusEntry(); return;
     case 'scratch': case 'addPage': case 'addProblem': replaceContext(action); return;
     case 'addSheet': replaceContext('addPage', { sheet: true }); return;
+    case 'addPython': replaceContext('addPage', { python: true }); return;
     case 'addData': replaceContext('addPage', { data: {} }); return;
     case 'addGraph': replaceContext('addPage', { graph: true }); return;
     case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
@@ -717,12 +743,39 @@ function named(action) {
     }
     case 'file-menu': openMenu(action, 'Document', documentMenu); return;
     case 'calc-menu':
+      if (onPython()) {
+        openMenu(action, 'Python', python.shell ? [{
+          label: 'Tools', items: [
+            { label: 'Rerun Last Program', action: 'python:run' },
+            { label: 'Go to Python Editor', action: 'python:editor' },
+            { label: 'Clear History', action: 'python:clear' },
+            { label: 'Reinitialize Shell', action: 'python:reset' },
+          ],
+        }] : [{
+          label: 'Run', items: [
+            { label: 'Run', action: 'python:run' },
+            { label: 'Check Syntax & Save', action: 'python:check' },
+            { label: 'Go to Shell', action: 'python:shell' },
+          ],
+        }]);
+        return;
+      }
       if (onSheet()) {
-        openMenu(action, 'Lists & Spreadsheet', [{ label: 'Quick Graph', action: 'sheet-quick' }]);
+        openMenu(action, 'Lists & Spreadsheet', [
+          { label: 'Data', items: [{ label: 'Quick Graph', action: 'sheet-quick' }] },
+        ]);
         return;
       }
       if (onData()) {
-        openMenu(action, 'Plot Type', Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })));
+        openMenu(action, 'Data & Statistics', [
+          { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
+          { label: 'Plot Properties', key: '2', items: [
+            { label: 'Add X Variable', action: 'plot-axis:x' },
+            { label: 'Add Y Variable', action: 'plot-axis:y' },
+            { label: 'Remove X Variable', action: 'plot-remove:x' },
+            { label: 'Remove Y Variable', action: 'plot-remove:y' },
+          ] },
+        ]);
         return;
       }
       openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu : calculatorMenu); return;
@@ -742,7 +795,7 @@ function named(action) {
       else { closeMenu(); focusEntry(); }
       return;
     case 'new':
-      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data) || Object.keys(p.variables).length) && !state.input) ||
+      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length) && !state.input) ||
           window.confirm('Start a new document? Save a copy first to keep the current document.')) {
         replaceContext('document', { document: newDocument() });
       }
@@ -884,7 +937,7 @@ for (const [zone, row] of controls) {
 }
 
 document.addEventListener('pointerdown', event => {
-  if (event.target.closest('#keypad button') && (menuName || document.activeElement === entry || document.activeElement.closest('#graph-page, #sheet-page, #data-page'))) {
+  if (event.target.closest('#keypad button') && (menuName || document.activeElement === entry || document.activeElement.closest('#graph-page, #sheet-page, #data-page, #python-page'))) {
     syncEntrySelection();
     event.preventDefault();
   }
@@ -1135,7 +1188,7 @@ $('settings-form').addEventListener('submit', event => {
 function openDocument(contents) {
   try {
     const opened = decodeDocument(contents);
-    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data) || Object.keys(p.variables).length);
+    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length);
     if ((!hasWork && !state.input) || window.confirm('Replace the current document? Save a copy first to keep it.')) {
       replaceContext('document', { document: opened });
     }

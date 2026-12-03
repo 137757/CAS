@@ -112,7 +112,7 @@ export const graphMenu = [
 
 export const insertMenu = [
   action('Calculator', 'addPage', 'A'), action('Graphs', 'addGraph', 'B'),
-  action('Lists & Spreadsheet', 'addSheet'), action('Data & Statistics', 'addData'), action('Problem', 'addProblem'),
+  action('Lists & Spreadsheet', 'addSheet'), action('Data & Statistics', 'addData'), action('Python', 'addPython'), action('Problem', 'addProblem'),
 ];
 
 export const documentMenu = [

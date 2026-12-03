@@ -129,8 +129,10 @@ export function decodeDocument(text) {
     }
     for (const page of problem.pages) {
       if (!record(page) || !Array.isArray(page.history) || page.history.length > 200) fail();
-      if ([page.graph, page.sheet, page.data].filter(value => value !== undefined).length > 1 ||
+      if ([page.graph, page.sheet, page.data, page.python].filter(value => value !== undefined).length > 1 ||
           (page.sheet !== undefined && !validSheet(page.sheet)) ||
+          (page.python !== undefined && (!record(page.python) || typeof page.python.source !== 'string' ||
+            page.python.source.length > 16000)) ||
           (page.data !== undefined && !validData(page.data))) fail();
       if (page.graph?.scatter !== undefined && (!record(page.graph.scatter) ||
           !['x', 'y'].every(key => typeof page.graph.scatter[key] === 'string' && page.graph.scatter[key].length <= 2048))) fail();

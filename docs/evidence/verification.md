@@ -52,3 +52,9 @@ The input audit exercised all 19 template routes, each digit and letter key, and
 Reviewed the local CAS Reference Guide sections for `invNorm` (printed p. 95), `LinRegMx` (pp. 99–100) and `OneVar` (pp. 128–129), and the official application help for named lists, numeric plot types and normal PDF overlays. These inform the mathematical and document flows. No target-build capture was used to verify the new layout.
 
 `tests/data.test.mjs` checks formula linkage and circular references, save/reopen data, paired rows with omissions, fit and residuals, weighted histogram endpoints, quartiles, outliers, normal quantiles and category aggregation. The browser smoke script exercises named lists, formulas, Quick Graph, histogram selection, a Graphs scatter overlay and list use in Calculator.
+
+The workflow checks also cover keyboard selection of adjacent spreadsheet columns, Data → Quick Graph and Plot Type → Histogram. The data tests check X–Y line order and a vertical dot plot from a single numeric Y list.
+
+## Python page
+
+TI's Python Workspaces and Run Menu describe the Editor to Shell transition, Run and Check Syntax & Save shortcuts. Study CAS stores program source in its document format and uses two views on the same page. Tests exercise indentation, running from the Editor, Shell evaluation, syntax errors, source restoration, and execution and allocation bounds.

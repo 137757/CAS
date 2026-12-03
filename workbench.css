@@ -336,3 +336,27 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 #data-page input[type="number"] { width: 48px; }
 #data-page output { min-height: 20px; padding-inline: 8px; }
 #graph-scatter[hidden] { display: none; }
+
+.sheet-scroll th button { border: 0; background: transparent; padding: 3px 4px; font: inherit; color: inherit; }
+.sheet-scroll th button:hover { background: #d3dce7; }
+.sheet-scroll .sheet-column-selected { background: #dce8fa; }
+.sheet-scroll th.sheet-column-selected { background: #b9cef0; }
+.data-surface { position: relative; display: flex; flex: 1 1 260px; min-height: 160px; }
+.data-axes { position: absolute; inset: 0; pointer-events: none; }
+.data-axis { position: absolute; pointer-events: auto; }
+.data-axis-x { bottom: 4px; left: calc(50% + 17px); transform: translateX(-50%); }
+.data-axis-y { left: 4px; top: calc(50% - 17px); transform: translate(-50%, -50%) rotate(-90deg) translateY(50%); }
+.data-axis select { font-size: 12px; color: #39434c; max-width: 158px; background: #fff; border: 1px solid #ccd2da; }
+#data-page .data-surface svg { flex: 1 1 auto; }
+
+#python-page { grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; }
+#python-page[hidden], #python-page [hidden] { display: none; }
+.python-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+.python-tools button[aria-pressed="true"] { background: #dce8fa; }
+.python-editor, .python-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.python-editor textarea, .python-shell pre, .python-shell input { font: 14px/1.5 ui-monospace, monospace; color: inherit; }
+.python-editor textarea { flex: 1; min-height: 0; border: 1px solid #bcc5ce; padding: 10px; resize: none; tab-size: 4; }
+.python-shell pre { flex: 1; margin: 0; overflow: auto; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.python-shell form { display: flex; gap: 6px; align-items: center; padding: 4px 8px; border-top: 1px solid #bcc5ce; }
+.python-shell input { flex: 1; min-width: 0; border: 0; }
+#python-page output { padding: 3px 8px; min-height: 20px; font-size: 13px; }

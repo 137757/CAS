@@ -46,6 +46,22 @@
               <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" spellcheck="false" >
             </div>
           </form>
+          <section id="python-page" aria-label="Python" hidden>
+            <div class="python-tools">
+              <button type="button" data-python="editor">Python Editor</button>
+              <button type="button" data-python="shell">Python Shell</button>
+              <button type="button" data-python="run">Run</button>
+            </div>
+            <div class="python-editor">
+              <textarea aria-label="Python program" maxlength="16000" autocapitalize="off" spellcheck="false"></textarea>
+            </div>
+            <div class="python-shell" hidden>
+              <pre aria-label="Python output"></pre>
+              <form><label for="python-command">&gt;&gt;&gt;</label>
+              <input id="python-command" aria-label="Python command" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></form>
+            </div>
+            <output role="status"></output>
+          </section>
           <section id="sheet-page" aria-label="Lists &amp; Spreadsheet" hidden></section>
           <section id="data-page" aria-label="Data &amp; Statistics" hidden></section>
           <section id="graph-page" aria-label="Graphs" hidden>
