@@ -1,8 +1,8 @@
 import { parse } from './parser.mjs';
-import { validSlider, validWindow } from './graph.mjs';
+import { defaultGraphDecimals, validSlider, validWindow } from './graph.mjs';
 
 export const initialSettings = {
-  mode: 'auto', angle: 'radian', complex: 'real', digits: 12,
+  mode: 'auto', angle: 'radian', complex: 'real', digits: 12, graphDecimals: defaultGraphDecimals,
   expFormat: 'normal', vectorFormat: 'rectangular', base: 'decimal', unitSystem: 'si',
 };
 export const storageKey = 'study-cas-document-v1';
@@ -109,12 +109,13 @@ export function decodeDocument(text) {
   if (text.length > 8_000_000) throw new RangeError('Document exceeds the 8 million character limit.');
   const doc = JSON.parse(text);
   if (!record(doc) || doc.format !== 'study-cas' || doc.version !== 1 || !record(doc.settings)) fail();
-  const { mode, angle, complex, digits, expFormat, vectorFormat, base, unitSystem } = doc.settings;
+  const { mode, angle, complex, digits, graphDecimals, expFormat, vectorFormat, base, unitSystem } = doc.settings;
   if (!['auto', 'exact', 'approximate'].includes(mode) || !['radian', 'degree', 'gradian'].includes(angle) ||
       !['real', 'rectangular', 'polar'].includes(complex) || !Number.isInteger(digits) || digits < 1 || digits > 15) fail();
   if (expFormat !== undefined && !['normal', 'scientific', 'engineering'].includes(expFormat)) fail();
   if (vectorFormat !== undefined && !['rectangular', 'cylindrical', 'spherical'].includes(vectorFormat)) fail();
   if (base !== undefined && !['decimal', 'hex', 'binary'].includes(base)) fail();
+  if (graphDecimals !== undefined && (!Number.isInteger(graphDecimals) || graphDecimals < 0 || graphDecimals > 15)) fail();
   if (unitSystem !== undefined && !['si', 'eng'].includes(unitSystem)) fail();
   if (!Array.isArray(doc.problems) || doc.problems.length < 1 || doc.problems.length > 32) fail();
   for (const problem of doc.problems) {

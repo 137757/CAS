@@ -38,3 +38,7 @@ The browser workflow checked plot label transforms at 1280 × 900 and 1040 × 76
 The standalone build was regenerated and its packaged HTML was checked for the updated graph code. Its JavaScriptCore calculation check returned the exact result `1/3`. The graph workflow was exercised in Chromium.
 
 The origin regression checks that `-3x` and `x²` return exactly `(0, 0)` with asymmetric bounds and either function order. It also checks the second intersection at `(-3, 9)` and a separate intersection at `(1e-20, 1e-20)`.
+
+## Graph decimal display and numerical edge cases
+
+The browser checked that the document page bar is above the plot, that key legends fit at desktop and phone widths, and that changing Graph decimal places formats a small trace coordinate as a decimal. Tests cover crossings, tangency at the origin, a one-sided jump, extrema close to interval bounds, a cusp with no derivative, a very large constant with a zero derivative, and a large finite integral. The full Calculator, solver and Methods test suites passed. This supplies regression evidence for those cases and does not certify numerical parity across all commands.

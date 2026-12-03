@@ -25,3 +25,5 @@ The calculator retains a native text input as the keyboard and selection model. 
 The Graphs page keeps the plot viewport and optional parameter sliders in the document state. Curves are compiled once per expression or setting change and resampled on viewport changes. Completed measurements and object selection belong to the active editing session.
 
 The Graphs SVG uses its rendered viewport dimensions as its coordinate system. Resizing redraws the projection, so glyphs, hit areas, and label drag offsets stay in CSS pixels. Bounds remain in graph coordinates. The view model selects the only available pair for two-function analysis and keeps curve selection available when more than two functions are plotted.
+
+Graph display rounding sits after numerical evaluation. Plot labels, measurement summaries and tables use a document-level decimal setting. Bound controls use round-trip decimal strings, and changing the display precision keeps existing measurements.
