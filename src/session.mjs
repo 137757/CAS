@@ -1,7 +1,8 @@
 import { emptyPage, emptyProblem, newDocument } from './documents.mjs';
+import { emptyGraph } from './graph.mjs';
 
 export function createSession(document = newDocument()) {
-  return { document, scratch: emptyProblem(), inScratch: false, problem: 0, page: 0, view: 'dual', preview: 'handheld',
+  return { document, scratch: emptyProblem(), inScratch: false, problem: 0, page: 0,
     input: '', start: 0, end: 0, picked: -1, latch: '', pending: null, undo: null, error: '', notice: '' };
 }
 export const problemOf = state => state.inScratch ? state.scratch : state.document.problems[state.problem];
@@ -39,13 +40,14 @@ export function reduce(state, action) {
         if (state.pending) return state;
         return { ...replacePage(state, { ...page, history: page.history.filter((_, i) => i !== Math.floor(state.picked / 2)) }), picked: -1 };
       }
-      const start = Math.max(0, state.start - (state.start === state.end ? 1 : 0));
-      return applyInput(state, state.input.slice(0, start) + state.input.slice(state.end), start);
+      const collapsed = state.start === state.end;
+      const start = Math.max(0, state.start - (collapsed && !action.forward ? 1 : 0));
+      const end = state.end + (collapsed && action.forward ? 1 : 0);
+      return applyInput(state, state.input.slice(0, start) + state.input.slice(end), start);
     }
     case 'pick': return { ...state, picked: action.index };
     case 'latch': return { ...state, latch: state.latch === action.key ? '' : action.key };
-    case 'view': return { ...state, view: action.view, preview: action.view === 'handheld' ? 'handheld' : state.preview };
-    case 'preview': return { ...state, preview: action.preview };
+    case 'graph': return page.graph ? replacePage(state, { ...page, graph: action.graph }) : state;
     case 'start': return { ...state, pending: action.pending, error: '', notice: '', latch: '' };
     case 'resolve': {
       if (state.pending?.id !== action.response.id) return state;
@@ -65,7 +67,7 @@ export function reduce(state, action) {
       { ...replacePage(state, { ...page, history: state.undo }), picked: -1, undo: null } : state;
     case 'settings': return { ...state, document: { ...state.document, settings: action.settings } };
     case 'scratch': return applyInput({ ...state, pending: null, inScratch: !state.inScratch, undo: null }, '', 0);
-    case 'document': return { ...createSession(action.document), view: state.view, preview: state.preview, scratch: state.scratch };
+    case 'document': return { ...createSession(action.document), scratch: state.scratch };
     case 'page': return applyInput({ ...state, inScratch: false, pending: null, problem: action.problem, page: action.page, undo: null }, '', 0);
     case 'addProblem': {
       if (state.document.problems.length >= 32) return { ...state, error: 'Problem limit reached.' };
@@ -77,7 +79,7 @@ export function reduce(state, action) {
       const current = state.document.problems[state.problem];
       if (current.pages.length >= 32) return { ...state, error: 'Page limit reached.' };
       const problems = state.document.problems.map((item, index) => index === state.problem ?
-        { ...item, pages: [...item.pages, emptyPage()] } : item);
+        { ...item, pages: [...item.pages, action.graph ? { ...emptyPage(), graph: emptyGraph() } : emptyPage()] } : item);
       return applyInput({ ...state, document: { ...state.document, problems }, inScratch: false,
         pending: null, page: current.pages.length, undo: null }, '', 0);
     }

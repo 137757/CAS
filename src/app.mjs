@@ -1,88 +1,210 @@
-import { catalog } from './engine.mjs';
+import { catalog, systemVariableError } from './engine.mjs';
 import { controls } from './controls.mjs';
 import { createSession, pageOf, problemOf, reduce } from './session.mjs';
-import { decodeDocument, encodeDocument, newDocument, storageKey } from './documents.mjs';
+import { decodeDocument, encodeDocument, newDocument } from './documents.mjs';
 import { format } from './values.mjs';
 import { mathDisplay } from './math-display.mjs';
-import { calculatorMenu, documentMenu, displayMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu } from './menus.mjs';
+import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields } from './menus.mjs';
+
+import { calculatorSpelling, editText, expressionTokens } from './editor.mjs';
+import { createGraphWorkspace } from './graph-workspace.mjs';
+import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
+import { graphWindow, validWindow } from './graph.mjs';
 
 const $ = id => document.getElementById(id);
-const entry = $('entry'), smallEntry = $('small-entry');
-const histories = [$('history'), $('small-history')];
+const entry = $('entry'), history = $('history'), mirror = $('entry-mirror');
+const distributionDialog = $('distribution-dialog');
+const systemDialog = $('system-dialog');
+const onGraph = () => Boolean(pageOf(state).graph);
+const graph = createGraphWorkspace($('graph-page'), data => dispatch({ type: 'graph', graph: data }));
 const palette = $('catalog-dialog');
 const menuPanel = $('menu-panel');
 const native = globalThis.studyCASNative;
 const post = (action, data = {}) => globalThis.webkit.messageHandlers.studyCAS.postMessage({ action, ...data });
 let state = createSession();
-let storageError = '';
-try {
-  const stored = native ? native.restored : localStorage.getItem(storageKey);
-  if (stored) state = createSession(decodeDocument(stored));
-} catch (error) {
-  storageError = 'Could not restore local document. ' + error.message;
-}
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
 let paletteMode = 'catalog';
 let menuName = '';
 let menuStack = [];
+const editUndo = [], editRedo = [];
 
 function dispatch(action) {
   const previous = state;
   state = reduce(state, action);
-  if (state.document !== previous.document) {
-    try {
-      const document = encodeDocument(state.document);
-      if (native) post('autosave', { document });
-      else localStorage.setItem(storageKey, document);
-      storageError = '';
-    } catch (error) {
-      storageError = 'Autosave unavailable. ' + error.message;
-    }
+  if (['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
+      (action.type === 'resolve' && previous.input !== state.input)) {
+    editUndo.length = editRedo.length = 0;
+  } else if (!action.fromUndo && previous.input !== state.input &&
+      ['insert', 'input', 'delete'].includes(action.type)) {
+    editUndo.push({ input: previous.input, start: previous.start, end: previous.end });
+    if (editUndo.length > 100) editUndo.shift();
+    editRedo.length = 0;
   }
   render();
 }
 
-function activeEntry() {
-  return state.view === 'handheld' ? smallEntry : entry;
+function undoEntry(redo) {
+  const from = redo ? editRedo : editUndo;
+  const to = redo ? editUndo : editRedo;
+  const snapshot = from.pop();
+  if (!snapshot) return;
+  to.push({ input: state.input, start: state.start, end: state.end });
+  dispatch({ type: 'input', ...snapshot, fromUndo: true });
+  focusEntry();
 }
 
-function focusEntry(input = activeEntry()) {
-  if (input.getClientRects().length === 0 || input.disabled) input = activeEntry();
-  input.focus({ preventScroll: true });
-  input.setSelectionRange(state.start, state.end);
+function focusEntry() {
+  if (onGraph()) { graph.focus(); return; }
+  entry.focus({ preventScroll: true });
+  entry.setSelectionRange(state.start, state.end);
+  mirror.scrollLeft = entry.scrollLeft;
 }
 
-function drawHistory(rows, digits) {
-  for (const history of histories) {
-    history.replaceChildren();
-    for (const [index, row] of rows.entries()) {
-      const line = document.createElement('div');
-      line.className = 'calculation';
-      for (const [side, value] of [row.source, format(row.result, digits)].entries()) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.pick = index * 2 + side;
-        button.title = side ? format(row.result, 17) : row.source;
-        button.setAttribute('aria-label', (side ? 'Recall result ' : 'Recall expression ') + value);
-        if (side && value.length <= 180) button.append(mathDisplay(row.result, digits));
-        else button.textContent = value;
-        line.append(button);
+function drawHistory(rows, digits, variables) {
+  history.replaceChildren();
+  for (const [index, row] of rows.entries()) {
+    const line = document.createElement('div');
+    line.className = 'calculation';
+    for (const [side, value] of [row.source, format(row.result, digits)].entries()) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.pick = index * 2 + side;
+      button.title = side ? format(row.result, 17) : row.source;
+      button.setAttribute('aria-label', (side ? 'Recall result ' : 'Recall expression ') + value);
+      if (side && value.length <= 180) button.append(mathDisplay(row.result, digits, null, variables));
+      else {
+        const source = row.source.trim();
+        if (!side && source.length <= 180 && templateRegions(source).length) {
+          button.append(spatialExpression(source, -1, -1, variables));
+        } else if (!side && source.length <= 180) {
+          for (const token of expressionTokens(row.source, -1, variables)) {
+            if (!token.bound) { button.append(token.display); continue; }
+            const symbol = document.createElement('strong');
+            symbol.textContent = token.display;
+            button.append(symbol);
+          }
+        } else button.textContent = value;
       }
-      history.append(line);
+      line.append(button);
     }
-    history.scrollTop = history.scrollHeight;
+    history.append(line);
   }
+  history.scrollTop = history.scrollHeight;
+}
+
+let paintedInput, paintedCursor, paintedEnd, paintedGraph, paintedVariables;
+const templatePreview = $('template-preview');
+const mathRange = (element, attribute = 'data-math-slot') => element.getAttribute(attribute).split(':').map(Number);
+const rootOfEntry = entry.closest('.entry-line');
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const calculatorModifier = event => event.ctrlKey || (mac && event.metaKey);
+
+function selectMath(start, end = start) {
+  dispatch({ type: 'selection', start, end });
+  focusEntry();
+}
+
+templatePreview.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  selectMath(...mathClickSelection(event, state.input));
+});
+
+function drawTemplatePreview(variables) {
+  const structured = !onGraph() && templateRegions(state.input).length > 0;
+  rootOfEntry.classList.toggle('structured-entry', structured);
+  templatePreview.hidden = !structured;
+  if (structured) paintMathEntry(templatePreview, entry, variables);
+}
+
+function moveSpatial(key) {
+  if (templatePreview.hidden) return false;
+  const template = activeTemplate(state.input, state.start);
+  const slots = [...templatePreview.querySelectorAll('[data-math-slot]')];
+  const current = slots.findLast(slot => {
+    const [start, end] = mathRange(slot);
+    return state.start >= start && state.end <= end;
+  });
+  const direction = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  if (horizontal) {
+    if (!current) {
+      if (!template || (direction < 0 ? state.start !== template.end : state.end !== template.start)) return false;
+      const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+      const [start, end] = direction < 0 ? ordered.at(-1) : ordered[0];
+      if (state.input.slice(start, end) === '□') selectMath(start, end);
+      else selectMath(direction < 0 ? end : start);
+      return true;
+    }
+    if (!template) return false;
+    const [start, end] = mathRange(current);
+    if (state.start !== state.end && state.input.slice(state.start, state.end) !== '□') {
+      selectMath(direction < 0 ? state.start : state.end);
+      return true;
+    }
+    if (direction < 0 ? state.start > start : state.end < end) return false;
+    const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+    const i = ordered.findIndex(([left, right]) => left === start && right === end);
+    const next = ordered[i + direction];
+    if (!next) selectMath(direction < 0 ? template.start : template.end);
+    else if (state.input.slice(...next) === '□') selectMath(...next);
+    else selectMath(direction < 0 ? next[1] : next[0]);
+    return true;
+  }
+  if (!current) return false;
+  const center = rect => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  const sourceRect = current.getBoundingClientRect();
+  const origin = center(sourceRect);
+  let closest, nearest = Infinity;
+  for (const slot of slots) {
+    if (slot === current || slot.contains(current)) continue;
+    const rect = slot.getBoundingClientRect();
+    const point = center(rect);
+    if ((point.y - origin.y) * direction < 3) continue;
+    const aligned = sourceRect.left <= rect.right && rect.left <= sourceRect.right;
+    const distance = Math.hypot((point.x - origin.x) * (aligned ? 0.6 : 1.3), point.y - origin.y) + (aligned ? 0 : 14);
+    if (distance < nearest) { closest = slot; nearest = distance; }
+  }
+  if (closest) {
+    const [start, end] = mathRange(closest);
+    if (state.input.slice(start, end) === '□') selectMath(start, end);
+    else selectMath(end);
+  }
+  return true;
+}
+
+function drawExpression(variables) {
+  if (paintedInput === state.input && paintedCursor === state.start && paintedEnd === state.end && paintedGraph === onGraph() && paintedVariables === variables) return;
+  paintedVariables = variables;
+  paintedGraph = onGraph();
+  paintedInput = state.input;
+  paintedCursor = state.start;
+  paintedEnd = state.end;
+  const fragment = document.createDocumentFragment();
+  for (const { text, display, command, matched, active, bound } of expressionTokens(state.input, state.start, variables)) {
+    if (!command && !matched && !bound) { fragment.append(text); continue; }
+    const span = document.createElement('span');
+    span.textContent = display;
+    if (bound) span.classList.add('bound-symbol');
+    if (command) span.classList.add('recognized-command');
+    if (matched) span.classList.add('matching-bracket');
+    if (active) span.classList.add('active-command');
+    fragment.append(span);
+  }
+  mirror.replaceChildren(fragment);
+  drawTemplatePreview(variables);
+  mirror.scrollLeft = entry.scrollLeft;
 }
 
 function drawTabs() {
   const tabs = $('pages');
   tabs.replaceChildren();
   for (const [problem, item] of state.document.problems.entries()) {
-    for (const [page] of item.pages.entries()) {
+    for (const [page, content] of item.pages.entries()) {
       const button = document.createElement('button');
       button.dataset.page = problem + ',' + page;
-      button.textContent = (problem + 1) + '.' + (page + 1) + ' Calculator';
+      button.textContent = (problem + 1) + '.' + (page + 1) + (content.graph ? ' Graphs' : ' Calculator');
       const selected = !state.inScratch && problem === state.problem && page === state.page;
       button.setAttribute('aria-pressed', String(selected));
       tabs.append(button);
@@ -99,25 +221,26 @@ function drawTabs() {
 
 function render() {
   const page = pageOf(state), settings = state.document.settings;
-  $('workbench').dataset.view = state.view;
-  $('device-display').classList.toggle('inactive', state.preview === 'computer');
-  smallEntry.disabled = state.preview === 'computer';
-  const title = state.inScratch ? 'Scratchpad · Calculate' : 'Calculator';
-  $('page-title').textContent = title;
-  $('display-title').textContent = state.inScratch ? 'Scratchpad' : (state.problem + 1) + '.' + (state.page + 1) + '  Calculator';
-  $('settings-status').textContent = settings.mode + ' · ' + settings.angle;
-  $('message').textContent = state.error || (state.pending ? 'Calculating… Esc cancels.' : storageError || state.notice);
-  for (const input of [entry, smallEntry]) {
-    if (input.value !== state.input) input.value = state.input;
-    if (input.selectionStart !== state.start || input.selectionEnd !== state.end) input.setSelectionRange(state.start, state.end);
-    input.setAttribute('aria-invalid', String(Boolean(state.error)));
-  }
-  if (visibleHistory !== page.history || visibleDigits !== settings.digits) {
-    drawHistory(page.history, settings.digits);
-    visibleHistory = page.history;
-    visibleDigits = settings.digits;
-  }
-  for (const history of histories) {
+  const graphPage = Boolean(page.graph);
+  const angle = { radian: 'RAD', degree: 'DEG', gradian: 'GRAD' }[settings.angle];
+  $('page-title').textContent = state.inScratch ? 'Scratchpad · Calculate' : graphPage ? 'Graphs' : 'Calculator';
+  $('page-indicator').textContent = state.inScratch ? 'Scratchpad' : (state.problem + 1) + '.' + (state.page + 1);
+  $('calc-mode').textContent = { auto: 'Auto', exact: 'Exact', approximate: 'Approx' }[settings.mode];
+  $('angle-mode').textContent = angle;
+  $('settings-status').textContent = state.inScratch ? 'Scratchpad' : 'Problem ' + (state.problem + 1) + ' · Page ' + (state.page + 1);
+  $('message').textContent = state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
+  $('entry-form').hidden = history.hidden = graphPage;
+  if (entry.value !== state.input) entry.value = state.input;
+  if (entry.selectionStart !== state.start || entry.selectionEnd !== state.end) entry.setSelectionRange(state.start, state.end);
+  entry.setAttribute('aria-invalid', String(Boolean(state.error)));
+  const variables = problemOf(state).variables;
+  drawExpression(variables);
+  if (!graphPage) {
+    if (visibleHistory !== page.history || visibleDigits !== settings.digits) {
+      drawHistory(page.history, settings.digits, variables);
+      visibleHistory = page.history;
+      visibleDigits = settings.digits;
+    }
     const selected = history.querySelector('[aria-pressed="true"]');
     const next = history.querySelector('[data-pick="' + state.picked + '"]');
     if (selected !== next) {
@@ -126,13 +249,14 @@ function render() {
       if (next) next.scrollIntoView({ block: 'nearest', container: 'nearest' });
     }
   }
-  const tabs = state.document.problems.map(item => item.pages.length).join(',') +
+  graph.render(page.graph, variables, settings, state.problem + '.' + state.page);
+  const tabs = state.document.problems.map(item => item.pages.map(page => page.graph ? 'g' : 'c').join('')).join(',') +
     ';' + state.problem + '.' + state.page + ';' + state.inScratch;
   if (tabs !== shownTabs) {
     drawTabs();
     shownTabs = tabs;
   }
-  for (const key of ['ctrl', 'shift']) $('key-' + key).setAttribute('aria-pressed', String(state.latch === key));
+  for (const key of ['ctrl', 'shift']) $('key-' + key).setAttribute('aria-pressed', String(state.latch === key || $('key-' + key).classList.contains('keyboard-pressed')));
 }
 
 function stopWorker() {
@@ -155,14 +279,16 @@ function evaluate(forceApproximate = false) {
     return;
   }
   if (!state.input.trim() || state.pending) return;
-  if (state.input.includes('□')) {
-    const slot = state.input.indexOf('□');
+  const slot = state.input.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
+  if (slot >= 0) {
     dispatch({ type: 'cancel', message: 'Fill each template field before calculating.' });
     dispatch({ type: 'selection', start: slot, end: slot + 1 });
     focusEntry();
     return;
   }
-  const pending = { id: ++sequence, source: state.input, forceApproximate };
+  const source = calculatorSpelling(state.input);
+  if (source !== state.input) dispatch({ type: 'input', input: source, start: state.start, end: state.end, fromUndo: true });
+  const pending = { id: ++sequence, source, forceApproximate };
   try {
     dispatch({ type: 'start', pending });
     const request = { ...pending, ans: pageOf(state).ans, variables: problemOf(state).variables, settings: state.document.settings };
@@ -187,9 +313,19 @@ function evaluate(forceApproximate = false) {
 }
 
 function insert(text, offset = text.length) {
-  const focused = document.activeElement;
-  dispatch({ type: 'insert', text, offset });
-  focusEntry(focused === smallEntry ? smallEntry : activeEntry());
+  if (onGraph()) { graph.insert(text, offset); return; }
+  const edit = editText(state.input, state.start, state.end, text, offset);
+  if (edit.skip) dispatch({ type: 'move', direction: 1 });
+  else dispatch({ type: 'insert', ...edit });
+  focusEntry();
+}
+
+function insertContextualTemplate(kind) {
+  if (onGraph()) { graph.insertTemplate(kind); return; }
+  const next = contextualTemplate(state.input, state.start, state.end, kind === 'fraction' ? 'fraction' : 'power');
+  if (next.input.length > 2048) { dispatch({ type: 'cancel', message: 'Entry exceeds 2048 characters.' }); return; }
+  dispatch({ type: 'input', ...next });
+  focusEntry();
 }
 
 function browseHistory(direction) {
@@ -200,13 +336,14 @@ function browseHistory(direction) {
 
 function catalogEntries() {
   const query = $('filter').value.toLowerCase();
-  const commands = paletteMode === 'variables' ? Object.keys(problemOf(state).variables).sort() : catalog;
+  const commands = paletteMode === 'variables' ? Object.keys(problemOf(state).variables).sort()
+    : [...catalog, 'Define', 'DelVar', 'zInterval_1Prop'].sort((a, b) => a.localeCompare(b));
   $('commands').replaceChildren();
   for (const name of commands.filter(name => name.toLowerCase().includes(query))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.command = name;
-    button.textContent = name + (paletteMode === 'catalog' ? '( )' : '');
+    button.textContent = name + (paletteMode === 'catalog' && !['Define', 'DelVar', 'zInterval_1Prop'].includes(name) ? '( )' : '');
     $('commands').append(button);
   }
   if (!$('commands').firstElementChild) $('commands').textContent = 'No matching entries';
@@ -233,56 +370,93 @@ function closeMenu() {
   menuStack = [];
 }
 
-function drawMenu() {
-  const { label, items } = menuStack.at(-1);
+function fitPalette() {
+  if (menuName !== 'template-menu') return;
+  const icons = [...menuPanel.querySelectorAll('button > math')];
+  for (const icon of icons) icon.style.transform = '';
+  const frames = icons.map(icon => {
+    const tile = icon.parentElement.getBoundingClientRect();
+    const shape = icon.getBoundingClientRect();
+    const boxes = [shape, ...[...icon.querySelectorAll('*')].map(part => part.getBoundingClientRect()).filter(rect => rect.width)];
+    const left = Math.min(...boxes.map(rect => rect.left));
+    const right = Math.max(...boxes.map(rect => rect.right));
+    const top = Math.min(...boxes.map(rect => rect.top));
+    const bottom = Math.max(...boxes.map(rect => rect.bottom));
+    const scale = Math.min(1, (tile.width - 13) / Math.max(1, right - left), (tile.height - 13) / Math.max(1, bottom - top));
+    const dx = tile.left + tile.width / 2 - (shape.x + shape.width / 2) - ((left + right) / 2 - shape.x - shape.width / 2) * scale;
+    const dy = tile.top + tile.height / 2 - (shape.y + shape.height / 2) - ((top + bottom) / 2 - shape.y - shape.height / 2) * scale;
+    return 'translate(' + dx + 'px,' + dy + 'px) scale(' + scale + ')';
+  });
+  icons.forEach((icon, index) => { icon.style.transform = frames[index]; });
+}
+new ResizeObserver(fitPalette).observe(menuPanel);
+
+function drawMenu(previousBranch) {
+  let previousButton;
   menuPanel.replaceChildren();
-  menuPanel.setAttribute('aria-label', label);
-  const header = document.createElement('header');
-  header.textContent = label;
-  menuPanel.append(header);
-  const list = document.createElement('div');
-  list.className = 'menu-items';
-  if (menuStack.length > 1) {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.textContent = '‹  ' + menuStack.at(-2).label;
-    back.dataset.action = 'menu-back';
-    list.append(back);
-  }
-  for (const item of items) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const label = (item.key ? item.key + ' ' : '') + item.label;
-    button.textContent = label;
-    button.setAttribute('aria-label', label);
-    if (item.items) button.classList.add('submenu');
-    button.disabled = (item.action === 'undo' && !state.undo) ||
-      (item.action === 'preview:computer' && state.view === 'handheld');
-    button.addEventListener('click', event => {
-      event.stopPropagation();
-      if (item.items) {
-        menuStack.push(item);
-        drawMenu();
-      } else {
-        closeMenu();
-        if (item.command) insert(item.command + '()', item.command.length + 1);
-        else named(item.action);
+  menuPanel.dataset.depth = menuStack.length;
+  menuPanel.classList.toggle('template-palette', menuName === 'template-menu');
+  menuPanel.setAttribute('aria-label', menuStack.at(-1).label);
+  for (const [depth, { label, items }] of menuStack.entries()) {
+    const active = depth === menuStack.length - 1;
+    const column = document.createElement('div');
+    column.className = 'menu-column';
+    if (active) column.classList.add('menu-active');
+    const header = document.createElement('header');
+    header.textContent = label;
+    column.append(header);
+    const list = document.createElement('div');
+    list.className = 'menu-items';
+    if (active && depth > 0) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = '‹  ' + menuStack[depth - 1].label;
+      back.dataset.action = 'menu-back';
+      list.append(back);
+    }
+    for (const item of items) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = (item.key ? item.key + ' ' : '') + item.label;
+      button.setAttribute('aria-label', button.textContent);
+      if (item.icon) {
+        button.title = item.label;
+        button.replaceChildren(templateIcon(item.icon));
       }
-    });
-    if (item.key) button.dataset.shortcut = item.key;
-    list.append(button);
+      if (active && item === previousBranch) previousButton = button;
+      if (item.items) button.classList.add('submenu');
+      button.disabled = item.unavailable || (item.action === 'undo' && !state.undo);
+      if (item === menuStack[depth + 1]) button.classList.add('selected-menu-branch');
+      if (!active) button.tabIndex = -1;
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (item.items) {
+          menuStack.splice(depth + 1, menuStack.length, item);
+          drawMenu();
+        } else {
+          closeMenu();
+          if (item.command) insertCommand(item.command);
+          else named(item.action);
+        }
+      });
+      if (item.key) button.dataset.shortcut = item.key;
+      list.append(button);
+    }
+    column.append(list);
+    menuPanel.append(column);
   }
-  menuPanel.append(list);
-  const focus = list.querySelector('button:not([disabled]):not([data-action="menu-back"])') ?? list.querySelector('button');
+  const focus = previousButton ?? menuPanel.querySelector('.menu-active button:not([disabled]):not([data-action="menu-back"])') ??
+    menuPanel.querySelector('.menu-active button');
+  fitPalette();
   focus?.focus({ preventScroll: true });
 }
 
 function openMenu(name, label, items) {
   if (menuName === name) { closeMenu(); focusEntry(); return; }
+  syncEntrySelection();
   menuName = name;
   menuStack = [{ label, items }];
-  const useSmall = state.view === 'handheld' || (state.view === 'dual' && state.preview === 'handheld' && document.activeElement === smallEntry);
-  $(useSmall ? 'small-menu-host' : 'large-menu-host').append(menuPanel);
+  $('large-menu-host').append(menuPanel);
   menuPanel.hidden = false;
   drawMenu();
 }
@@ -290,9 +464,17 @@ function openMenu(name, label, items) {
 function useMenuKey(key) {
   if (!menuName) return false;
   if (key === 'Escape') { closeMenu(); focusEntry(); return true; }
-  if (key === 'ArrowLeft') { named('menu-back'); return true; }
-  if (/^[0-9]$/.test(key)) {
-    menuPanel.querySelector(`[data-shortcut="${key}"]:not([disabled])`)?.click();
+  if (menuName === 'template-menu' && /^Arrow/.test(key)) {
+    const list = menuPanel.querySelector('.menu-items');
+    const buttons = [...list.querySelectorAll('button')];
+    const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[key];
+    buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length]?.focus();
+    return true;
+  }
+  if (key === 'ArrowLeft' || key === 'Backspace') { named('menu-back'); return true; }
+  if (/^[0-9a-z]$/i.test(key)) {
+    menuPanel.querySelector(`.menu-active [data-shortcut="${key.toUpperCase()}"]:not([disabled])`)?.click();
 
     return true;
   }
@@ -301,21 +483,83 @@ function useMenuKey(key) {
     return true;
   }
   if (key === 'ArrowUp' || key === 'ArrowDown') {
-    const buttons = Array.from(menuPanel.querySelectorAll('button:not([disabled])'));
+    const buttons = [...menuPanel.querySelectorAll('.menu-active button:not([disabled])')].filter(button => button.getClientRects().length);
     const current = buttons.indexOf(document.activeElement);
-    buttons[(current + (key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus();
+    const next = current === -1 ? (key === 'ArrowDown' ? 0 : buttons.length - 1)
+      : (current + (key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length;
+    buttons[next]?.focus();
     return true;
   }
+  if (key === 'Tab') return useMenuKey('ArrowDown');
   return false;
 }
 
 function templateField(backward) {
+  if (!backward && state.start === state.end && state.input[state.end] === ')') {
+    const parts = expressionTokens(state.input, state.end);
+    const open = parts.find(part => part.matched && part.text === '(');
+    if (open && state.input[open.at - 1] === '^') {
+      dispatch({ type: 'move', direction: 1 });
+      focusEntry();
+      return true;
+    }
+  }
+  const template = activeTemplate(state.input, state.start);
+  if (template) {
+    const fields = template.fields.toSorted((a, b) => a[0] - b[0]);
+    const index = fields.findIndex(([start, end]) => state.start >= start && state.end <= end);
+    const next = index < 0 ? null : fields[index + (backward ? -1 : 1)];
+    if (next) { selectMath(...next); return true; }
+  }
   const slot = backward ? (state.start > 0 ? state.input.lastIndexOf('□', state.start - 1) : -1)
     : state.input.indexOf('□', state.end);
   if (slot < 0) return false;
   dispatch({ type: 'selection', start: slot, end: slot + 1 });
   focusEntry();
   return true;
+}
+
+function moveSystemRow(direction) {
+  const template = activeTemplate(state.input, state.start);
+  if (template?.kind !== 'system') return false;
+  const row = template.fields.findIndex(([start, end]) => state.start >= start && state.start <= end);
+  if (row < 0) return false;
+  const next = template.fields[row + direction];
+  if (next) {
+    const [start, end] = next;
+    dispatch({ type: 'selection', start, end });
+    focusEntry();
+  }
+  return true;
+}
+
+function deleteEntry(forward = false) {
+  if (state.picked < 0 && !templatePreview.hidden) {
+    const removed = structuralDeletion(state.input, state.start, state.end, forward);
+    if (removed) { dispatch({ type: 'input', ...removed }); focusEntry(); return; }
+    const template = activeTemplate(state.input, state.start);
+    const field = template?.fields.find(([start, end]) => state.start >= start && state.end <= end);
+    const horizontal = forward ? 'ArrowRight' : 'ArrowLeft';
+    if (field) {
+      const [start, end] = field;
+      const collapsed = state.start === state.end;
+      if (!collapsed && state.input.slice(state.start, state.end) === '□') {
+        moveSpatial(horizontal);
+        return;
+      }
+      if (collapsed && (forward ? state.end === end : state.start === start) && moveSpatial(horizontal)) return;
+      const deletionStart = collapsed && !forward ? state.start - 1 : state.start;
+      const deletionEnd = collapsed && forward ? state.end + 1 : state.end;
+      if (deletionStart === start && deletionEnd === end && state.input.slice(start, end) !== '□') {
+        const input = state.input.slice(0, start) + '□' + state.input.slice(end);
+        dispatch({ type: 'input', input, start, end: start + 1 });
+        focusEntry();
+        return;
+      }
+    } else if (moveSpatial(horizontal)) return;
+  }
+  dispatch({ type: 'delete', forward });
+  focusEntry();
 }
 
 function escape() {
@@ -327,7 +571,65 @@ function escape() {
   focusEntry();
 }
 
+function insertCommand(name) {
+  const selected = state.input.slice(state.start, state.end);
+  const content = selected === '□' || onGraph() ? '' : selected;
+  insert(name + '(' + content + ')', name.length + content.length + 1);
+}
+
+function distributionWizard(name) {
+  if (onGraph()) { insertCommand(name); return; }
+  distributionDialog.querySelector('h2').textContent = { invBinom: 'Num Successes', invBinomN: 'Num Trials' }[name] ?? name;
+  distributionDialog.dataset.command = name;
+  const fields = $('distribution-fields');
+  fields.replaceChildren();
+  for (const [i, [label, initial]] of distributionFields[name].entries()) {
+    const row = document.createElement('label');
+    const input = document.createElement('input');
+    input.name = 'arg' + i;
+    input.required = initial === undefined;
+    input.value = initial ?? '';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    row.append(label, input);
+    fields.append(row);
+  }
+  if (name.startsWith('invBinom')) {
+    const result = document.createElement('label');
+    result.className = 'distribution-form-choice';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'matrixForm';
+    result.append(checkbox, 'Matrix form');
+    fields.append(result);
+  }
+  distributionDialog.showModal();
+}
+
+const systemVariables = ['x', 'y', 'z', 'w', 't', 'u', 'v', 's', 'r', 'p', 'q', 'k'];
+function systemWizard(command) {
+  systemDialog.dataset.command = command;
+  const form = $('system-form');
+  form.querySelector('h2').textContent = command === 'solve'
+    ? 'Solve a System of Equations' : 'Solve a System of Linear Equations';
+  previousEquationCount = 2;
+  form.elements.equations.value = '2';
+  form.elements.variables.value = 'x,y';
+  form.elements.variables.setCustomValidity('');
+  systemDialog.showModal();
+  form.elements.equations.focus();
+  form.elements.equations.select();
+}
+
 function named(action) {
+  if (onGraph()) {
+    if (['enter', 'approximate'].includes(action)) { graph.confirm(); return; }
+    if (action.startsWith('move:') || ['delete', 'clear-entry', 'tab', 'history:-1', 'history:1'].includes(action)) {
+      graph.edit(action);
+      return;
+    }
+    if (action === 'escape' && !menuName) { graph.openTool(''); return; }
+  }
   switch (action) {
     case 'escape': escape(); return;
     case 'tab': templateField(false); return;
@@ -337,13 +639,31 @@ function named(action) {
       evaluate(true);
       return;
     }
+    case 'solve-system': systemWizard('solve'); return;
+    case 'linear-system': systemWizard('linSolve'); return;
     case 'catalog': case 'variables': showPalette(action); return;
     case 'enter': case 'approximate': evaluate(action === 'approximate' || state.latch === 'ctrl'); return;
-    case 'delete': case 'clear': case 'undo': dispatch({ type: action }); focusEntry(); return;
+    case 'delete': deleteEntry(); return;
+    case 'clear': case 'undo': dispatch({ type: action }); focusEntry(); return;
     case 'scratch': case 'addPage': case 'addProblem': replaceContext(action); return;
+    case 'addGraph': replaceContext('addPage', { graph: true }); return;
+    case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
+    case 'graph-entry': graph.focus(); return;
+    case 'graph-window': graph.openTool('window'); return;
+    case 'graph-standard': dispatch({ type: 'graph', graph: { ...pageOf(state).graph, window: { ...graphWindow } } }); graph.focus(); return;
+    case 'graph-fit': graph.fit(); return;
+    case 'graph-trace': graph.openTool('trace'); return;
+    case 'graph-analysis': openMenu(action, 'Analyze Graph', graphAnalysis); return;
+    case 'graph-table': graph.table(); return;
+    case 'angle': {
+      if (state.pending) { stopWorker(); dispatch({ type: 'cancel' }); }
+      const settings = state.document.settings;
+      dispatch({ type: 'settings', settings: { ...settings, angle: settings.angle === 'radian' ? 'degree' : 'radian' } });
+      focusEntry();
+      return;
+    }
     case 'file-menu': openMenu(action, 'Document', documentMenu); return;
-    case 'calc-menu': openMenu(action, 'Calculator', calculatorMenu); return;
-    case 'display-menu': openMenu(action, 'Display', displayMenu); return;
+    case 'calc-menu': openMenu(action, onGraph() ? 'Graphs' : 'Calculator', onGraph() ? graphMenu : calculatorMenu); return;
     case 'home-menu': openMenu(action, 'Home', [
       { label: 'Scratchpad Calculate', action: 'scratch' },
       { label: 'New Document', action: 'new' },
@@ -356,11 +676,11 @@ function named(action) {
     case 'inequality-menu': openMenu(action, 'Relations', inequalityMenu); return;
     case 'logic-menu': openMenu(action, 'Logic', ['and', 'or', 'not'].map(label => ({ label, action: 'emit: ' + label + ' ' }))); return;
     case 'menu-back':
-      if (menuStack.length > 1) { menuStack.pop(); drawMenu(); }
+      if (menuStack.length > 1) drawMenu(menuStack.pop());
       else { closeMenu(); focusEntry(); }
       return;
     case 'new':
-      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length) || Object.keys(p.variables).length) && !state.input) ||
+      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean)) || Object.keys(p.variables).length) && !state.input) ||
           window.confirm('Start a new document? Save a copy first to keep the current document.')) {
         replaceContext('document', { document: newDocument() });
       }
@@ -383,6 +703,7 @@ function named(action) {
       return;
     }
     case 'settings': {
+      closeMenu();
       const form = $('settings-form');
       for (const [key, value] of Object.entries(state.document.settings)) {
         if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
@@ -391,23 +712,56 @@ function named(action) {
       return;
     }
   }
-  const [, kind, argument] = /^(move|history|latch|template|view|preview|emit|command):(.+)$/.exec(action) ?? [];
+  const [, kind, argument] = /^(move|history|latch|template|emit|command|distribution|graph|zoom):(.+)$/.exec(action) ?? [];
   switch (kind) {
-    case 'move': dispatch({ type: 'move', direction: Number(argument) }); focusEntry(); break;
-    case 'history': browseHistory(Number(argument)); focusEntry(); break;
+    case 'move': if (!moveSpatial(argument === '-1' ? 'ArrowLeft' : 'ArrowRight')) { dispatch({ type: 'move', direction: Number(argument) }); focusEntry(); } break;
+    case 'history': if (!moveSpatial(argument === '-1' ? 'ArrowUp' : 'ArrowDown') && !moveSystemRow(Number(argument))) { browseHistory(Number(argument)); focusEntry(); } break;
     case 'latch': dispatch({ type: 'latch', key: argument }); focusEntry(); break;
-    case 'view': dispatch({ type: 'view', view: argument }); focusEntry(); break;
-    case 'preview': dispatch({ type: 'preview', preview: argument }); focusEntry(); break;
     case 'emit': insert(argument); break;
-    case 'command': insert(argument + '()', argument.length + 1); break;
+    case 'command': insertCommand(argument); break;
+    case 'distribution': distributionWizard(argument); break;
+    case 'graph': graph.openTool(argument); break;
+    case 'zoom': {
+      const current = pageOf(state).graph;
+      const window = { ...current.window };
+      if (argument === 'trig') {
+        const turn = { radian: 2 * Math.PI, degree: 360, gradian: 400 }[state.document.settings.angle];
+        Object.assign(window, { xMin: -turn, xMax: turn, yMin: -2, yMax: 2 });
+      } else for (const axis of ['x', 'y']) {
+        const lower = axis + 'Min', upper = axis + 'Max';
+        const middle = (window[lower] + window[upper]) / 2;
+        const radius = (window[upper] - window[lower]) * (argument === 'in' ? 0.25 : 1);
+        window[lower] = middle - radius;
+        window[upper] = middle + radius;
+      }
+      if (validWindow(window)) dispatch({ type: 'graph', graph: { ...current, window } });
+      focusEntry();
+      break;
+    }
     case 'template': {
-      const selection = state.input.slice(state.start, state.end);
+      if (['fraction', 'power', 'power-base'].includes(argument)) { insertContextualTemplate(argument); return; }
+      const selection = onGraph() ? '' : state.input.slice(state.start, state.end);
       const content = selection && selection !== '□' ? selection : '□';
       const [text, offset] = {
-        fraction: ['(' + content + ')/(□)', content === '□' ? 1 : content.length + 4],
+        sum: ['∑[□,□,□](' + content + ')', 2],
+        product: ['∏[□,□,□](' + content + ')', 2],
         sqrt: ['sqrt(' + content + ')', content === '□' ? 5 : content.length + 6],
         list: ['{' + content + '}', content === '□' ? 1 : content.length + 2],
-        matrix: ['[' + content + ',□;□,□]', content === '□' ? 1 : content.length + 2]
+        matrix: ['[' + content + ',□;□,□]', content === '□' ? 1 : content.length + 2],
+        root: ['root[□](' + content + ')', 5],
+        'log-base': ['log[□](' + content + ')', 4],
+        absolute: ['abs(' + content + ')', 4],
+        limit: ['limit[□,□](' + content + ')', 6],
+        exponential: ['e^(' + content + ')', content === '□' ? 3 : content.length + 4],
+        'ten-power': ['10^(' + content + ')', content === '□' ? 4 : content.length + 5],
+        derivative: ['d[□](' + content + ')', 2],
+        'second-derivative': ['d[□,2](' + content + ')', 2],
+        'nth-derivative': ['d[□,□](' + content + ')', 2],
+        'point-derivative': ['d(' + content + ',□)|□=□', content === '□' ? 2 : content.length + 3],
+        integral: ['∫(' + content + ',□)', content === '□' ? 2 : content.length + 3],
+        definite: ['∫[□,□](' + content + ',□)', 2],
+        piecewise: ['piecewise(' + content + ',□,□,□)', content === '□' ? 10 : content.length + 11],
+        'delete-variable': ['DelVar □', 7],
       }[argument];
       insert(text, offset);
       break;
@@ -447,14 +801,28 @@ for (const [zone, row] of controls) {
       path.setAttribute('d', 'M12 4C9 1 5 1 2 3v10c3-2 7-2 10 1 3-3 7-3 10-1V3c-3-2-7-2-10 1v10');
       svg.append(path);
       button.append(svg);
-    } else button.append(label);
+    } else if (label === 'templates') {
+      const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      glyph.setAttribute('viewBox', '0 0 22 17');
+      glyph.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(glyph.namespaceURI, 'path');
+      path.setAttribute('d', 'M2 5v7m7-7v7M4.5 7h2v3h-2z M11 8.5h3m-1.5-2 2 2-2 2 M16 3h4v4h-4z M16 10h4v4h-4z');
+      glyph.append(path);
+      button.append(glyph);
+    } else {
+      const legend = document.createElement('span');
+      legend.className = 'primary';
+      legend.textContent = label;
+      button.append(legend);
+    }
     (touchpad && ['up', 'left', 'center', 'right', 'down'].includes(id) ? touchpad : container).append(button);
   }
   $('keypad').append(container);
 }
 
 document.addEventListener('pointerdown', event => {
-  if (event.target.closest('#keypad button') && (menuName || [entry, smallEntry].includes(document.activeElement))) {
+  if (event.target.closest('#keypad button') && (menuName || document.activeElement === entry || document.activeElement.closest('#graph-page'))) {
+    syncEntrySelection();
     event.preventDefault();
   }
 });
@@ -466,11 +834,11 @@ document.addEventListener('click', event => {
   }
   const { action, secondary, pick, page, command } = button.dataset;
   if (action) {
-    const menuKey = { 'history:-1': 'ArrowUp', 'history:1': 'ArrowDown', 'move:-1': 'ArrowLeft', 'move:1': 'ArrowRight', enter: 'Enter' };
+    const menuKey = { 'history:-1': 'ArrowUp', 'history:1': 'ArrowDown', 'move:-1': 'ArrowLeft', 'move:1': 'ArrowRight', enter: 'Enter', tab: 'Tab', delete: 'Backspace' };
     if (menuName && useMenuKey(menuKey[action] ?? action)) return;
     if (menuName && !action.endsWith('-menu') && action !== 'menu-back' && action !== 'escape') closeMenu();
-    const alternate = state.latch === 'ctrl' && secondary;
-    if (alternate) dispatch({ type: 'latch', key: 'ctrl' });
+    const alternate = (state.latch === 'ctrl' || calculatorModifier(event)) && secondary;
+    if (alternate && state.latch === 'ctrl') dispatch({ type: 'latch', key: 'ctrl' });
     named(alternate || action);
   }
   if (pick !== undefined) {
@@ -484,47 +852,145 @@ document.addEventListener('click', event => {
   if (command) {
     palette.close();
     if (paletteMode === 'variables') insert(command);
-    else insert(command + '()', command.length + 1);
+    else if (['zInterval_1Prop', 'DelVar', 'Define'].includes(command)) insert(command + ' ');
+    else insertCommand(command);
   }
 });
 
-for (const input of [entry, smallEntry]) {
-  input.addEventListener('input', () => dispatch({ type: 'input', input: input.value, start: input.selectionStart, end: input.selectionEnd }));
-  input.addEventListener('pointerup', () => dispatch({ type: 'selection', start: input.selectionStart, end: input.selectionEnd }));
-  input.addEventListener('keyup', event => {
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-      dispatch({ type: 'selection', start: input.selectionStart, end: input.selectionEnd });
-    }
-  });
-  input.addEventListener('keydown', event => {
-    if (event.isComposing) return;
-    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && templateField(event.shiftKey)) event.preventDefault();
-    if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
-      event.preventDefault();
-      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-      evaluate(mac ? event.metaKey : event.ctrlKey);
-    } else if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault();
-      browseHistory(event.key === 'ArrowUp' ? -1 : 1);
-    } else if (event.key === 'Delete' && state.picked >= 0) {
-      event.preventDefault();
-      dispatch({ type: 'delete' });
-    }
-  });
+entry.addEventListener('input', () => dispatch({ type: 'input', input: entry.value, start: entry.selectionStart, end: entry.selectionEnd }));
+entry.addEventListener('scroll', () => { mirror.scrollLeft = entry.scrollLeft; });
+function syncEntrySelection() {
+  if (document.activeElement === entry && (state.start !== entry.selectionStart || state.end !== entry.selectionEnd)) {
+    dispatch({ type: 'selection', start: entry.selectionStart, end: entry.selectionEnd });
+  }
 }
-
-document.addEventListener('keydown', event => {
-  if (!event.isComposing && useMenuKey(event.key)) {
+entry.addEventListener('selectionchange', syncEntrySelection);
+entry.addEventListener('select', syncEntrySelection);
+entry.addEventListener('pointerup', syncEntrySelection);
+entry.addEventListener('keyup', syncEntrySelection);
+entry.addEventListener('beforeinput', event => {
+  if (!event.isComposing && event.inputType === 'insertText' && event.data === '^') {
     event.preventDefault();
-    event.stopPropagation();
+    syncEntrySelection();
+    insertContextualTemplate('power');
     return;
   }
-  if (event.key === 'Escape' && !document.querySelector('dialog[open]') && !event.isComposing) escape();
+  if (!event.isComposing && /^[()[\]{}]$/.test(event.data ?? '') && event.inputType === 'insertText') {
+    event.preventDefault();
+    dispatch({ type: 'selection', start: entry.selectionStart, end: entry.selectionEnd });
+    insert(event.data);
+  }
+});
+entry.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  syncEntrySelection();
+  const key = event.key.toLowerCase();
+  if (calculatorModifier(event) && !event.altKey && (key === 'z' || (!mac && key === 'y'))) {
+    event.preventDefault();
+    undoEntry(event.shiftKey || key === 'y');
+    return;
+  }
+  if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && templateField(event.shiftKey)) event.preventDefault();
+  if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    evaluate(calculatorModifier(event) || state.latch === 'ctrl');
+  } else if (/^Arrow/.test(event.key) && !event.shiftKey && !calculatorModifier(event) && !event.altKey && moveSpatial(event.key)) {
+    event.preventDefault();
+  } else if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    const direction = event.key === 'ArrowUp' ? -1 : 1;
+    if (!moveSystemRow(direction)) browseHistory(direction);
+  } else if (['Delete', 'Backspace'].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault();
+    deleteEntry(event.key === 'Delete');
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  flashPhysicalKey(event);
+  if (document.querySelector('dialog[open]')) return;
+  const shortcut = event.key.toLowerCase() === 'm' && calculatorModifier(event) && !event.altKey && !(event.metaKey && !mac);
+  if (shortcut || (!event.metaKey && !event.ctrlKey && !event.altKey && useMenuKey(event.key))) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (shortcut && !event.repeat) named('calc-menu');
+    return;
+  }
+  if (event.key === 'Escape') { named('escape'); return; }
+  const inEditor = document.activeElement === entry || document.activeElement.closest('#graph-expressions');
+  if (!inEditor) return;
+  const key = physicalKey(event);
+  const alternate = key && $('key-' + key)?.dataset.secondary;
+  if (alternate && !/^[[\]{}]$/.test(event.key) && !event.altKey && (calculatorModifier(event) || state.latch === 'ctrl') && !['Enter'].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (state.latch === 'ctrl') dispatch({ type: 'latch', key: 'ctrl' });
+    syncEntrySelection();
+    named(alternate);
+  }
 }, true);
+const physicalKeys = new Map([
+  ['=', 'equal'], ['^', 'power'], ['*', 'multiply'], ['/', 'divide'], ['+', 'plus'],
+  ['-', 'minus'], ['(', 'left-paren'], [')', 'right-paren'], ['.', 'point'], [',', 'comma'],
+  ['−', 'minus'], ['×', 'multiply'], ['÷', 'divide'], ['π', 'pi'], ['²', 'square'],
+  ['[', 'left-paren'], [']', 'left-paren'], ['{', 'right-paren'], ['}', 'right-paren'],
+  ['<', 'equal'], ['>', 'equal'], ['≤', 'equal'], ['≥', 'equal'], ['≠', 'equal'],
+  [':', 'statement'], ['|', 'symbols'], ['Control', 'ctrl'], ['Meta', 'ctrl'], ['Shift', 'shift'],
+  [' ', 'space'], ['Enter', 'enter'], ['Escape', 'esc'], ['Tab', 'tab'], ['Backspace', 'del'], ['Delete', 'del'],
+  ['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'],
+]);
+const physicalCodes = new Map([
+  ['NumpadDecimal', 'point'], ['NumpadAdd', 'plus'], ['NumpadSubtract', 'minus'],
+  ['NumpadMultiply', 'multiply'], ['NumpadDivide', 'divide'], ['NumpadEnter', 'enter'],
+]);
+function physicalKey(event) {
+  const value = event.key.toLowerCase();
+  if (event.code === 'Digit6' && event.shiftKey && calculatorModifier(event)) return 'power';
+  return physicalCodes.get(event.code) ?? physicalKeys.get(event.key) ??
+    (/^[a-z0-9]$/.test(value) ? value : undefined);
+}
+const heldKeys = new Map();
+const releases = new Map();
+function flashPhysicalKey(event) {
+  const chordMenu = event.key.toLowerCase() === 'm' && calculatorModifier(event);
+  const key = chordMenu ? 'menu' : physicalKey(event);
+  const button = key && $('key-' + key);
+  if (!button || (event.key === 'Meta' && !mac)) return;
+  clearTimeout(releases.get(button));
+  heldKeys.set(event.code || event.key, { button, time: performance.now() });
+  button.classList.add('keyboard-pressed');
+  if (key === 'ctrl' || key === 'shift') button.setAttribute('aria-pressed', 'true');
+}
+document.addEventListener('keyup', event => {
+  const id = event.code || event.key;
+  const held = heldKeys.get(id);
+  if (!held) return;
+  heldKeys.delete(id);
+  if ([...heldKeys.values()].some(item => item.button === held.button)) return;
+  releases.set(held.button, setTimeout(() => {
+    held.button.classList.remove('keyboard-pressed');
+    if (['key-ctrl', 'key-shift'].includes(held.button.id)) held.button.setAttribute('aria-pressed', String('key-' + state.latch === held.button.id));
+    releases.delete(held.button);
+  }, Math.max(0, 115 - performance.now() + held.time)));
+}, true);
+function clearPhysicalKeys() {
+  for (const timer of releases.values()) clearTimeout(timer);
+  for (const button of document.querySelectorAll('.keyboard-pressed')) button.classList.remove('keyboard-pressed');
+  releases.clear();
+  heldKeys.clear();
+  for (const key of ['ctrl', 'shift']) $('key-' + key).setAttribute('aria-pressed', String(state.latch === key));
+}
+window.addEventListener('blur', clearPhysicalKeys);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearPhysicalKeys(); });
 document.querySelector('.paper').addEventListener('contextmenu', event => {
   event.preventDefault();
   named('calc-menu');
 });
+
+for (const dialog of [palette, distributionDialog, $('settings-dialog')]) {
+  dialog.addEventListener('close', focusEntry);
+}
 
 $('entry-form').addEventListener('submit', event => { event.preventDefault(); evaluate(); focusEntry(); });
 $('filter').addEventListener('input', catalogEntries);
@@ -533,9 +999,62 @@ $('catalog-dialog').addEventListener('submit', event => {
   event.preventDefault();
   $('commands').querySelector('button')?.click();
 });
+const systemForm = $('system-form');
+let previousEquationCount = 2;
+systemDialog.addEventListener('close', focusEntry);
+systemForm.elements.equations.addEventListener('input', event => {
+  const count = event.target.valueAsNumber;
+  const variables = systemForm.elements.variables;
+  const oldDefault = systemVariables.slice(0, previousEquationCount).join(',');
+  if (Number.isInteger(count) && count >= 2 && count <= 12) {
+    if (variables.value === oldDefault) variables.value = systemVariables.slice(0, count).join(',');
+    previousEquationCount = count;
+    variables.setCustomValidity('');
+  }
+});
+systemForm.elements.variables.addEventListener('input', event => event.target.setCustomValidity(''));
+systemForm.addEventListener('submit', event => {
+  if (event.submitter?.value === 'cancel') return;
+  event.preventDefault();
+  const count = systemForm.elements.equations.valueAsNumber;
+  const field = systemForm.elements.variables;
+  const names = field.value.split(',').map(name => name.trim().toLowerCase());
+  const command = systemDialog.dataset.command;
+  const message = systemVariableError(names, count, command);
+  if (message) {
+    field.setCustomValidity(message);
+    field.reportValidity();
+    return;
+  }
+  systemDialog.close();
+  insert(command + '(system(' + Array(count).fill('□').join(',') + '),{' + names.join(',') + '})', command.length + 8);
+});
+
+$('distribution-close').addEventListener('click', () => { distributionDialog.close(); focusEntry(); });
+$('distribution-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = distributionDialog.dataset.command;
+  const data = new FormData(event.target);
+  const args = [...data.entries()].filter(([key]) => key.startsWith('arg')).map(([, value]) => value.trim());
+  if (name === 'binomCdf') {
+    if (args[2] && !args[3]) {
+      const upper = event.target.elements.arg3;
+      upper.setCustomValidity('Enter an upper bound or leave both bounds blank.');
+      upper.reportValidity();
+      upper.addEventListener('input', () => upper.setCustomValidity(''), { once: true });
+      event.target.elements.arg2.addEventListener('input', () => upper.setCustomValidity(''), { once: true });
+      return;
+    }
+    if (!args[2] && args[3]) args.splice(2, 1);
+  }
+  if (data.has('matrixForm')) args.push('1');
+  while (args.at(-1) === '') args.pop();
+  distributionDialog.close();
+  insert(name === 'zInterval_1Prop' ? name + ' ' + args.join(',') : name + '(' + args.join(',') + ')');
+});
 $('settings-form').addEventListener('submit', event => {
   if (event.submitter?.value !== 'apply') return;
-  const settings = Object.fromEntries(new FormData(event.target));
+  const settings = { ...state.document.settings, ...Object.fromEntries(new FormData(event.target)) };
   settings.digits = Number(settings.digits);
   if (state.pending) {
     stopWorker();
@@ -546,7 +1065,7 @@ $('settings-form').addEventListener('submit', event => {
 function openDocument(contents) {
   try {
     const opened = decodeDocument(contents);
-    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length) || Object.keys(p.variables).length);
+    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean)) || Object.keys(p.variables).length);
     if ((!hasWork && !state.input) || window.confirm('Replace the current document? Save a copy first to keep it.')) {
       replaceContext('document', { document: opened });
     }
@@ -567,6 +1086,7 @@ $('open-file').addEventListener('change', async event => {
 render();
 focusEntry();
 if (native) {
+  native.menu = () => { if (!document.querySelector('dialog[open]')) named('calc-menu'); };
   native.receive = response => receiveResult(JSON.parse(response));
   native.open = openDocument;
   native.report = message => { $('message').textContent = message; };

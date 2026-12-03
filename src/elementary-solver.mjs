@@ -38,7 +38,10 @@ export function isolateElementary(equation, variable, settings, integerParameter
   if (equation.type !== 'operation' || equation.op !== '=') return null;
   function isolate(value, target, transformed = false) {
     if (value.type === 'symbol' && value.name === variable.name) {
-      return transformed ? operation('=', variable, target) : null;
+      const exactSymbolicTarget = target.type === 'symbol' ||
+        (target.type === 'constant' && ['pi', 'e'].includes(target.name)) ||
+        (target.type === 'operation' && ['+', '-', '*', '/', '^'].includes(target.op));
+      return transformed || exactSymbolicTarget ? operation('=', variable, target) : null;
     }
     if (value.type === 'function' && value.args.length >= 1 && numeric(target)) {
       const arg = value.args[0];
@@ -88,9 +91,9 @@ export function isolateElementary(equation, variable, settings, integerParameter
     }
     const fixed = leftHas ? right : left;
     const variableSide = leftHas ? left : right;
-    if (!numeric(fixed)) return null;
     if (op === '+') return isolate(variableSide, combine('-', target, fixed), transformed);
     if (op === '-') return isolate(variableSide, leftHas ? combine('+', target, fixed) : combine('-', fixed, target), transformed);
+    if (!numeric(fixed)) return null;
     if (op === '*' && !zero(fixed)) return isolate(variableSide, combine('/', target, fixed), transformed);
     if (op === '/' && leftHas && !zero(fixed)) return isolate(variableSide, combine('*', target, fixed), transformed);
     return null;

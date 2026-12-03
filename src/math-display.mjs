@@ -1,4 +1,5 @@
 import { format } from './values.mjs';
+import { isBoundSymbol } from './editor.mjs';
 
 const namespace = 'http://www.w3.org/1998/Math/MathML';
 const binding = { '→': 1, '|': 1, '⇔': 2, '⇒': 2, xor: 3, nor: 3, nand: 3, or: 3.5, and: 4, '=': 5, '<': 5, '>': 5, '≤': 5, '≥': 5, '≠': 5, '+': 10, '-': 10, '.+': 10, '.-': 10, '*': 20, '/': 20, '.*': 20, './': 20, '&': 25, '^': 40, '.^': 40 };
@@ -18,7 +19,7 @@ function vector(items, render, opening, closing) {
   }
   return node('mrow', ...nodes, operator(closing));
 }
-export function mathDisplay(value, digits, settings = null) {
+export function mathDisplay(value, digits, settings = null, variables) {
   const scalar = text => text.startsWith('-')
     ? node('mrow', operator('-'), node('mn', text.slice(1))) : node('mn', text);
 
@@ -47,7 +48,12 @@ export function mathDisplay(value, digits, settings = null) {
         const number = scalar(format(item, digits, 0, false, settings));
         return item.value < 0 && minimum >= 30 ? grouped(number) : number;
       }
-      case 'symbol': case 'constant': return node('mi', glyphs[item.name] ?? item.name);
+      case 'symbol': case 'constant': {
+        const indexed = /^([a-z])_?(\d+)$/i.exec(item.name);
+        const head = node('mi', indexed ? indexed[1] : glyphs[item.name] ?? item.name);
+        if (item.type === 'constant' || isBoundSymbol(item.name, variables)) head.classList.add('bound-symbol');
+        return indexed ? node('msub', head, node('mn', indexed[2])) : head;
+      }
       case 'boolean': return node('mtext', String(item.value));
       case 'string': return node('mtext', JSON.stringify(item.value));
       case 'list': return vector(item.items, renderItem, '{', '}');
@@ -60,6 +66,9 @@ export function mathDisplay(value, digits, settings = null) {
         if (item.name === 'sqrt') return node('msqrt', render(item.args[0]));
         if (item.name === 'root' && item.args.length === 2) return node('mroot', render(item.args[0]), render(item.args[1]));
         if (item.name === 'abs' && item.args.length === 1) return node('mrow', operator('|'), render(item.args[0]), operator('|'));
+        if (item.name === 'log' && item.args.length === 2) {
+          return node('mrow', node('msub', node('mi', 'log'), render(item.args[1])), grouped(render(item.args[0])));
+        }
         return node('mrow', node('mi', item.name), vector(item.args, renderItem, '(', ')'));
       case 'operation': {
         const { op, left, right } = item;

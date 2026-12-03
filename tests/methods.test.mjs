@@ -1,0 +1,242 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculate } from '../src/engine.mjs';
+import { decodeDocument, encodeDocument } from '../src/documents.mjs';
+import { calculatorSpelling, editText, expressionTokens } from '../src/editor.mjs';
+import { contextualTemplate, structuralDeletion, templateRegions } from '../src/templates.mjs';
+import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
+import { createSession, pageOf, problemOf, reduce } from '../src/session.mjs';
+import { format } from '../src/values.mjs';
+import { real } from '../src/numbers.mjs';
+
+const result = (source, options = {}) => calculate({ source, ...options }).result;
+const show = (source, options) => format(result(source, options));
+function near(actual, expected, epsilon = 1e-10) {
+  assert.ok(Math.abs(actual - expected) <= epsilon, `Expected ${actual} to be within ${epsilon} of ${expected}`);
+}
+
+test('Methods probability signatures include inclusive integer bounds, lists and accurate normal tails', () => {
+  assert.equal(show('10!'), '3628800');
+  assert.equal(show('nCr(10,3)'), '120');
+  assert.equal(show('nPr(10,3)'), '720');
+  near(real(result('binomPdf(5,1/3,3)')), 40 / 243);
+  near(real(result('binomCdf(5,1/3,2,5)')), 131 / 243);
+  near(real(result('binomCdf(10,0.5,3)')), 0.171875);
+  assert.equal(show('binomPdf(3,1)'), '{0, 0, 0, 1}');
+  assert.equal(show('binomCdf(3,0)'), '{1, 1, 1, 1}');
+  assert.equal(show('invBinom(0.77,30,1/6)'), '6');
+  assert.equal(show('invBinomN(0.01,0.7,49)'), '86');
+  assert.equal(show('invBinomN(0.01,0.7,49,1)'), '[85, 0.0104507566907; 86, 0.00709005432826]');
+  assert.equal(show('invBinom(0.77,30,1/6,1)'), '[5, 0.61644701469; 6, 0.7765371239]');
+  assert.equal(show('randBin(4,1,3)'), '{4, 4, 4}');
+  assert.equal(show('randInt(6,6,3)'), '{6, 6, 6}');
+  assert.ok(result('rand(3)').items.every(value => real(value) >= 0 && real(value) < 1));
+  assert.equal(result('randNorm(10,2,3)').items.length, 3);
+  assert.equal(show('binomPdf(1,0.2,{0,1})'), '{0.8, 0.2}');
+  assert.equal(show('binomCdf(10,0.5,2.4,3.9)'), '0.1171875');
+  near(real(result('normPdf(40,40,2)')), 0.19947114020071635);
+  near(real(result('normCdf(-∞,1.96)')), 0.9750021048517795);
+  near(real(result('normCdf(8,9)')) / 6.21983198586583e-16, 1, 1e-12);
+  near(real(result('invNorm(0.975,50,12)')), 73.51956781448065);
+  assert.equal(show('normCdf({-∞,0},{0,∞})'), '{0.5, 0.5}');
+  assert.throws(() => result('binomCdf(7,1.2,4)'), /probability/);
+  assert.throws(() => result('invNorm(1)'), /exclusive/);
+  assert.throws(() => result('normPdf(x)'), /numeric/);
+  assert.throws(() => result('normCdf(0,1,0,-1)'), /deviation/);
+});
+
+test('Methods calculus uses symbolic and numeric paths and supports constraints', () => {
+  assert.equal(show('d(x^3,x)'), '3*x^2');
+  assert.equal(show('d(x^3,x)|x=2'), '12');
+  assert.equal(show('d(x^3,x,2)'), '6*x');
+  near(real(result('nDerivative(sin(x),x=pi/3)')), 0.5);
+  assert.throws(() => result('nDerivative(x^2,x)'), /evaluation point/);
+  assert.equal(show('derivative(sin(x),x)'), 'cos(x)');
+  assert.equal(show('∫(x^2,x,0,2)'), '8/3');
+  assert.equal(show('d[x](x^3)'), '3*x^2');
+  assert.equal(show('d[x,2](x^3)'), '6*x');
+  assert.equal(show('root[3](27)'), '3');
+  assert.equal(show('log[2](8)'), '3');
+  assert.equal(show('∫[0,2](x^2,x)'), '8/3');
+  assert.equal(show('∫[□,□](x^2,x)'), 'x^3/3');
+  assert.equal(show('∫(x^2,x,c)'), 'x^3/3+c');
+  assert.throws(() => result('∫[0,□](x^2,x)'), /both integral bounds/);
+  assert.equal(show('∫(x^2,x)|x=3'), '9');
+  assert.equal(show('∫(sin(x),x,0,pi)'), '2');
+  near(real(result('∫(e^(-x^2),x,0,1)')), 0.7468241328124271);
+  assert.throws(() => result('∫(1/x,x,-2,1)'), /Integral|singular/);
+  assert.equal(show('tangentLine(x^2,x=2)|x=3'), '8');
+  assert.equal(show('limit((x^2-1)/(x-1),x,1)'), '2');
+});
+
+test('completed squares, piecewise expressions, and exact angle workflows', () => {
+  assert.equal(show('expand(completeSquare(x^2+6x+1,x),x)'), 'x^2+6*x+1');
+  assert.equal(show('solve(completeSquare(x^2-4x+3=0,x),x)'), 'x=1 or x=3');
+  assert.equal(show('root(-27,3)'), '-3');
+  assert.equal(show('log(8,2)'), '3');
+  assert.equal(show('log(1/8,4)'), '-3/2');
+  assert.equal(show('ln(e^3)'), '3');
+  assert.equal(show('solve(y=2x+1,x)'), 'x=(y-1)/2');
+  assert.equal(show('piecewise(sqrt(x),0≤x≤2,-x)|x=-1'), '1');
+  assert.equal(show('mean({2,4,6})'), '4');
+  assert.equal(show('seq(k^2,k,1,4)'), '{1, 4, 9, 16}');
+  assert.equal(show('7→k:seq(k,k,3,1,-1):k'), '7');
+  near(real(result('zInterval_1Prop 83,100:stat.clower')), 0.7563773241725462);
+  near(real(result('zInterval_1Prop 83,100:stat.cupper')), 0.9036226758274537);
+  assert.equal(show('sin(pi/6)', { settings: { angle: 'radian' } }), '1/2');
+  assert.equal(show('sin(30)', { settings: { angle: 'degree' } }), '1/2');
+  const radians = { settings: { angle: 'radian' }, forceApproximate: true };
+  near(real(result('sin(30)', radians)), -0.9880316240928618);
+});
+
+test('system templates handle distinct unknowns, decimal coefficients and simple nonlinear substitution', () => {
+  assert.equal(show('solve(system(u+v+w=6,u-v=0,w=2),{u,v,w})'), 'u=2 and v=2 and w=2');
+  assert.equal(show('linSolve(system(0.5x+y=3,x-y=0),{x,y})'), '{2, 2}');
+  assert.equal(show('solve(system(y=x^2,y=x+2),{x,y})'), 'x=-1 and y=1 or x=2 and y=4');
+  assert.throws(() => result('linSolve(system(x+y=3,x+y=3),{x,y})'), /no unique/);
+});
+
+test('left and right deletion use the active caret and preserve surrounding brackets', () => {
+  const state = reduce(createSession(), { type: 'input', input: '[(x)]', start: 3, end: 3 });
+  assert.equal(reduce(state, { type: 'delete', forward: true }).input, '[(x]');
+  assert.equal(reduce(state, { type: 'delete' }).input, '[()]');
+  const atEnd = reduce(state, { type: 'selection', start: 5, end: 5 });
+  assert.equal(reduce(atEnd, { type: 'delete' }).input, '[(x)');
+});
+
+test('Methods command audit adds domains, numerical calculus and sequence notation', () => {
+  assert.equal(show('domain(sqrt(x-2),x)'), 'x≥2');
+  assert.equal(show('domain(1/(x+2),x)'), 'x≠-2');
+  assert.equal(show('domain(2x+1,x)'), 'true');
+  assert.equal(show('domain(0/x,x)'), 'x≠0');
+  assert.equal(show('fMin(x^2,x)|1≤x≤2'), 'x=1');
+  near(real(result('nInt(x^2,x,0,2)')), 8 / 3);
+  near(real(result('nInt(piecewise(x,0≤x≤1,2-x,1<x≤2,0),x,0,2)')), 1);
+  assert.equal(show('sum({0,1,2}*{1/4,1/2,1/4})'), '1');
+  assert.equal(show('sum(({0,1,2}-1)^2*{1/4,1/2,1/4})'), '1/2');
+  assert.equal(show('fMin((x-3)^2,x,-5,5)'), 'x=3');
+  assert.equal(show('fMax(x^2,x,-1,2)'), 'x=2');
+  assert.equal(show('fMax(x^2,x)'), 'false');
+  near(real(result('nfMin((x-3)^2,x,-5,5)')), 3, 1e-7);
+  near(real(result('nfMax(-(x-3)^2,x,-5,5)')), 3, 1e-7);
+  assert.equal(show('∑[k,1,4](k^2)'), '30');
+  assert.equal(show('∏[k,1,4](k)'), '24');
+  near(real(result('exp(2.)')), Math.exp(2));
+  assert.equal(show('normalLine(x^2,x=0)'), 'x=0');
+  assert.equal(show('2⁻³+3⁴'), '649/8');
+  assert.equal(show('2¹⁰'), '1024');
+});
+
+test('bounded trigonometric solves enumerate exact roots and respect open endpoints', () => {
+  assert.equal(show('solve(sin(x)=1/2,x)|0≤x≤2pi'), 'x=(1/6)*pi or x=(5/6)*pi');
+  assert.equal(show('solve(sin(x)=0,x)|0<x<2pi'), 'x=pi');
+  assert.equal(show('solve(cos(2x)=1,x)|-180≤x≤180', { settings: { angle: 'degree' } }), 'x=-180 or x=0 or x=180');
+  assert.equal(show('solve(x^2-1=0,x)|0<x<2'), 'x=1');
+});
+
+test('Methods function definitions evaluate with local parameters and survive document reload', () => {
+  let session = createSession();
+  const source = '3→a:Define f(x)=a*x^2:g(t):=f(t)+1';
+  const pending = { id: 1, source, forceApproximate: false };
+  const computed = calculate({ source });
+  session = reduce(session, { type: 'start', pending });
+  session = reduce(session, { type: 'resolve', response: { id: 1, ...computed } });
+  session = createSession(decodeDocument(encodeDocument(session.document)));
+  const { variables } = problemOf(session);
+  assert.equal(show('g(2)', { variables }), '13');
+  assert.equal(show('d(g(x),x)', { variables }), '6*x');
+  const without = calculate({ source: 'DelVar a,f', variables }).variables;
+  assert.equal(Object.hasOwn(without, 'a'), false);
+  assert.throws(() => result('f(2)', { variables: without }), /Unknown command/);
+  assert.throws(() => result('Define loopf(x)=loopf(x):loopf(1)'), /operation limit/);
+});
+
+test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
+  const build = source => graphFunction(source, {}, { angle: 'radian' });
+  const f = build('x^2-4'), g = build('x-2');
+  near(analyzeGraph('zero', f, null, 1, 3).x, 2);
+  near(analyzeGraph('intersection', f, g, 1, 3).x, 2);
+  near(analyzeGraph('minimum', f, null, -1, 1).x, 0, 1e-7);
+  near(analyzeGraph('maximum', build('-(x-2)^2+3'), null, 0, 4).y, 3);
+  assert.deepEqual(analyzeGraph('maximum', build('4-x^2'), null, -1.99, 2.01), { x: 0, y: 4 });
+  near(analyzeGraph('zero', build('(x-0.3)^2'), null, -1, 1).x, 0.3, 1e-6);
+  assert.throws(() => analyzeGraph('intersection', f, f, 0, 1), /coincide/);
+  assert.throws(() => analyzeGraph('zero', build('1/(x-0.2)'), null, 0, 1), /No zero/);
+  assert.throws(() => analyzeGraph('maximum', build('x'), null, 0, 1), /No maximum/);
+  assert.ok(Number.isNaN(evaluateGraph(build('sqrt(x)'), -1)));
+  assert.ok(Number.isNaN(evaluateGraph(build('x^2|0≤x≤2'), 3)));
+  near(evaluateGraph(build('x^2|0≤x≤2'), 1.5), 2.25);
+  near(graphMeasurement('slope', f, null, 2), 4, 1e-8);
+  near(graphNumber('pi/2', {}, {}), Math.PI / 2);
+  assert.throws(() => graphNumber('x^2', {}, {}), /finite real/);
+  near(graphMeasurement('integral', build('x^2'), null, 0, 2), 8 / 3);
+  near(graphMeasurement('area', build('x'), build('x^2'), 0, 1), 1 / 6);
+  assert.throws(() => graphMeasurement('slope', build('abs(x)'), null, 0), /No finite derivative/);
+  const linked = graphScope(['x^2', 'f1(x)+1'], {});
+  near(graphFunction('f2(x)', linked, {})(3), 10);
+});
+
+test('graph zoom keeps the pointer anchored, and pinch changes only the x scale', () => {
+  const original = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 };
+  const zoomed = zoomWindow(original, 0.25, 0.25, 0.5);
+  assert.deepEqual(zoomed, { xMin: -7.5, xMax: 2.5, yMin: -1.5, yMax: 4.5 });
+  const pinched = zoomWindow(original, 0.25, 0.25, 0.5, true);
+  assert.deepEqual(pinched, { ...original, xMin: -7.5, xMax: 2.5 });
+  assert.equal(validSlider({ name: 'a', minimum: -5, maximum: 5, step: 1, value: 0 }), true);
+  assert.equal(validSlider({ name: 'x', minimum: -5, maximum: 5, step: 1, value: 0 }), false);
+});
+
+test('plot snapping identifies intersections and restricted-domain endpoints at screen scale', () => {
+  const window = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 };
+  const makeCurve = source => {
+    const fn = graphFunction(source, {}, {});
+    return { fn, samples: sampleGraph(fn, -10, 10, 480) };
+  };
+  const intersection = graphSnap([makeCurve('x^2-4'), makeCurve('x-2')], { x: 2.02, y: 0.1 }, window, 0.02, 0.025);
+  assert.equal(intersection.title, 'Intersection');
+  near(intersection.x, 2, 1e-7);
+  const endpoint = graphSnap([makeCurve('x|0≤x≤2')], { x: 2.03, y: 2.01 }, window, 0.02, 0.025);
+  assert.equal(endpoint.title, 'Endpoint');
+  near(endpoint.x, 2, 1e-6);
+});
+
+test('graph definitions and bounded windows round-trip in the original document version', () => {
+  let session = reduce(createSession(), { type: 'addPage', graph: true });
+  const graph = { expressions: ['x^2', 'x+1'], window: { xMin: -2, xMax: 2, yMin: -3, yMax: 5 } };
+  session = reduce(session, { type: 'graph', graph });
+  assert.deepEqual(pageOf(session).graph, graph);
+  assert.deepEqual(decodeDocument(encodeDocument(session.document)).problems[0].pages[1].graph, graph);
+  assert.equal(validWindow({ ...graph.window, xMin: 3 }), false);
+});
+
+test('editor pairs each bracket, skips existing closers and recognises only whole commands', () => {
+  for (const [open, close] of [['(', ')'], ['[', ']'], ['{', '}']]) {
+    assert.deepEqual(editText('', 0, 0, open), { text: open + close, offset: 1 });
+    assert.deepEqual(editText(open + close, 1, 1, close), { skip: true });
+  }
+  assert.deepEqual(editText('x+2', 0, 3, '('), { text: '(x+2)', offset: 4 });
+  const source = 'solve(x^2-5x+6=0,x)+nSolve(a=0,a)+binomCdf(10,0.5,1)+y1+solve2+"solve"';
+  const tokens = expressionTokens(source, 6);
+  assert.deepEqual(tokens.filter(token => token.command).map(token => token.text), ['solve', 'nSolve', 'binomCdf']);
+  assert.deepEqual(tokens.filter(token => token.matched).map(token => token.text), ['(', ')']);
+  assert.equal(tokens.find(token => token.active).text, 'solve');
+});
+
+test('calculator spelling corrects complete command tokens in the editor and submitted source', () => {
+  const source = 'solve(x=1,x)+ncr(10,3)+BINOMCDF(10,0.5,3)+ncrCount+"ncr"';
+  assert.equal(calculatorSpelling(source), 'solve(x=1,x)+nCr(10,3)+binomCdf(10,0.5,3)+ncrCount+"ncr"');
+  assert.deepEqual(expressionTokens(source, 0).filter(part => part.command).map(part => part.display), ['solve', 'nCr', 'binomCdf']);
+});
+
+test('fractions and powers wrap the local expression and support structural deletion', () => {
+  assert.deepEqual(contextualTemplate('', 0, 0, 'fraction'), { input: '(□)/(□)', start: 1, end: 2 });
+  assert.deepEqual(contextualTemplate('x+2', 3, 3, 'fraction'), { input: '(x+2)/(□)', start: 7, end: 8 });
+  assert.deepEqual(structuralDeletion('(x+2)/(□)', 7, 8, true), { input: 'x+2', start: 3, end: 3 });
+  assert.deepEqual(structuralDeletion('(□)/(□)', 1, 2, false), { input: '', start: 0, end: 0 });
+  assert.deepEqual(contextualTemplate('x+2', 3, 3, 'power'), { input: 'x+2^(□)', start: 5, end: 6 });
+  const source = 'log[2](1+x)';
+  assert.equal(contextualTemplate(source, 10, 10, 'fraction').input, 'log[2]((1+x)/(□))');
+  assert.equal(templateRegions('"log[2](8) and (1)/(2)"').length, 0);
+  assert.equal(show('solve((x^(2)-9)/(x-3)=0,x)'), 'x=-3');
+  assert.equal(show('d[x,2]((x^(4))/(2))'), '6*x^2');
+});

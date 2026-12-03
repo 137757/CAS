@@ -31,9 +31,6 @@ final class Calculator {
 final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let resources: URL
     private var calculator: Calculator
-    private let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Study CAS", isDirectory: true)
-    private var autosave: URL { support.appendingPathComponent("Current.studycas") }
     private var window: NSWindow!
     private var webView: WKWebView!
     private var runnerGeneration = 0
@@ -45,10 +42,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
-        let restored = (try? String(contentsOf: autosave, encoding: .utf8)) ?? ""
-        let encoded = (try? JSONEncoder().encode(restored)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
         config.userContentController.addUserScript(WKUserScript(
-            source: "globalThis.studyCASNative = { restored: \(encoded) };",
+            source: "globalThis.studyCASNative = {};",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "studyCAS")
         webView = WKWebView(frame: .zero, configuration: config)
@@ -91,7 +86,17 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         let editItem = NSMenuItem()
         editItem.submenu = edit
         menu.addItem(editItem)
+        let calculator = NSMenu(title: "Calculator")
+        let toolsItem = NSMenuItem()
+        let openMenu = calculator.addItem(withTitle: "Calculator Menu", action: #selector(openCalculatorMenu), keyEquivalent: "m")
+        openMenu.target = self
+        toolsItem.submenu = calculator
+        menu.addItem(toolsItem)
         NSApp.mainMenu = menu
+    }
+
+    @objc private func openCalculatorMenu() {
+        call("globalThis.studyCASNative.menu()", arguments: [:])
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -136,13 +141,6 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
             // A new context accepts the next request independently of an in-flight bounded calculation.
             if let source = try? String(contentsOf: resources.appendingPathComponent("calculation.js"), encoding: .utf8) {
                 calculator = Calculator(source: source)
-            }
-        case "autosave":
-            if let data = documentData(body) {
-                do {
-                    try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-                    try data.write(to: autosave, options: .atomic)
-                } catch { report("Autosave failed. \(error.localizedDescription)") }
             }
         case "open": openDocument()
         case "save":

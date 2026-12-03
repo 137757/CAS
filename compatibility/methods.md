@@ -1,0 +1,57 @@
+# VCE Mathematical Methods compatibility
+
+This pass follows the calculator workflows needed for Mathematical Methods Units 1–4. Mathematical examples are independently tested. Menu placements come from the guidebook and cited TI examples. The installed CX II CAS target build has yet to be verified directly. [VCAA study design](https://www.vcaa.vic.edu.au/curriculum/vce-curriculum/vce-study-designs/mathematical-methods/vce-mathematical-methods) · [TI CAS reference guide](https://education.ti.com/-/media/21717C07E942465BAB415753181078C7)
+
+## Calculator
+
+| Area | Commands and argument order | Menu or input | Verification |
+| --- | --- | --- | --- |
+| Arithmetic | Exact fractions, arithmetic operators, powers, `sqrt(u)`, `root(u,n)`, `ln(u)`, `log(u[,base])`, circular trig and inverse trig | Keypad, templates, Catalog. Number → Convert to Decimal at `2 → 1`. | [Calculator tests](../tests/calculator.test.mjs), [Methods tests](../tests/methods.test.mjs) |
+| Algebra | `solve(equationOrInequality,x)`, `factor(expr[,x])`, `expand(expr[,x])`, `zeros(expr,x)`, `completeSquare(exprOrEquation,x)`, `nSolve(equation,x[=guess][,lower,upper])` | Algebra `3 → 1–6`, respectively. The Solve route inserts `solve()` directly. Bounded polynomial and supported periodic solutions accept `solve(…)|lo≤x≤hi`. | [Solver tests](../tests/solver.test.mjs), [solver workflows](../tests/solver-workflows.test.mjs), [Methods tests](../tests/methods.test.mjs) |
+| Systems and polynomial tools | `solve({equations},{variables})`, `linSolve({equations},{variables})`, `polyRoots(expr,x)`, `polyCoeffs(expr,x)`, `polyDegree(expr,x)`, `polyEval(coefficients,xValue)`, `polyQuotient(dividend,divisor[,x])`, `polyRemainder(dividend,divisor[,x])` | Algebra → Solve System of Equations at `3 → 7` opens a centered dialog for equation count and variable names. The linear solver supports decimal coefficients and the general solver handles selected two-equation nonlinear systems by substitution. Polynomial Tools at `3 → 8`. | [Solver workflows](../tests/solver-workflows.test.mjs) |
+| Functions and evaluation | `Define f(x)=expr`, `f(x):=expr`, `u→a`, `expr\|x=value`, `piecewise(expr1,condition1,…[,otherwise])`, and `ans` | Actions → Define, keypad assignment via Ctrl/Var, piecewise template, Catalog, or direct entry. | [Methods tests](../tests/methods.test.mjs), [session tests](../tests/session.test.mjs) |
+| Calculus | `d(expr,x[,order])`, `d(expr,x)\|x=value`, `nDerivative(expr,x=value[,order])`, `∫(expr,x[,lower,upper])` or `∫(expr,x,constant)`, `limit(expr,x,point[,direction])`, `tangentLine(expr,x,point)` or `tangentLine(expr,x=point)` | Calculus → Derivative, Derivative at a Point, Integral, Limit, and Tangent Line. The Integral template enters lower bound, upper bound, integrand, then variable. Leave both bounds blank for an antiderivative. `derivative` and `integral` accept direct keyboard input. | [Methods tests](../tests/methods.test.mjs) |
+| Combinatorics | `n!`, `nPr(n,r)`, `nCr(n,r)` | Probability `5 → 1–3`. | [Methods tests](../tests/methods.test.mjs) |
+| Binomial | `binomPdf(n,p[,x])`, `binomCdf(n,p[,upper])`, `binomCdf(n,p,lower,upper)`, `invBinom(area,n,p[,matrixForm])`, `invBinomN(area,p,k[,matrixForm])` | Distributions under Probability (`5 → 5`) and Statistics (`6 → 5`). A opens PDF, B opens CDF, C opens Inverse Binomial, and D opens Inverse Binomial N. | [Methods tests](../tests/methods.test.mjs), [browser smoke](../scripts/browser-smoke.mjs) |
+| Normal | `normPdf(x[,μ[,σ]])`, `normCdf(lower,upper[,μ[,σ]])`, `invNorm(leftArea[,μ[,σ]])` | Distributions `5 → 5 → 1/2/3` or `6 → 5 → 1/2/3`. Use `-∞` and `∞` for unbounded tails. | [Methods tests](../tests/methods.test.mjs), [browser smoke](../scripts/browser-smoke.mjs) |
+| Sampling and summary | `rand([count])`, `randInt(lower,upper[,count])`, `randBin(n,p[,count])`, `randNorm(μ,σ[,count])`, `seq(expr,var,low,high[,step])`, `mean`, `median`, `sum`, `stDevSamp`, `stDevPop`, `varSamp`, `varPop`, `zInterval_1Prop x,n[,level]` | Probability → Random, Statistics → List Math, Statistics → Confidence Intervals → 1-Prop z Interval, or Catalog. The confidence interval uses the normal approximation and exposes `stat.CLower`, `stat.CUpper`, `stat.ME`, and `stat.n`. | [Methods tests](../tests/methods.test.mjs), [collection tests](../tests/collections.test.mjs) |
+
+The local PDF signatures were checked on printed pages 20 (binomial), 27 (completed square), 47 (Define), 95 (inverse normal), 121 (numerical derivative), 125–126 (normal), 132 (piecewise), 154 (root), 160 (sequence), 185 (tangent), 206 (one-proportion interval), and 222–224 (derivative and integral). The original command inventory tracks source locations independently of implementation coverage. [Command inventory](cas-command-inventory.md)
+
+Verified menu references include the Algebra ordering and the Statistics path for the one-proportion interval. The installed 6.3.0 software and the supplied screenshots establish the A–D binomial accelerators. The older TI binomial walkthrough uses D/E for PDF/CDF. Other secondary menu routes still need comparison. [TI Algebra activity](https://education.ti.com/-/media/855E2329CA0849DA9885AD97745423AD#page=4) · [TI binomial walkthrough](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/29570) · [TI inverse distribution reference](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_Nspire_EN/Content/M_RefGuide/RG_alpha_I.htm) · [TI confidence interval workflow](https://education.ti.com/en/activity/activity-detail?id=31E463DF4B164485B0BE02E6B8E46F76) · [TI integral menu and field order](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/25050)
+
+## Graphs and documents
+
+| Workflow | Implementation |
+| --- | --- |
+| Plot and compare functions | Graphs pages accept up to eight real functions of `x`, including restricted and piecewise functions. Each page remembers its entries and window. |
+| Trace and table | Graph Trace at `5 → 1`; trace by typing an x-coordinate, clicking the plot, or stepping with arrow keys. Table shows sampled values for the plotted functions. |
+| Roots and extrema | Analyze Graph at `6 → 1/2/3/4` for Zero, Minimum, Maximum, and Intersection. Pick curves, then click the two bounds or type them. A dashed line follows the pointer during selection and turning points carry coordinate labels. The solver uses function evaluations within the bounds. |
+| Measurements | Analyze Graph at `6 → 5/6/7` for numerical slope, signed integral, and shaded area between two functions. Signed-integral regions are shaded to the x-axis. |
+| Window and storage | Window Settings at `4 → 1`, Zoom Standard at `4 → 5`, and selected presets. Drag to pan, scroll to zoom both axes, and pinch for horizontal scale. Zoom Fit resets the y window to the sampled curves. Completed analysis stays visible and the tool exits. Manual `.studycas` exports hold Calculator and Graphs pages, problem variables, and settings. |
+
+[TI graph analysis workflow](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/21770) · [TI window menu](https://education.ti.com/en/customer-support/knowledge-base/ti-nspire-family/product-usage/27950)
+
+## Remaining gaps
+
+- Matching the target build end to end requires per-key and menu comparisons. The active line renders MathML with positioned, directly editable fields. Arrows navigate within supported layouts and nested slots. Editable layouts for the full Catalog and every TI wizard field remain open.
+- Algebra covers the documented subset in the table. General symbolic parameter solving and all `completeSquare` overloads remain open. The exact calculus engine may keep an unresolved expression, and definite integration can use bounded numerical evaluation.
+- Graphs uses bounded sampling for real functions. Narrow features or multiple roots in a wide interval can require tighter bounds. General relation plotting, graph transformations by dragging, sliders, and linking plotted names into other pages remain open. Calculator-defined functions are shared within a problem.
+- The statistics scope covers list summaries, simulation, and the one-proportion normal interval. There is no full statistics application or interactive sampling distribution tool.
+- Geometry, 3D, finance, programming, DataQuest, full spreadsheet/statistics parity, proprietary file interoperability, and native distribution are deferred.
+
+## Follow-up command audit
+
+Compared the Units 1–2 and Units 3–4 study design sections with the implemented command registry, the local CAS reference PDF, and the actual menu dispatch. The areas below describe calculator workflows. Curriculum topics can span more than one workflow. [VCAA Mathematical Methods study design](https://www.vcaa.vic.edu.au/curriculum/vce-curriculum/vce-study-designs/mathematical-methods/vce-mathematical-methods)
+
+| Workflow | Commands and status |
+| --- | --- |
+| Domain, transformations, composition | Added `domain(expr,x)` for selected real rational, log, radical, and circular expressions. Denominator exclusions survive simplification. Existing `Define`, substitution, function composition, and graph restrictions cover common transformations. General automatic range finding and inversion of arbitrary piecewise functions remain open. |
+| Exponential and logarithmic models | Added `exp(x)` alongside `e^x`, `ln(x)`, and `log(x,base)`. The logarithm template displays its base below the line. |
+| Stationary points and optimisation | Added `fMin` and `fMax` for candidate equations and `nfMin` and `nfMax` for numerical positions. Explicit closed bounds and inclusive postfix bounds are supported. Unbounded searches use a finite window. A general symbolic proof of global extrema remains open. |
+| Rates of change and area | Added `nInt(expr,x,lo,hi)` and `normalLine(expr,x=point)`. Existing `d`, `nDerivative`, `∫`, `limit`, and `tangentLine` cover the primary workflows. Piecewise density integration and graph area have independent tests. Graph-side inflection analysis remains open. |
+| Sequences and finite sums | In addition to `seq`, the `∑` and `∏` templates accept index, lower bound, upper bound, and expression in positioned fields. Their direct command forms accept expression, index, lower bound, and upper bound. General symbolic recurrence solving remains open. |
+| Discrete and continuous distributions | Existing binomial and normal commands cover masses, areas, and quantiles. For a discrete expectation use `sum(values*probabilities)`. The second central moment uses `sum((values-mean)^2*probabilities)`. Continuous moments use definite integration. |
+| Sampling and inference | Existing `randBin`, `randInt`, `seq`, `invNorm`, and `zInterval_1Prop` cover common simulation and interval calculations. Interactive repeated-sampling visualisation and a dedicated spreadsheet workflow remain open. |
+
+[TI function minimum and maximum](https://education.ti.com/html/webhelp/EG_TINspireLUA/EN/Subsystems/TI-Nspire%E2%84%A2%20CASRefeGuide/content/eg_refguide/m_refguide/rg_alpha_f.htm) · [TI numerical calculus](https://education.ti.com/html/webhelp/eg_tinspire/en/Subsystems/EG_RefGuide_CAS/Content/M_RefGuide/RG_alpha_N.HTML) · [TI mathematical symbols](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/M_RefGuide/RG_Symbols.htm)

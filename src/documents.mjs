@@ -1,4 +1,5 @@
 import { parse } from './parser.mjs';
+import { validSlider, validWindow } from './graph.mjs';
 
 export const initialSettings = {
   mode: 'auto', angle: 'radian', complex: 'real', digits: 12,
@@ -29,7 +30,7 @@ const allowedSymbolicFunctions = new Set([
   'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
   'arcsinh', 'arccosh', 'arctanh', 'arccsch', 'arcsech', 'arccoth',
   'ln', 'log', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
-  'd', 'integral', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
+  'd', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
   'when', 'piecewise', 'iffn', 'conj', 'real', 'imag', 'angle', 'desolve', 'impdif',
 ]);
 
@@ -64,6 +65,13 @@ function validateValue(value, depth = 0) {
     case 'callable':
       if (!['func', 'prgm'].includes(value.kind) || !Array.isArray(value.params) ||
           !value.params.every(name) || typeof value.source !== 'string' || value.source.length > 2048) fail();
+      if (value.definitionIndex !== undefined) {
+        const definition = parse(value.source)[value.definitionIndex];
+        if (value.kind !== 'func' || !Number.isInteger(value.definitionIndex) ||
+            !['define', 'store', 'assign'].includes(definition?.type) || definition.target?.kind !== 'call' ||
+            JSON.stringify(definition.target.params) !== JSON.stringify(value.params)) fail();
+        value.body = definition.value;
+      }
       if (value.lib !== undefined && value.lib !== null && !['pub', 'priv'].includes(value.lib)) fail();
       break;
     case 'operation':
@@ -119,6 +127,11 @@ export function decodeDocument(text) {
     }
     for (const page of problem.pages) {
       if (!record(page) || !Array.isArray(page.history) || page.history.length > 200) fail();
+      if (page.graph?.sliders !== undefined && (!Array.isArray(page.graph.sliders) || page.graph.sliders.length > 8 ||
+          !page.graph.sliders.every(validSlider) || new Set(page.graph.sliders.map(slider => slider.name)).size !== page.graph.sliders.length)) fail();
+      if (page.graph !== undefined && (!record(page.graph) || !validWindow(page.graph.window) ||
+          !Array.isArray(page.graph.expressions) || page.graph.expressions.length < 1 || page.graph.expressions.length > 8 ||
+          !page.graph.expressions.every(source => typeof source === 'string' && source.length <= 2048))) fail();
       if (page.ans !== null) validateValue(page.ans);
       for (const item of page.history) {
         if (!record(item) || typeof item.source !== 'string' || typeof item.forceApproximate !== 'boolean') fail();

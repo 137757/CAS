@@ -1,42 +1,42 @@
 # Study CAS
 
-An experimental, independent calculator for working through school algebra and calculus. The app opens with a live handheld-style calculator on the left and a larger Calculator workspace on the right. Both operate on the same page and history.
+Study CAS is an independent, open-source calculator and graphing workspace for VCE Mathematical Methods practice. The left keypad and computer keyboard drive the same active document page. All calculations and documents stay on the device.
 
-## macOS standalone
+The public build is available at [Study CAS on GitHub Pages](https://137757.github.io/CAS/). The `gh-pages` branch serves the static build and works without a local server.
 
-Build with Apple Command Line Tools and Python 3. The resulting app uses system WebKit and JavaScriptCore and runs directly from Finder.
+## Run locally
 
-```sh
-./native/build.sh
-open "dist/Study CAS.app"
-```
-
-Press the handheld `menu` key to browse Calculator commands. Use arrow keys or the touchpad to move through menus. `menu`, `3`, `1` inserts `solve()`. The book key opens the Catalog. `doc` opens documents and settings, and the display button in the status bar switches views. macOS autosave uses `~/Library/Application Support/Study CAS/Current.studycas`.
-
-## Optional browser build
-
-Use Node.js 22 or later.
+Use Node.js 22 or later. From the repository, run:
 
 ```sh
 npm run build
 npm start -- --dist
 ```
 
-Open `http://127.0.0.1:4173`. The build uses local JavaScript and includes a service worker for static assets on supported origins. The Calculator uses a local worker. You can also serve `dist/` with another static file server. The build and runtime have no third-party package dependencies.
+Open [Study CAS on localhost](http://127.0.0.1:4173/). The server binds to loopback and the build has no third-party runtime dependencies. For source development, `npm start` serves working files directly. Use `PORT=4174 npm start -- --dist` if port 4173 is in use.
 
-Type an expression or use the on-screen keys. Enter evaluates. Use the on-screen Ctrl and Enter to request approximation, or Ctrl+Enter on Windows and Command+Enter on macOS. Up and Down browse previous entries and results. Enter inserts the selected item into the input. Doc → Save Document exports a `.studycas` file. Browser autosave keeps the current document on the same origin.
+## Work through a Methods problem
 
-Try `solve(x^3-6x^2+11x-6=0,x)`, `nSolve(cos(x)=x,x=1,0,2)` in Radian mode, `linSolve(x+y=3 and x-y=1,x,y)`, or `det([1,2;3,4])`. Press on-screen Ctrl followed by `(` to insert a 2×2 matrix template. Tab moves between its fields. The Catalog lists supported commands. See [known differences](compatibility/known-differences.md) for current limits.
+- Open the active application menu with **Cmd+M** on macOS, **Ctrl+M** on Windows or Linux, or **menu** on the keypad. Press **3**, then **1**, on a Calculator page to insert `solve()` with the cursor inside. Arrow keys navigate, Left or Backspace goes back, and Escape closes the menu. If the browser handles the shortcut at window level, use the keypad or the desktop **Menu** button.
+- Use the Templates key beside **9** for the graphical palette. Type directly into the positioned fields and move between them with the arrows or Tab. **Ctrl → ^** or **Cmd+^** on macOS inserts an nth root. Use **Algebra → Solve System of Equations** for the equation-count and variable dialog. Use Up and Down to move between equation rows. Type an expression or use the keypad. Enter evaluates. **Cmd+Enter** or **Ctrl+Enter** requests an approximation. **Tab** moves through template fields. Use the **RAD/DEG** button or **Settings** to change angles. Up and Down browse history, and Enter recalls the selected item.
+- Try `solve(x^2-5x+6=0,x)`, `d(sin(x),x)|x=pi/3`, `∫(x^2,x,0,2)`, `binomCdf(10,0.5,3)`, or `invNorm(0.975)`. Insert `∫` from the Calculus or template menu, or type `integral`.
+- Use **Cmd+/** on macOS or **Ctrl+/** on Windows and Linux for a fraction. With an expression already entered, the shortcut puts it in the numerator and moves to the denominator. Typing **^** opens a superscript, and **Right Arrow** leaves it. Recognised commands display with their catalog spelling, such as `nCr`.
+- Use **+ → Graphs**. Enter `x^2-4` for `f1(x)` and press Enter, then enter `x-2` for `f2(x)`. The arrows beside the entry navigate between functions. Use **Menu → 6 Analyze Graph** to find a zero, intersection, or turning point. Choose a curve or pair of curves, then click two bounds or type them. Completed analysis leaves the result on the plot and exits the tool. Drag to pan, scroll to zoom both axes, pinch to adjust the x scale, or press **Menu → 4 → A** for Zoom Fit. Click a curve, result, or slider and press Delete to remove it. **Trace**, **Table**, and **Window** are also available.
+- Calculator definitions such as `Define g(x)=x^2-4` can be called from a Graphs page in the same problem. Use `g(x)` in the graph entry. Within a Graphs page, expressions can refer to its numbered functions.
+- Each launch or reload starts with a blank Calculator page. **Document → Save Document…** and **Open Document…** are available for manual export and import.
+
+The existing optional macOS wrapper can still be built with `./native/build.sh` using Python 3 and the Apple Command Line Tools. It uses the same workspace and starts with a blank document.
 
 ## Verify
 
 ```sh
 npm test
 npm run audit
+npm run build
 ```
 
-After building, run `node scripts/browser-smoke.mjs` with Playwright and Chromium available. Set `STUDY_CAS_PLAYWRIGHT` to a module path to use an external Playwright installation and `STUDY_CAS_CHROMIUM` to select a Chromium binary. Set `STUDY_CAS_SCREENSHOT` to save a screenshot of the exercised workbench. The smoke test serves build files through browser interception and tests UI workflows. Service worker verification requires a separate real server test.
+Run `node scripts/browser-smoke.mjs` with Playwright and Chromium installed. Set `STUDY_CAS_PLAYWRIGHT` to an external Playwright module path and `STUDY_CAS_CHROMIUM` to an existing browser binary when needed. Set `STUDY_CAS_URL=http://127.0.0.1:4173/` with the distribution server running to check the real origin and offline reload. Without that variable, the script serves build files through Playwright routing.
 
-[Implementation plan](plan.md) · [Project status](STATUS.md) · [Command inventory](compatibility/cas-command-inventory.md) · [Reference index](references/README.md) · [Architecture](docs/architecture.md)
+[Methods compatibility and gaps](compatibility/methods.md) · [Known differences](compatibility/known-differences.md) · [Project status](STATUS.md) · [Reference index](references/README.md)
 
-Original source code is licensed under [Apache License 2.0](LICENSE). TI documents and screenshots are external research references. Study CAS is independently developed and unaffiliated with Texas Instruments.
+Study CAS is independently developed and unaffiliated with Texas Instruments. Original source code is licensed under [Apache License 2.0](LICENSE). TI documents and screenshots are external research references.

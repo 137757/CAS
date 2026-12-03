@@ -3,8 +3,9 @@
   "denominator": null,
   "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
   "featureCounts": {
-    "implemented": 46,
+    "implemented": 51,
     "discovered": 16,
+    "not_applicable": 2,
     "blocked": 3
   },
   "sources": [
@@ -27,7 +28,9 @@
         "command.simult",
         "command.czeros",
         "command.polyroots",
-        "command.cpolyroots"
+        "command.cpolyroots",
+        "methods.calculus",
+        "methods.sampling"
       ],
       "exhaustive": false
     },
@@ -147,7 +150,8 @@
         "workflow.catalog",
         "workflow.multi",
         "workflow.template",
-        "workflow.wizard"
+        "workflow.wizard",
+        "methods.editor"
       ],
       "exhaustive": false
     },
@@ -209,7 +213,9 @@
     },
     {
       "id": "student-screen",
-      "mappedTopics": [],
+      "mappedTopics": [
+        "methods.workspace"
+      ],
       "exhaustive": false
     },
     {
@@ -243,7 +249,8 @@
       "id": "calculator-menu",
       "mappedTopics": [
         "menu.audit",
-        "menu.calculator-subset"
+        "menu.calculator-subset",
+        "methods.menu"
       ],
       "exhaustive": false
     },
@@ -280,6 +287,20 @@
     {
       "id": "product-photo",
       "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "ti-graph-bounds",
+      "mappedTopics": [
+        "methods.graph"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "ti-binom-menu",
+      "mappedTopics": [
+        "methods.probability"
+      ],
       "exhaustive": false
     }
   ]
