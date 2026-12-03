@@ -1,6 +1,6 @@
 # Methods workspace verification
 
-The build, compatibility audit, and 50 Node tests passed on Node 24.11.1. The macOS wrapper compiled on Apple silicon. Its native file dialogs were outside the browser verification run.
+The build, compatibility audit, and 52 Node tests passed on Node 24.11.1. The macOS wrapper compiled on Apple silicon. Its native file dialogs were outside the browser verification run.
 
 ## Installed TI comparison
 
@@ -38,3 +38,5 @@ The browser workflow checked plot label transforms at 1280 × 900 and 1040 × 76
 The standalone build was regenerated and its packaged HTML was checked for the updated graph code. Its JavaScriptCore calculation check returned the exact result `1/3`. The graph workflow was exercised in Chromium.
 
 The origin regression checks that `-3x` and `x²` return exactly `(0, 0)` with asymmetric bounds and either function order. It also checks the second intersection at `(-3, 9)` and a separate intersection at `(1e-20, 1e-20)`.
+
+The numerical graph audit verified the intersection of `3x-6x` and `x^2` at `(0, 0)` for asymmetric bounds and both curve orders. Regression checks also cover repeated roots, removed points, very small nonzero coordinates, extrema near the search bounds, horizontal tangents, and area across multiple crossings. A separate 448-case sweep varied the curve order, translations and search windows for intersections, quartic zeros and turning points.

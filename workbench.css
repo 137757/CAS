@@ -285,7 +285,7 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 #graph-sliders output { font: 12px system-ui, sans-serif; color: var(--muted); }
 #graph-sliders [aria-pressed="true"] { border-color: #4289a2; background: #dbeaf0; }
 .slider-dialog-bounds { display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.plot-point[data-result-id], .plot-coordinate[data-result-id] { pointer-events: bounding-box; cursor: grab; }
+.plot-point[data-result-id], .plot-coordinate[data-result-id] { pointer-events: visiblePainted; pointer-events: bounding-box; cursor: grab; }
 #plot.moving-label, #plot.moving-label * { cursor: grabbing; }
 .plot-area[data-result-id] { pointer-events: visibleFill; cursor: pointer; }
 .plot-point.selected-object, .plot-area.selected-object { stroke: #164a65; stroke-width: 2; }

@@ -183,6 +183,45 @@ test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
   near(graphFunction('f2(x)', linked, {})(3), 10);
 });
 
+test('graph intersections preserve exact axes, nearby roots and undefined points', () => {
+  const build = source => graphFunction(source, {}, {});
+  const line = build('3x-6x'), parabola = build('x^2');
+  for (const [a, b] of [[-0.8, 0.4], [-0.11, 0.73], [-1.7, 1.2], [0, 0.4]]) {
+    assert.deepEqual(analyzeGraph('intersection', line, parabola, a, b), { x: 0, y: 0 });
+    assert.deepEqual(analyzeGraph('intersection', parabola, line, a, b), { x: 0, y: 0 });
+  }
+  assert.deepEqual(analyzeGraph('intersection', line, parabola, -3.6, -2.5), { x: -3, y: 9 });
+  assert.deepEqual(analyzeGraph('intersection', parabola, build('-x^2'), -0.8, 0.4), { x: 0, y: 0 });
+  for (const center of [-0.3, 0.7, 19, 100000]) {
+    assert.deepEqual(analyzeGraph('zero', x => (x - center) ** 4, null, center - 1e-8, center + 9e-6),
+      { x: center, y: 0 });
+  }
+  assert.deepEqual(analyzeGraph('intersection', build('x+1e-80'), build('1e-80'), -0.8, 0.4), { x: 0, y: 1e-80 });
+  assert.deepEqual(analyzeGraph('zero', build('x-1e-80'), null, -0.83, 0.5), { x: 1e-80, y: 0 });
+  assert.throws(() => analyzeGraph('zero', build('x^2+1e-20'), null, -0.83, 0.5), /No zero/);
+  for (const expression of ['1/x', 'x^2/x', '(x-0.3)^2/(x-0.3)']) {
+    assert.throws(() => analyzeGraph('zero', build(expression), null, -0.83, 0.5), /No zero/, expression);
+  }
+  assert.throws(() => analyzeGraph('intersection', build('1+x^2/x'), build('1'), -0.8, 0.4), /No intersection/);
+  assert.throws(() => analyzeGraph('intersection', build('1/x'), build('1/x'), -1, 1), /coincide/);
+  assert.deepEqual(analyzeGraph('zero', build('x*(x-1)/x'), null, -0.6, 1.1), { x: 1, y: 0 });
+});
+
+test('graph measurements handle turning points near bounds and area across crossings', () => {
+  const build = source => graphFunction(source, {}, {});
+  assert.deepEqual(analyzeGraph('minimum', build('(x-0.0002)^2'), null, 0, 2), { x: 0.0002, y: 0 });
+  assert.deepEqual(analyzeGraph('minimum', build('(x-1e-8)^2'), null, -0.83, 0.5), { x: 1e-8, y: 0 });
+  assert.deepEqual(analyzeGraph('minimum', build('x^2+1e-20'), null, -0.83, 0.5), { x: 0, y: 1e-20 });
+  assert.throws(() => analyzeGraph('maximum', build('x^2'), null, 0, 2), /No maximum/);
+  assert.throws(() => analyzeGraph('maximum', build('piecewise(1,x<0,2)'), null, -2, 2), /No maximum/);
+  assert.equal(graphMeasurement('slope', build('x^3'), null, 0), 0);
+  const primitive = x => x ** 3 / 3 - x ** 2 / 2;
+  const area = primitive(2.2) - primitive(-1.1) + 1 / 3;
+  near(graphMeasurement('area', build('x^2'), build('x'), -1.1, 2.2), area);
+  near(graphMeasurement('area', build('x'), build('x^2'), -1.1, 2.2), area);
+  assert.throws(() => graphMeasurement('area', build('1/x'), build('0'), -0.83, 0.5), /converge|singular/);
+});
+
 test('graph zoom keeps the pointer anchored, and pinch changes only the x scale', () => {
   const original = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 };
   const zoomed = zoomWindow(original, 0.25, 0.25, 0.5);
@@ -202,6 +241,8 @@ test('plot snapping identifies intersections and restricted-domain endpoints at 
   const intersection = graphSnap([makeCurve('x^2-4'), makeCurve('x-2')], { x: 2.02, y: 0.1 }, window, 0.02, 0.025);
   assert.equal(intersection.title, 'Intersection');
   near(intersection.x, 2, 1e-7);
+  assert.deepEqual(graphSnap([makeCurve('x^2'), makeCurve('-x^2')], { x: 0.025, y: 0 }, window, 0.02, 0.025),
+    { title: 'Intersection', x: 0, y: 0 });
   const endpoint = graphSnap([makeCurve('x|0≤x≤2')], { x: 2.03, y: 2.01 }, window, 0.02, 0.025);
   assert.equal(endpoint.title, 'Endpoint');
   near(endpoint.x, 2, 1e-6);
