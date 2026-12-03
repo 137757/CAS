@@ -1,0 +1,23 @@
+{
+  "source_id": "cas-manual",
+  "version": "6.4",
+  "observedUrl": "https://education.ti.com/-/media/21717C07E942465BAB415753181078C7",
+  "tocPdfIndices": [2, 3],
+  "level": "chapter and printed alphabetical section",
+  "chapters": [
+    { "title": "Expression templates", "printedPage": 1, "pdfPageIndex": 4, "features": ["workflow.template"] },
+    { "title": "Alphabetical command listing", "printedPage": 8, "pdfPageIndex": 11,
+      "sections": {"A": 8, "B": 17, "C": 21, "D": 45, "E": 59, "F": 69, "G": 78, "I": 89, "L": 97, "M": 111, "N": 119, "O": 128, "P": 131, "Q": 140, "R": 143, "S": 158, "T": 183, "U": 198, "V": 199, "W": 200, "X": 202, "Z": 203} },
+    { "title": "Symbols", "printedPage": 211, "pdfPageIndex": 214, "features": ["math.precedence", "math.symbols"] },
+    { "title": "Draw commands", "printedPage": 238, "pdfPageIndex": 241, "features": ["app.program"] },
+    { "title": "Void elements", "printedPage": 253, "pdfPageIndex": 256, "features": ["math.symbols"] },
+    { "title": "Expression shortcuts", "printedPage": 255, "pdfPageIndex": 258, "features": ["workflow.entry", "workflow.template", "keys.audit"] },
+    { "title": "Evaluation hierarchy", "printedPage": 257, "pdfPageIndex": 260, "features": ["math.precedence"] },
+    { "title": "TI-Basic programming", "printedPage": 259, "pdfPageIndex": 262, "features": ["app.program"] },
+    { "title": "Constants and values", "printedPage": 262, "pdfPageIndex": 265, "features": ["math.symbols"] },
+    { "title": "Errors", "printedPage": 263, "pdfPageIndex": 266, "features": ["math.errors"] },
+    { "title": "Warnings", "printedPage": 271, "pdfPageIndex": 274, "features": ["math.errors"] },
+    { "title": "General information", "printedPage": 273, "pdfPageIndex": 276, "nonFeatureReason": "Publisher information" },
+    { "title": "Index", "printedPage": 274, "pdfPageIndex": 277, "nonFeatureReason": "Navigation aid for the preceding entries" }
+  ]
+}

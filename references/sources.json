@@ -1,0 +1,286 @@
+[
+  {
+    "id": "guide-index",
+    "title": "Official guidebook repository",
+    "url": "https://education.ti.com/en-au/guidebook/search/ti-nspire-cx-cas",
+    "kind": "page",
+    "note": "Teacher, Python, Lua, Program Editor, DataQuest, Press-to-Test manuals linked here."
+  },
+  {
+    "id": "cas-manual",
+    "title": "CAS Reference Guide 6.4",
+    "url": "https://education.ti.com/download/en/ed-tech/0AF942A4AC0E47ABA20853691FA6712E/21717C07E942465BAB415753181078C7/TI-NspireCAS_Reference_Guide_EN.pdf",
+    "kind": "pdf",
+    "note": "Official PDF verified on web; 290 pages.",
+    "filename": "cas-reference-6.4.pdf"
+  },
+  {
+    "id": "cas-manual-landing",
+    "title": "CAS reference official download page",
+    "url": "https://education.ti.com/en-AU/guidebook/details/en/0AF942A4AC0E47ABA20853691FA6712E/TI-NspireCXCASReferenceGuide",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "student-manual",
+    "title": "Student Software Guidebook 6.4",
+    "url": "https://education.ti.com/download/en/ed-tech/15E1291AC8CA4EF8A081110D38EB2849/FC5DC11548FA4F6BB3C642CC76161A60/TI-Nspire_CX_SS_Guidebook_EN.pdf",
+    "kind": "pdf",
+    "note": "Official linked URL; PDF not retrievable in this session; use landing page if needed.",
+    "filename": "student-software-6.4.pdf"
+  },
+  {
+    "id": "student-landing",
+    "title": "Student guidebook download page",
+    "url": "https://education.ti.com/en/guidebook/details/en/15E1291AC8CA4EF8A081110D38EB2849/ti-nspirecxstudentsoftwareguidebook",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "handheld-manual",
+    "title": "CX II Handhelds Guidebook 6.3",
+    "url": "https://education.ti.com/download/en/ed-tech/4BEBB458C6A64278A3249BA6443E8688/8E397FE4BC834CB988CD75EB8B2F7402/TI-Nspire_CXII-HH_Guidebook_EN.pdf",
+    "kind": "pdf",
+    "note": "Official linked URL; PDF not retrievable in this session; use landing page if needed.",
+    "filename": "handheld-6.3.pdf"
+  },
+  {
+    "id": "handheld-landing",
+    "title": "Handheld guidebook download page",
+    "url": "https://education.ti.com/en-AU/guidebook/details/en/4BEBB458C6A64278A3249BA6443E8688/TI-NspireCXIIHHGuidebook",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "cas-eg",
+    "title": "Online CAS reference (check version)",
+    "url": "https://education.ti.com/html/webhelp/EG_TINspire/EN/Subsystems/EG_RefGuide_CAS/Content/EG_Splash/Splash_RefGuide_CAS.html",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "student-eg",
+    "title": "Student Software eGuide",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_ss_gs/m_ss_gs.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "smartview",
+    "title": "SmartView opening and desktop mode distinction",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_smartview/em_opening_smartview.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "smartview-modes",
+    "title": "SmartView display options",
+    "url": "https://education.ti.com/html/webhelp/eg_tinspire/en/content/m_smartview/em_choosing_display_options.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "toolbox",
+    "title": "Desktop toolbox and faceplate modes",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/m_docsws/dw_exploring_smartview.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "docs-workspace",
+    "title": "Desktop workspace",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/m_docsws/dw_exploring_the_docs_workspace.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "calculator",
+    "title": "Calculator application",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_calculator/m_calculator.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "expressions",
+    "title": "Math editor, templates, wizards, approximation",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_calculator/ca_enter_evaluate_math_expr.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "history",
+    "title": "Calculator history",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_calculator/ca_working_with_calc_history.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "desktop-keys",
+    "title": "Desktop handheld shortcuts",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/m_ss_gs/ss_keyboardshortcuts.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "physical-keys",
+    "title": "CX II handheld keys",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/m_hh_gs/gsc_cx_hh_keys.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "online-workspace",
+    "title": "Official online CX II CAS workspace",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/m_onlinecalc/oc_workspace_cas.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "online-keys",
+    "title": "Official online CX II CAS key functions",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/m_onlinecalc/m_hh_gs/gsc_cx_hh_keys_cas.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "online-shortcuts",
+    "title": "Official online CAS keyboard mappings",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/eg_onlinecalc/m_onlinecalc/oc_keyboard_cas.HTML",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "product",
+    "title": "Official AU CX II CAS product details",
+    "url": "https://education.ti.com/en-au/products/calculators/graphing-calculators/ti-nspire-cx-ii-cx-ii-cas/ti-nspire-cx-ii-cas",
+    "kind": "page",
+    "note": ""
+  },
+  {
+    "id": "tutorials",
+    "title": "TI Australia student tutorials",
+    "url": "https://education.ti.com/en-au/resources/getting-started-with-ti-technology/student-course-lessons-ti-nspire-cx-ii-cas",
+    "kind": "page",
+    "note": "Additional workflow reference; verify page availability."
+  },
+  {
+    "id": "teacher-screen",
+    "title": "Teacher desktop: full handheld + side screen",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_smartview/teacher_cx_handheld_576x421.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Desktop arrangement target; pictured model not explicitly CAS. Small screen inactive in Computer mode.",
+    "filename": "01-teacher-full-handheld.png"
+  },
+  {
+    "id": "student-screen",
+    "title": "Student desktop: keypad + side screen",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_smartview/student_cx_keypad_576x421.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Primary desktop shell, not a CAS key map.",
+    "filename": "02-student-keypad.png"
+  },
+  {
+    "id": "cas-keypad",
+    "title": "CAS-specific online keypad: large screen",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/_images/m_onlinecalc/oc_workspace01_cas_576x297.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Correct CAS key layout and secondary labels; not desktop chrome.",
+    "filename": "03-cas-keypad.png"
+  },
+  {
+    "id": "cas-full",
+    "title": "CAS-specific online full handheld",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/_images/m_onlinecalc/oc_workspace05_cas_288x455.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Primary full faceplate geometry reference; verify against actual hardware.",
+    "filename": "04-cas-full-handheld.png"
+  },
+  {
+    "id": "cas-focus-key",
+    "title": "Online CAS keypad focus",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/_images/m_onlinecalc/oc_workspace02_cas_576x297.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Focus and spreadsheet/statistics split page.",
+    "filename": "05-cas-keypad-focus.png"
+  },
+  {
+    "id": "cas-focus-screen",
+    "title": "Online CAS screen focus",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/eg_onlinecalc/_images/m_onlinecalc/oc_workspace03_cas_576x297.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Compare focus border.",
+    "filename": "06-cas-screen-focus.png"
+  },
+  {
+    "id": "toolbox-panel",
+    "title": "Teacher SmartView toolbox close-up",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/_images/m_docsws/smartviewfeatures_270x504.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. View selector, light faceplate; not authoritative CAS key map.",
+    "filename": "07-smartview-panel.png"
+  },
+  {
+    "id": "calculator-menu",
+    "title": "Calculator menu and linked graph",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/calcscreen_640x258.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Actual menu order and history; version-specific verification needed.",
+    "filename": "08-calculator-menu.png"
+  },
+  {
+    "id": "document-shell",
+    "title": "Documents workspace and page tab",
+    "url": "https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/_images/m_docsws/documentsws_672x335.png",
+    "kind": "image",
+    "note": "Actual TI screenshot, visually inspected. Toolbox, work area and document tabs.",
+    "filename": "09-document-workspace.png"
+  },
+  {
+    "id": "history-result",
+    "title": "Calculator example result",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/entersimple04_288x55.gif",
+    "kind": "image",
+    "note": "Official image link discovered; web tool could not display GIF. Check before using.",
+    "filename": "10-calculation-result.gif"
+  },
+  {
+    "id": "catalog-image",
+    "title": "Calculator catalogue",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/catalog_alltab_192x373.gif",
+    "kind": "image",
+    "note": "Official image link discovered; not visually verified.",
+    "filename": "11-catalogue.gif"
+  },
+  {
+    "id": "matrix-dialog",
+    "title": "Matrix creation dialog",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/dlog_creatematrix_192x113.gif",
+    "kind": "image",
+    "note": "Official image link discovered; not visually verified.",
+    "filename": "12-matrix-dialog.gif"
+  },
+  {
+    "id": "regression-wizard",
+    "title": "Regression wizard",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/wizardexample01_384x288.gif",
+    "kind": "image",
+    "note": "Official image link discovered; not visually verified.",
+    "filename": "13-regression-wizard.gif"
+  },
+  {
+    "id": "regression-results",
+    "title": "Regression results",
+    "url": "https://education.ti.com/html/eguides/nspire/eg_nspire/en/content/_images/m_calculator/wizardexample02_384x200.gif",
+    "kind": "image",
+    "note": "Official image link discovered; not visually verified.",
+    "filename": "14-regression-results.gif"
+  },
+  {
+    "id": "product-photo",
+    "title": "Real CX II CAS handheld product photo",
+    "url": "https://education.ti.com/-/media/ti/education/images/products/product-details/ti-nspire/cxii-images/wide-page-pdp/hand-held/product-nspire-cxii-cas-hero-33060.jpg?h=1120&hash=CFBAD743D6EB0F0E1721E8EA3B68E626&la=en-AU&rev=&w=2600",
+    "kind": "image",
+    "note": "Actual TI product photo, visually inspected. Perspective view only, not a geometry template.",
+    "filename": "15-physical-cas-photo.jpg"
+  }
+]

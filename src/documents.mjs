@@ -1,0 +1,138 @@
+import { parse } from './parser.mjs';
+
+export const initialSettings = {
+  mode: 'auto', angle: 'radian', complex: 'real', digits: 12,
+  expFormat: 'normal', vectorFormat: 'rectangular', base: 'decimal', unitSystem: 'si',
+};
+export const storageKey = 'study-cas-document-v1';
+export const emptyPage = () => ({ history: [], ans: null });
+export const emptyProblem = () => ({ variables: {}, locks: [], pages: [emptyPage()] });
+export function newDocument() {
+  return { format: 'study-cas', version: 1, settings: { ...initialSettings }, problems: [emptyProblem()] };
+}
+
+const fail = () => { throw new TypeError('Invalid or unsupported Study CAS document.'); };
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const name = value => typeof value === 'string' && value.length <= 2048 &&
+  !/^(?:constructor|__proto__|prototype|tostring|valueof|hasownproperty)$/i.test(value) &&
+  /^[a-zα-ωΑ-ΩΔΣΠχ_][a-z\d_α-ωΑ-ΩΔΣΠχ²̄̂°µμΩÅ.]*$/i.test(value);
+
+const allowedOps = new Set([
+  '+', '-', '*', '/', '^', '.+', '.-', '.*', './', '.^',
+  '=', '≤', '≥', '≠', '<', '>', 'and', 'or', 'xor', 'nand', 'nor', '⇒', '⇔',
+  '|', '&', '∠', '►', "'", 'not',
+]);
+
+const allowedSymbolicFunctions = new Set([
+  'sqrt', 'root', 'sin', 'cos', 'tan', 'csc', 'sec', 'cot',
+  'arcsin', 'arccos', 'arctan', 'arccsc', 'arcsec', 'arccot',
+  'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
+  'arcsinh', 'arccosh', 'arctanh', 'arccsch', 'arcsech', 'arccoth',
+  'ln', 'log', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
+  'd', 'integral', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
+  'when', 'piecewise', 'iffn', 'conj', 'real', 'imag', 'angle', 'desolve', 'impdif',
+]);
+
+function validateValue(value, depth = 0) {
+  if (depth > 128 || !record(value)) fail();
+  const child = item => validateValue(item, depth + 1);
+  switch (value.type) {
+    case 'void': case 'undef': case 'done': break;
+    case 'exact':
+      if (typeof value.n !== 'string' || typeof value.d !== 'string' ||
+          !/^-?(0|[1-9]\d{0,299})$/.test(value.n) || !/^[1-9]\d{0,299}$/.test(value.d)) fail();
+      if (value.base !== undefined && ![2, 10, 16].includes(value.base)) fail();
+      if (value.display !== undefined && value.display !== 'dms') fail();
+      break;
+    case 'approximate':
+      if (!Number.isFinite(value.value)) fail();
+      if (value.display !== undefined && value.display !== 'dms') fail();
+      break;
+    case 'symbol': if (!name(value.name)) fail(); break;
+    case 'constant': if (!['pi', 'e', 'i', 'infinity'].includes(value.name)) fail(); break;
+    case 'boolean': if (typeof value.value !== 'boolean') fail(); break;
+    case 'string': if (typeof value.value !== 'string' || value.value.length > 4096) fail(); break;
+    case 'angle': child(value.value); break;
+    case 'polar': child(value.r); child(value.theta); break;
+    case 'quantity':
+      child(value.value);
+      if (!Array.isArray(value.units) || value.units.length > 32) fail();
+      for (const pair of value.units) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || !Number.isInteger(pair[1])) fail();
+      }
+      break;
+    case 'callable':
+      if (!['func', 'prgm'].includes(value.kind) || !Array.isArray(value.params) ||
+          !value.params.every(name) || typeof value.source !== 'string' || value.source.length > 2048) fail();
+      if (value.lib !== undefined && value.lib !== null && !['pub', 'priv'].includes(value.lib)) fail();
+      break;
+    case 'operation':
+      if (!allowedOps.has(value.op)) fail();
+      if (value.left !== undefined) child(value.left);
+      child(value.right);
+      break;
+    case 'function':
+      if (typeof value.name !== 'string' || !allowedSymbolicFunctions.has(value.name) ||
+          !Array.isArray(value.args) || value.args.length > 16) fail();
+      value.args.forEach(child);
+      break;
+    case 'list':
+      if (!Array.isArray(value.items) || value.items.length > 512) fail();
+      value.items.forEach(child);
+      break;
+    case 'matrix': {
+      if (!Array.isArray(value.rows) || !Array.isArray(value.rows[0]) || value.rows.length > 64) fail();
+      const width = value.rows[0].length;
+      if (!width || width > 64 || value.rows.length * width > 512) fail();
+      for (const row of value.rows) {
+        if (!Array.isArray(row) || row.length !== width) fail();
+        for (const element of row) {
+          if (['matrix', 'list', 'callable'].includes(element?.type)) fail();
+          child(element);
+        }
+      }
+      break;
+    }
+    default: fail();
+  }
+}
+
+export function decodeDocument(text) {
+  if (text.length > 8_000_000) throw new RangeError('Document exceeds the 8 million character limit.');
+  const doc = JSON.parse(text);
+  if (!record(doc) || doc.format !== 'study-cas' || doc.version !== 1 || !record(doc.settings)) fail();
+  const { mode, angle, complex, digits, expFormat, vectorFormat, base, unitSystem } = doc.settings;
+  if (!['auto', 'exact', 'approximate'].includes(mode) || !['radian', 'degree', 'gradian'].includes(angle) ||
+      !['real', 'rectangular', 'polar'].includes(complex) || !Number.isInteger(digits) || digits < 1 || digits > 15) fail();
+  if (expFormat !== undefined && !['normal', 'scientific', 'engineering'].includes(expFormat)) fail();
+  if (vectorFormat !== undefined && !['rectangular', 'cylindrical', 'spherical'].includes(vectorFormat)) fail();
+  if (base !== undefined && !['decimal', 'hex', 'binary'].includes(base)) fail();
+  if (unitSystem !== undefined && !['si', 'eng'].includes(unitSystem)) fail();
+  if (!Array.isArray(doc.problems) || doc.problems.length < 1 || doc.problems.length > 32) fail();
+  for (const problem of doc.problems) {
+    if (!record(problem) || !record(problem.variables) || !Array.isArray(problem.pages) ||
+        problem.pages.length < 1 || problem.pages.length > 32 || Object.keys(problem.variables).length > 256) fail();
+    if (problem.locks !== undefined && (!Array.isArray(problem.locks) || !problem.locks.every(name))) fail();
+    for (const [key, value] of Object.entries(problem.variables)) {
+      if (!name(key)) fail();
+      validateValue(value);
+    }
+    for (const page of problem.pages) {
+      if (!record(page) || !Array.isArray(page.history) || page.history.length > 200) fail();
+      if (page.ans !== null) validateValue(page.ans);
+      for (const item of page.history) {
+        if (!record(item) || typeof item.source !== 'string' || typeof item.forceApproximate !== 'boolean') fail();
+        if (item.output !== undefined && (!Array.isArray(item.output) || !item.output.every(s => typeof s === 'string'))) fail();
+        item.ast = parse(item.source);
+        validateValue(item.result);
+      }
+    }
+  }
+  return doc;
+}
+
+export function encodeDocument(doc) {
+  const text = JSON.stringify(doc);
+  if (text.length > 8_000_000) throw new RangeError('Document exceeds the 8 million character limit.');
+  return text;
+}

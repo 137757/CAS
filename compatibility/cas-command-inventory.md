@@ -1,0 +1,9 @@
+# CAS 6.4 command inventory
+
+The [heading inventory](cas-command-inventory.jsonl) records command, operator, statement, value, and alias headings from the alphabetical command listing, symbols, and CX II graphics sections. Each record carries a printed page and zero-based PDF page index. Index 0 is the cover, so the PDF index is the printed page plus 3. The heading records and [solver overloads](cas-solver-overloads.jsonl) use the PDF linked by TI's reference download page. [TI CAS 6.4 reference](https://education.ti.com/-/media/21717C07E942465BAB415753181078C7)
+
+The extraction pass used the PDF's web-readable text and checked the index for headings without the Catalog marker. The 5.4 eGuide was used to corroborate the page structure. Names containing mathematical glyphs still need a complete visual pass against the PDF and target hardware. Apply the existing feature manifest's status and test-evidence rules before promoting an inventory record to verified. [Supplementary CAS eGuide](https://education.ti.com/html/webhelp/EG_TINspire/EN/Subsystems/EG_RefGuide_CAS/Content/EG_Splash/Splash_RefGuide_CAS.html)
+
+Run `npm run audit` to validate unique IDs, source locators, alias targets, and the [solver](cas-solver-overloads.jsonl) and [matrix and collection](cas-matrix-overloads.jsonl) overload records. It writes [the registry comparison](cas-command-coverage.json). Registry name matches only show that a name exists in the application's function dispatcher. Statements, operators, partial support, and unimplemented overloads still require their own checks.
+
+The heading tally is an observed count. A verified command total and exhaustive overload denominator remain open. The solver records account for the listed argument forms for `solve`, `cSolve`, `nSolve`, `zeros`, `cZeros`, polynomial roots, linear systems and factoring. Algorithm limits, fallback behavior, output ordering, warnings and rendered syntax require separate fixtures.

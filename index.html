@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e1e3e7">
+  <title>Study CAS</title>
+  <link rel="stylesheet" href="./workbench.css">
+  <script type="module" src="./src/app.mjs"></script>
+</head>
+<body>
+  <main id="workbench" data-view="dual">
+    <aside class="toolbox" aria-label="Documents toolbox">
+      <section class="device" aria-label="Study handheld">
+        <div class="device-name">STUDY <span>CAS</span></div>
+        <div class="device-display" id="device-display">
+          <div class="display-strip" id="display-title"></div>
+          <div id="small-history" class="history" aria-label="Handheld calculation history"></div>
+          <div id="small-menu-host" class="menu-host"></div>
+          <input id="small-entry" class="entry" aria-label="Handheld expression" maxlength="2048" autocomplete="off" spellcheck="false" inputmode="none">
+        </div>
+        <div id="keypad" aria-label="Handheld controls"></div>
+      </section>
+    </aside>
+    <section class="workspace" aria-label="Calculator workspace">
+      <div class="tabs" id="pages" aria-label="Pages"></div>
+      <section class="paper" aria-label="Calculator">
+        <h1 id="page-title" class="visually-hidden">Calculator</h1>
+        <div id="large-menu-host" class="menu-host"></div>
+        <div id="history" class="history" aria-label="Calculation history"></div>
+        <form id="entry-form" class="entry-line">
+          <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" spellcheck="false" >
+        </form>
+      </section>
+    </section>
+  </main>
+  <footer><button id="display-button" data-action="display-menu" aria-label="Display options" title="Display options">⧉</button><output id="message" role="status"></output><span id="settings-status"></span></footer>
+  <section id="menu-panel" class="screen-menu" aria-label="Calculator menu" hidden></section>
+  <input type="file" id="open-file" accept=".studycas,application/json" hidden>
+  <dialog id="catalog-dialog">
+    <form method="dialog">
+      <header><h2>Catalog</h2><button value="close" aria-label="Close catalog">×</button></header>
+      <input type="search" id="filter" aria-label="Find command" placeholder="Find command" autocomplete="off">
+      <div id="commands"></div>
+    </form>
+  </dialog>
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <header><h2>Document settings</h2><button value="cancel" aria-label="Close document settings">×</button></header>
+      <label>Calculation mode <select name="mode"><option value="auto">Auto</option><option value="exact">Exact</option><option value="approximate">Approximate</option></select></label>
+      <label>Angle <select name="angle"><option value="radian">Radian</option><option value="degree">Degree</option></select></label>
+      <label>Number domain <select name="complex"><option value="real">Real</option><option value="rectangular">Rectangular complex roots</option></select></label>
+      <label>Significant digits <input name="digits" type="number" min="1" max="15" required></label>
+      <button value="apply">Apply</button>
+    </form>
+  </dialog>
+</body>
+</html>

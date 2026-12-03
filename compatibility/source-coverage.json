@@ -1,0 +1,286 @@
+{
+  "complete": false,
+  "denominator": null,
+  "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
+  "featureCounts": {
+    "implemented": 46,
+    "discovered": 16,
+    "blocked": 3
+  },
+  "sources": [
+    {
+      "id": "guide-index",
+      "mappedTopics": [
+        "app.program"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-manual",
+      "mappedTopics": [
+        "workflow.template",
+        "math.precedence",
+        "math.symbols",
+        "math.errors",
+        "command.nsolve",
+        "command.linsolve",
+        "command.simult",
+        "command.czeros",
+        "command.polyroots",
+        "command.cpolyroots"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-manual-landing",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "student-manual",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "student-landing",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "handheld-manual",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "handheld-landing",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-eg",
+      "mappedTopics": [
+        "math.precedence",
+        "math.symbols",
+        "math.errors",
+        "command.abs",
+        "command.approx",
+        "command.ceiling",
+        "command.csolve",
+        "command.expand",
+        "command.factor",
+        "command.floor",
+        "command.gcd",
+        "command.lcm",
+        "command.ln",
+        "command.log",
+        "command.ncr",
+        "command.npr",
+        "command.round",
+        "command.sin",
+        "command.cos",
+        "command.tan",
+        "command.solve",
+        "command.sqrt",
+        "command.zeros",
+        "command.d",
+        "command.integral",
+        "command.sum",
+        "command.mean",
+        "command.median",
+        "command.det"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "student-eg",
+      "mappedTopics": [
+        "docs.file",
+        "docs.interop",
+        "app.graph",
+        "app.geometry",
+        "app.lists",
+        "app.stats",
+        "app.notes",
+        "app.acquisition"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "smartview",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "smartview-modes",
+      "mappedTopics": [
+        "visual.full"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "toolbox",
+      "mappedTopics": [
+        "visual.preview"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "docs-workspace",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "calculator",
+      "mappedTopics": [
+        "docs.scope",
+        "app.finance",
+        "math.units",
+        "menu.document-subset"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "expressions",
+      "mappedTopics": [
+        "workflow.entry",
+        "workflow.approx",
+        "workflow.catalog",
+        "workflow.multi",
+        "workflow.template",
+        "workflow.wizard"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "history",
+      "mappedTopics": [
+        "workflow.history",
+        "workflow.clear",
+        "workflow.history-subexpression",
+        "workflow.history-delete"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "desktop-keys",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "physical-keys",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "online-workspace",
+      "mappedTopics": [
+        "app.scratch"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "online-keys",
+      "mappedTopics": [
+        "keys.audit",
+        "menu.calculator-subset",
+        "menu.document-subset"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "online-shortcuts",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "product",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "tutorials",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "teacher-screen",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "student-screen",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-keypad",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-full",
+      "mappedTopics": [
+        "visual.fidelity"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-focus-key",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "cas-focus-screen",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "toolbox-panel",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "calculator-menu",
+      "mappedTopics": [
+        "menu.audit",
+        "menu.calculator-subset"
+      ],
+      "exhaustive": false
+    },
+    {
+      "id": "document-shell",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "history-result",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "catalog-image",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "matrix-dialog",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "regression-wizard",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "regression-results",
+      "mappedTopics": [],
+      "exhaustive": false
+    },
+    {
+      "id": "product-photo",
+      "mappedTopics": [],
+      "exhaustive": false
+    }
+  ]
+}

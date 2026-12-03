@@ -1,0 +1,14 @@
+{
+  "name": "study-cas",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22" },
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test",
+    "audit": "node scripts/audit.mjs && node scripts/audit-commands.mjs",
+    "build": "node scripts/build.mjs"
+  }
+}
