@@ -344,6 +344,37 @@ try {
   await page.keyboard.type('27');
   await entry.press('Enter');
   await result('3').waitFor();
+  await entry.fill('root[□](□)');
+  const rootHeight = (await rootTemplate.boundingBox()).height;
+  for (const [start, end] of [[5, 6], [8, 9]]) {
+    await entry.evaluate((field, range) => field.setSelectionRange(...range), [start, end]);
+    await page.waitForFunction(range => Boolean(document.querySelector(
+      `#template-preview [data-math-slot="${range.join(':')}"] .math-caret-anchor`)), [start, end]);
+    assert.ok(Math.abs((await rootTemplate.boundingBox()).height - rootHeight) < 1);
+  }
+  await entry.fill('sqrt((1)/(2)+root[3](8))');
+  assert.ok(await page.locator('#template-preview msqrt').evaluate(root => {
+    const outline = root.getBoundingClientRect();
+    return [...root.querySelectorAll('mfrac, mroot')].every(part => {
+      const bounds = part.getBoundingClientRect();
+      return bounds.top >= outline.top - 1 && bounds.bottom <= outline.bottom + 1;
+    });
+  }));
+  await entry.fill('∫[□,□](□,□)');
+  assert.ok(await page.locator('#template-preview msubsup').evaluate(bounds => {
+    const [sign, lower, upper] = [...bounds.children].map(node => node.getBoundingClientRect());
+    const midpoint = sign.top + sign.height / 2;
+    return sign.height > 1.8 * lower.height && upper.bottom < midpoint && lower.top > midpoint;
+  }));
+  for (const symbol of ['∑', '∏']) {
+    await entry.fill(symbol + '[□,□,□](□)');
+    assert.ok(await page.locator('#template-preview munderover').evaluate(stack => {
+      const [sign, lower, upper] = [...stack.children].map(node => node.getBoundingClientRect());
+      const centered = part => Math.abs((part.left + part.right - sign.left - sign.right) / 2) < 2;
+      return upper.bottom <= sign.top && lower.top >= sign.bottom && centered(upper) && centered(lower);
+    }), symbol);
+  }
+  await entry.fill('');
   await keypad('ctrl');
   await keypad('power');
   assert.equal(await entry.inputValue(), 'root[□](□)');
