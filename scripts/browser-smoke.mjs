@@ -31,6 +31,25 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('dialog', dialog => dialog.accept());
   await page.goto(url);
+  assert.equal(await page.locator('.app-mark, .window-title, .toolbox-header').count(), 0);
+  assert.ok((await page.locator('.document-tabs').boundingBox()).y < (await page.locator('.paper').boundingBox()).y);
+  async function checkKeycaps() {
+    const issues = await page.locator('#keypad .key').evaluateAll(keys => keys.flatMap(key => {
+      const box = key.getBoundingClientRect();
+      const content = [...key.querySelectorAll('.primary, .secondary:not(:empty), svg')].map(element => {
+        if (element instanceof SVGElement) return element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      });
+      const tolerance = 1; // Font metrics and fractional CSS pixels.
+      return box.height > box.width + tolerance || content.some(label => label.left < box.left - tolerance ||
+        label.right > box.right + tolerance || label.top < box.top - tolerance || label.bottom > box.bottom + tolerance)
+        ? [key.id] : [];
+    }));
+    assert.deepEqual(issues, []);
+  }
+  await checkKeycaps();
   const entry = page.locator('#entry');
   const keypad = id => page.locator('#key-' + id).click();
   const result = (label, selector = '#history') => page.locator(selector).getByRole('button', { name: 'Recall result ' + label, exact: true }).last();
@@ -651,17 +670,18 @@ try {
   assert.match(await page.locator('#graph-output').textContent(), /Intersection · \(2, 0\)/);
   await checkPlotScale();
   if (process.env.STUDY_CAS_GRAPH_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_GRAPH_SCREENSHOT });
-  const label = page.locator('.plot-coordinate').last();
-  const labelId = await label.getAttribute('data-result-id');
+  const labelId = await plot.locator('.plot-coordinate').filter({ hasText: '(2, 0)' }).last().getAttribute('data-result-id');
+  const label = plot.locator(`.plot-coordinate[data-result-id="${labelId}"]`);
   const anchor = plot.locator(`.plot-point[data-result-id="${labelId}"]`);
   const anchoredAt = await anchor.getAttribute('cx');
   const plottedLine = await plot.locator('.plot-curve').first().getAttribute('d');
-  const box = await label.boundingBox();
+  const labelBounds = () => label.evaluate(node => node.getBoundingClientRect().toJSON());
+  const box = await labelBounds();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 64, box.y + box.height / 2 + 30, { steps: 5 });
   await page.mouse.up();
-  assert.ok((await label.boundingBox()).x > box.x + 40);
+  assert.ok((await labelBounds()).x > box.x + 40);
   assert.equal(await anchor.getAttribute('cx'), anchoredAt);
   assert.equal(await plot.locator('.plot-curve').first().getAttribute('d'), plottedLine);
   await plot.press('Delete');
@@ -738,7 +758,7 @@ try {
   await page.locator('.plot-area').waitFor();
   assert.equal(await page.locator('.plot-bound').count(), 0);
   assert.ok(Math.abs(Number((await page.locator('#graph-output').textContent()).split(' · ')[1]) -
-    (expectedUpper ** 3 - lower ** 3) / 3) < 1e-7);
+    (expectedUpper ** 3 - lower ** 3) / 3) <= 0.0005001);
   const before = await page.locator('.plot-curve').first().getAttribute('d');
   await page.mouse.move(...await pointAt(0, 0));
   await page.mouse.wheel(0, -160);
@@ -793,6 +813,12 @@ try {
   await page.keyboard.press('5');
   await page.getByRole('button', { name: 'Trace', exact: true }).first().click();
   assert.match(await page.locator('#graph-output').textContent(), /Graph trace · \(0, -4\)/);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Graph decimal places').fill('5');
+  await page.locator('#settings-form').getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.locator('#graph-tool').getByLabel('x', { exact: true }).fill('0.0000123456');
+  await page.locator('#graph-tool').getByRole('button', { name: 'Trace', exact: true }).click();
+  assert.equal(await page.locator('#graph-output').textContent(), 'Graph trace · (0.00001, -4)');
   await page.getByRole('button', { name: 'Table', exact: true }).click();
   await page.getByRole('table', { name: 'Table of values' }).waitFor();
   await page.getByRole('button', { name: 'Window', exact: true }).click();
@@ -850,6 +876,9 @@ try {
   if (process.env.STUDY_CAS_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_SCREENSHOT });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await checkKeycaps();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await checkKeycaps();
   if (live) {
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await context.setOffline(true);

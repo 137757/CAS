@@ -1,11 +1,10 @@
-import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
 import { calculatorSpelling, editText } from './editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
-const display = n => Number(n.toPrecision(9)).toString();
 const graphDefinition = value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, ''));
 const svg = (tag, attrs) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -30,6 +29,9 @@ export function createGraphWorkspace(host, onChange) {
   const createSliders = get('create-sliders-dialog'), sliderOptions = get('create-sliders-options');
   const createForm = createSliders.querySelector('form');
   let data, variables, settings, active, curves = [], toolMode = '', traceMarker = null, showTable = false;
+  const display = value => graphDisplay(value, settings?.graphDecimals);
+  const coordinate = ({ x, y }) => '(' + display(x) + ', ' + display(y) + ')';
+  const describe = item => item ? item.title + ' · ' + (item.value === undefined ? coordinate(item.marker) : display(item.value)) : '';
   let displayVariables;
   let compiled = [], compileErrors = [];
   const resultsByPage = new WeakMap();
@@ -104,7 +106,7 @@ export function createGraphWorkspace(host, onChange) {
       const text = svg('text', { x: lx, y: ly,
         'text-anchor': lx > width - 170 ? 'end' : 'start',
         class: 'plot-marker plot-coordinate' + (selected ? ' selected-object' : ''), ...metadata });
-      text.textContent = item.labelAnchor ? item.summary : '(' + display(marker.x) + ', ' + display(marker.y) + ')';
+      text.textContent = item.labelAnchor ? describe(item) : coordinate(marker);
       plot.append(text);
     }
   }
@@ -584,8 +586,11 @@ export function createGraphWorkspace(host, onChange) {
     const rebuild = switched || data?.expressions.length !== graph.expressions.length;
     const changed = data?.expressions !== graph.expressions;
     const structure = data?.sliders?.map(item => item.name).join(',') !== graph.sliders?.map(item => item.name).join(',');
+    const precisionChanged = settings?.graphDecimals !== currentSettings.graphDecimals;
+    const sameMathSettings = settings && [...new Set([...Object.keys(settings), ...Object.keys(currentSettings)])]
+      .every(key => key === 'graphDecimals' || settings[key] === currentSettings[key]);
     const preserve = !switched && !changed && data?.sliders === graph.sliders &&
-      variables === currentVariables && settings === currentSettings;
+      variables === currentVariables && sameMathSettings;
     if (!switched && !preserve) {
       results.splice(0, results.length, ...results.filter(item => item.functions.every(i => data.expressions[i] === graph.expressions[i]) &&
         data.sliders === graph.sliders && variables === currentVariables && settings === currentSettings));
@@ -601,10 +606,13 @@ export function createGraphWorkspace(host, onChange) {
       delete displayVariables.x;
     }
     settings = currentSettings;
+    if (precisionChanged && preserve) {
+      setStatus(selection?.type === 'result' ? describe(results.find(item => item.id === selection.id)) : '');
+    }
     if (rebuild) drawExpressions();
     else if (changed) expressions.querySelectorAll('input').forEach((input, i) => { input.value = data.expressions[i]; });
     if (!preserve) paintFunction(selected());
-    if (switched || structure) drawSliders();
+    if (switched || structure || precisionChanged) drawSliders();
     if (!preserve) compileCurves();
     drawPlot(preserve);
     if (!preserve && toolMode && toolMode !== 'window') openTool(toolMode);
@@ -620,7 +628,7 @@ export function createGraphWorkspace(host, onChange) {
       control.inputMode = 'decimal';
       control.autocomplete = 'off';
       control.required = true;
-      control.value = value;
+      control.value = graphInput(value);
     } else {
       control = document.createElement('select');
       for (const curve of curves) control.add(new Option('f' + (curve.index + 1), curve.index));
@@ -669,7 +677,7 @@ export function createGraphWorkspace(host, onChange) {
       showFunction(object.index);
       setStatus('f' + (object.index + 1) + '(x) = ' + data.expressions[object.index]);
     } else if (object?.type === 'result') {
-      setStatus(results.find(item => item.id === object.id)?.summary ?? '');
+      setStatus(describe(results.find(item => item.id === object.id)));
     } else if (object?.type === 'slider') {
       setStatus('Slider ' + object.name);
     }
@@ -774,7 +782,6 @@ export function createGraphWorkspace(host, onChange) {
         const fn = curves.find(curve => curve.index === values.Function)?.fn;
         const other = curves.find(curve => curve.index === values['Second function'])?.fn;
         if (needsSecond && fn === other) throw new TypeError('Select two different functions.');
-        const coordinate = point => '(' + display(point.x) + ', ' + (Number.isFinite(point.y) ? display(point.y) : 'undef') + ')';
         if (mode === 'trace') {
           traceMarker = { x: values.x, y: evaluateGraph(fn, values.x) };
           setStatus(title.textContent + ' · ' + coordinate(traceMarker));
@@ -782,7 +789,7 @@ export function createGraphWorkspace(host, onChange) {
           return;
         }
         const lower = values['Lower bound'], upper = values['Upper bound'];
-        const item = { id: ++resultId, functions: [values.Function, ...(needsSecond ? [values['Second function']] : [])] };
+        const item = { id: ++resultId, title: title.textContent, functions: [values.Function, ...(needsSecond ? [values['Second function']] : [])] };
         if (['slope', 'integral', 'area'].includes(mode)) {
           const value = graphMeasurement(mode, fn, other, values.x ?? lower, upper);
           if (singlePoint) item.marker = { x: values.x, y: evaluateGraph(fn, values.x) };
@@ -795,10 +802,9 @@ export function createGraphWorkspace(host, onChange) {
             const center = available.reduce((best, point) => !best || Math.abs(point.x - middle) < Math.abs(best.x - middle) ? point : best, null);
             if (center) item.labelAnchor = { x: center.x, y: (center.y + center.other) / 2 };
           }
-          item.summary = title.textContent + ' · ' + display(value);
+          item.value = value;
         } else {
           item.marker = analyzeGraph(mode, fn, other, lower, upper);
-          item.summary = title.textContent + ' · ' + coordinate(item.marker);
         }
         results.push(item);
         closeTool();
@@ -816,7 +822,7 @@ export function createGraphWorkspace(host, onChange) {
       const input = form.elements.namedItem('x');
       let position;
       try { position = graphNumber(input.value, variables, settings); } catch { form.requestSubmit(); return; }
-      input.value = position + (data.window.xMax - data.window.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1);
+      input.value = graphInput(position + (data.window.xMax - data.window.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1));
       form.requestSubmit();
     });
     tool.append(form);
@@ -855,18 +861,18 @@ export function createGraphWorkspace(host, onChange) {
 
   function chooseBound(x, form) {
     if (['trace', 'slope'].includes(toolMode)) {
-      form.elements.namedItem('x').value = display(x);
+      form.elements.namedItem('x').value = graphInput(x);
       form.requestSubmit();
     } else if (bound === null) {
       bound = x;
-      form.elements.namedItem('Lower bound').value = display(x);
+      form.elements.namedItem('Lower bound').value = graphInput(x);
       boundPrompt();
       drawMarker();
     } else {
       const low = Math.min(bound, x), high = Math.max(bound, x);
       if (low === high) { setStatus('Select two distinct bounds.'); return; }
-      form.elements.namedItem('Lower bound').value = display(low);
-      form.elements.namedItem('Upper bound').value = display(high);
+      form.elements.namedItem('Lower bound').value = graphInput(low);
+      form.elements.namedItem('Upper bound').value = graphInput(high);
       form.requestSubmit();
     }
   }
@@ -934,7 +940,7 @@ export function createGraphWorkspace(host, onChange) {
         const point = graphPosition(event);
         snap = snapPoint(point);
         hover = snap?.x ?? point.x;
-        setStatus(snap ? snap.title + ' · (' + display(snap.x) + ', ' + display(snap.y) + ')' : 'x = ' + display(hover));
+        setStatus(snap ? snap.title + ' · ' + coordinate(snap) : 'x = ' + display(hover));
         drawMarker();
       });
     }

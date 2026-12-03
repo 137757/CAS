@@ -715,6 +715,7 @@ function named(action) {
     case 'settings': {
       closeMenu();
       const form = $('settings-form');
+      form.reset();
       for (const [key, value] of Object.entries(state.document.settings)) {
         if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
       }
@@ -1072,6 +1073,7 @@ $('settings-form').addEventListener('submit', event => {
   if (event.submitter?.value !== 'apply') return;
   const settings = { ...state.document.settings, ...Object.fromEntries(new FormData(event.target)) };
   settings.digits = Number(settings.digits);
+  settings.graphDecimals = Number(settings.graphDecimals);
   if (state.pending) {
     stopWorker();
     dispatch({ type: 'cancel' });
