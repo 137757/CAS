@@ -36,7 +36,7 @@ export function mathDisplay(value, digits, settings = null, variables) {
       case 'exact': {
         const base = item.base ?? (item.d === '1' && settings?.base === 'binary' ? 2 : item.d === '1' && settings?.base === 'hex' ? 16 : 10);
         if (item.d === '1' && (base === 2 || base === 16)) return node('mn', format(item, digits, 0, false, settings));
-        if (item.display === 'dms') return node('mn', format(item, digits, 0, false, settings));
+        if (item.display === 'dms' || item.display === 'deg') return node('mn', format(item, digits, 0, false, settings));
         if (item.d !== '1') {
           const fraction = node('mfrac', node('mn', item.n.replace(/^-/, '')), node('mn', item.d));
           if (!item.n.startsWith('-')) return fraction;

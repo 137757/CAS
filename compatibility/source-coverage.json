@@ -3,7 +3,7 @@
   "denominator": null,
   "reason": "This ledger covers reviewed topics and mapped slices. Full PDF and eGuide leaf census remains outstanding.",
   "featureCounts": {
-    "implemented": 63,
+    "implemented": 73,
     "discovered": 16,
     "not_applicable": 2,
     "blocked": 3
@@ -33,7 +33,16 @@
         "methods.calculus",
         "methods.sampling",
         "data.regression",
-        "data.sheet-statistics"
+        "data.sheet-statistics",
+        "command.sign",
+        "command.ipart",
+        "command.fpart",
+        "command.int",
+        "command.mod",
+        "command.real",
+        "command.imag",
+        "command.conj",
+        "command.angle"
       ],
       "exhaustive": false
     },
@@ -66,6 +75,7 @@
       "id": "cas-eg",
       "mappedTopics": [
         "math.precedence",
+        "math.postfix",
         "math.symbols",
         "math.errors",
         "command.abs",

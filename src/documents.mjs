@@ -44,11 +44,11 @@ function validateValue(value, depth = 0) {
       if (typeof value.n !== 'string' || typeof value.d !== 'string' ||
           !/^-?(0|[1-9]\d{0,299})$/.test(value.n) || !/^[1-9]\d{0,299}$/.test(value.d)) fail();
       if (value.base !== undefined && ![2, 10, 16].includes(value.base)) fail();
-      if (value.display !== undefined && value.display !== 'dms') fail();
+      if (value.display !== undefined && !['dms', 'deg'].includes(value.display)) fail();
       break;
     case 'approximate':
       if (!Number.isFinite(value.value)) fail();
-      if (value.display !== undefined && value.display !== 'dms') fail();
+      if (value.display !== undefined && !['dms', 'deg'].includes(value.display)) fail();
       break;
     case 'symbol': if (!name(value.name)) fail(); break;
     case 'constant': if (!['pi', 'e', 'i', 'infinity'].includes(value.name)) fail(); break;

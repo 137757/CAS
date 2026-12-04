@@ -47,6 +47,7 @@ test('Methods probability signatures include inclusive integer bounds, lists and
 
 test('Methods calculus uses symbolic and numeric paths and supports constraints', () => {
   assert.equal(show('d(x^3,x)'), '3*x^2');
+  assert.equal(show('d(ln(abs(x)),x)'), '1/x');
   assert.equal(show('d(x^3,x)|x=2'), '12');
   assert.equal(show('d(x^3,x,2)'), '6*x');
   near(real(result('nDerivative(sin(x),x=pi/3)')), 0.5);

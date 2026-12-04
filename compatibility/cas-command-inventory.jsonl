@@ -363,7 +363,7 @@
 {"id":"cas64.operator.elementwise-multiply","name":".•","kind":"operator","section":"symbols","printedPage":216,"pdfPageIndex":219,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.elementwise-power","name":".^","kind":"operator","section":"symbols","printedPage":216,"pdfPageIndex":219,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.elementwise-divide","name":".⁄","kind":"operator","section":"symbols","printedPage":216,"pdfPageIndex":219,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.operator.percent","name":"%","kind":"operator","section":"symbols","printedPage":217,"pdfPageIndex":220,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.operator.percent","name":"%","kind":"operator","section":"symbols","printedPage":217,"pdfPageIndex":220,"status":"implemented","tests":["tests/calculator.test.mjs"],"dependencies":[]}
 {"id":"cas64.operator.equal","name":"=","kind":"operator","section":"symbols","printedPage":217,"pdfPageIndex":220,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.negate","name":"unary−","kind":"operator","section":"symbols","printedPage":217,"pdfPageIndex":220,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.not-equal","name":"≠","kind":"operator","section":"symbols","printedPage":218,"pdfPageIndex":221,"status":"discovered","tests":[],"dependencies":[]}
@@ -373,7 +373,7 @@
 {"id":"cas64.operator.greater-equal","name":"≥","kind":"operator","section":"symbols","printedPage":220,"pdfPageIndex":223,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.implies","name":"⇒","kind":"operator","section":"symbols","printedPage":221,"pdfPageIndex":224,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.equivalent","name":"⇔","kind":"operator","section":"symbols","printedPage":221,"pdfPageIndex":224,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.operator.factorial","name":"!","kind":"operator","section":"symbols","printedPage":222,"pdfPageIndex":225,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.operator.factorial","name":"!","kind":"operator","section":"symbols","printedPage":222,"pdfPageIndex":225,"status":"implemented","tests":["tests/calculator.test.mjs"],"dependencies":[]}
 {"id":"cas64.operator.append","name":"&","kind":"operator","section":"symbols","printedPage":222,"pdfPageIndex":225,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.function.d","name":"d","kind":"function","section":"symbols","printedPage":222,"pdfPageIndex":225,"status":"implemented","tests":["tests/methods.test.mjs"],"dependencies":[]}
 {"id":"cas64.function.integral","name":"∫","kind":"function","section":"symbols","printedPage":223,"pdfPageIndex":226,"status":"implemented","tests":["tests/methods.test.mjs"],"dependencies":[]}
@@ -386,11 +386,11 @@
 {"id":"cas64.operator.scientific-notation","name":"E","kind":"operator","section":"symbols","printedPage":228,"pdfPageIndex":231,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.gradian","name":"ᵍ","kind":"operator","section":"symbols","printedPage":228,"pdfPageIndex":231,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.radian","name":"ʳ","kind":"operator","section":"symbols","printedPage":229,"pdfPageIndex":232,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.operator.degree","name":"°","kind":"operator","section":"symbols","printedPage":230,"pdfPageIndex":233,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.operator.degree","name":"°","kind":"operator","section":"symbols","printedPage":230,"pdfPageIndex":233,"status":"implemented","tests":["tests/calculator.test.mjs","tests/session.test.mjs"],"dependencies":[]}
 {"id":"cas64.operator.angle","name":"∠","kind":"operator","section":"symbols","printedPage":230,"pdfPageIndex":233,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.degrees-minutes-seconds","name":"dms","kind":"operator","section":"symbols","printedPage":230,"pdfPageIndex":233,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.void","name":"_","kind":"operator","section":"symbols","printedPage":231,"pdfPageIndex":234,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.operator.prime","name":"′","kind":"operator","section":"symbols","printedPage":231,"pdfPageIndex":234,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.operator.prime","name":"′","kind":"operator","section":"symbols","printedPage":231,"pdfPageIndex":234,"status":"blocked","tests":[],"dependencies":[]}
 {"id":"cas64.operator.unit-prefix","name":"_unit","kind":"operator","section":"symbols","printedPage":232,"pdfPageIndex":235,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.convert","name":"►","kind":"operator","section":"symbols","printedPage":232,"pdfPageIndex":235,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.reciprocal","name":"^⁻¹","kind":"operator","section":"symbols","printedPage":233,"pdfPageIndex":236,"status":"discovered","tests":[],"dependencies":[]}

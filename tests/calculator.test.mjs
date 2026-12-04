@@ -83,9 +83,55 @@ test('calculation is transactional, bounded and never looks up object prototypes
   assert.throws(() => text('1'.repeat(2049)), /characters/);
 });
 
+test('binary and hexadecimal literals evaluate with their signed 64-bit ranges', () => {
+  assert.equal(text('0b1010'), '0b1010');
+  assert.equal(text('0hFF'), '0hFF');
+  assert.equal(text('0hFF + 1'), '256');
+  assert.equal(text('0b1111111111111111111111111111111111111111111111111111111111111111'),
+    '0b1111111111111111111111111111111111111111111111111111111111111111');
+  assert.equal(text('0h7FFFFFFFFFFFFFFF'), '0h7FFFFFFFFFFFFFFF');
+});
+
+test('postfix operators and exact rational powers use their mathematical values', () => {
+  assert.equal(text('5%'), '1/20');
+  assert.equal(text('50%'), '1/2');
+  assert.equal(text('30°'), '30°');
+  assert.equal(text('1.5°'), '1.5°');
+  assert.equal(text('1°30′0″'), '1°30′0″');
+  assert.equal(text('-1°30′'), '-1°30′0″');
+  assert.equal(text('sin(30°)'), '1/2');
+  assert.equal(text('cos(90°)'), '0');
+  assert.equal(text('csc(30°)'), '2');
+  assert.equal(text('sin(30)', { settings: { angle: 'degree' } }), '1/2');
+  assert.ok(Math.abs(value('sin(1.5°)').value - Math.sin(1.5 * Math.PI / 180)) < 1e-14);
+  assert.equal(text('(-8)^(1/3)'), '-2');
+  assert.equal(text('(-8)^(2/3)'), '4');
+  assert.equal(text('(-32)^(2/5)'), '4');
+  assert.equal(format({ type: 'exact', n: '599999999', d: '600000000', display: 'dms' }, 6), '1°0′0″');
+  assert.throws(() => text("f'(x)"), /Prime notation/);
+  assert.throws(() => text('1°60′'), /less than 60/);
+});
+
 test('recalled integer approximations keep their numerical type', () => {
   const result = value('round(2.4)');
   const recalled = format(result, 17, 0, true);
   assert.equal(recalled, '2.');
   assert.deepEqual(value(recalled), result);
+});
+
+test('antiderivatives keep exact coefficients and combine like terms', () => {
+  assert.equal(text('integral(cos(x),x)'), 'sin(x)');
+  assert.equal(text('integral(2*cos(x),x)'), '2*sin(x)');
+  assert.equal(text('integral(sin(2x),x)'), '(-1/2)*cos(2*x)');
+  assert.equal(text('integral(3x^2,x)'), 'x^3');
+  assert.equal(text('pi-pi/6'), '(5/6)*pi');
+  assert.equal(text('x+x'), '2*x');
+  assert.equal(text('x-x'), '0');
+  assert.equal(text('3*(x/3)'), 'x');
+});
+
+test('coefficients and bare like terms combine into one coefficient', () => {
+  assert.equal(text('3*x/2+2*x/2'), '(5/2)*x');
+  assert.equal(text('pi/2-pi/3'), '(1/6)*pi');
+  assert.equal(text('x/2-x/3'), '(1/6)*x');
 });

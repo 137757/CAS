@@ -43,12 +43,22 @@ export function arithmetic(op, left, right) {
     case '/': return exact(a * d, b * c);
     case '^':
       if (d !== 1n) {
+        if (c === 0n) return exact(1n);
         // Check exact rational root when base is rational and exponent is p/q.
-        if (a >= 0n && d > 0n && d <= 64n && c >= -256n && c <= 256n) {
-          const rn = exactNthRoot(a, d), rd = exactNthRoot(b, d);
-          if (rn !== null && rd !== null) {
-            if (!rn && c < 0n) throw new RangeError('Division by zero.');
-            return c < 0n ? exact(rd ** -c, rn ** -c) : exact(rn ** c, rd ** c);
+        if (d > 0n && d <= 64n && c >= -256n && c <= 256n) {
+          if (a >= 0n) {
+            const rn = exactNthRoot(a, d), rd = exactNthRoot(b, d);
+            if (rn !== null && rd !== null) {
+              if (!rn && c < 0n) throw new RangeError('Division by zero.');
+              return c < 0n ? exact(rd ** -c, rn ** -c) : exact(rn ** c, rd ** c);
+            }
+          } else if (d % 2n === 1n) {
+            // A negative base has a real root only for an odd denominator.
+            const rn = exactNthRoot(-a, d), rd = exactNthRoot(b, d);
+            if (rn !== null && rd !== null) {
+              const magnitude = c < 0n ? exact(rd ** -c, rn ** -c) : exact(rn ** c, rd ** c);
+              return c % 2n === 0n ? magnitude : exact(-BigInt(magnitude.n), BigInt(magnitude.d));
+            }
           }
         }
         return null;

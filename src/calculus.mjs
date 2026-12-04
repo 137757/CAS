@@ -130,7 +130,12 @@ export function diffExpr(expr, varName, order = 1, settings = {}) {
       let outer;
       switch (fn) {
         case 'sqrt': outer = combine('/', oneVal, combine('*', twoVal, node)); break;
-        case 'ln': outer = combine('/', oneVal, u); break;
+        case 'ln':
+          if (u.type === 'function' && u.name === 'abs' && u.args.length === 1) {
+            return simplifySymbolic(combine('/', d1(u.args[0]), u.args[0]));
+          }
+          outer = combine('/', oneVal, u);
+          break;
         case 'log': {
           const base = node.args[1] ?? exact(10n);
           outer = combine('/', oneVal, combine('*', u, fnNode('ln', base)));
@@ -353,7 +358,8 @@ export function antiderivative(expr, varName, settings = {}) {
       const lin = matchLinear(arg, varName);
       if (!lin || zero(lin.a)) return null;
       const invA = combine('/', oneVal, lin.a);
-      const scaleInv = settings.angle === 'radian' ? invA : combine('/', invA, approximate(radScale));
+      const scaleInv = settings.angle === 'degree' || settings.angle === 'gradian'
+        ? combine('/', invA, approximate(radScale)) : invA;
       switch (node.name) {
         case 'sin': return simplifySymbolic(combine('*', neg(scaleInv), { type: 'function', name: 'cos', args: [arg] }));
         case 'cos': return simplifySymbolic(combine('*', scaleInv, { type: 'function', name: 'sin', args: [arg] }));

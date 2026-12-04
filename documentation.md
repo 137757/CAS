@@ -1097,6 +1097,8 @@ The **Number domain** setting has three values:
 
 Do not infer that `domain` or general real arithmetic becomes complex merely because the setting says Polar. Check the operation's supported path. This is an explicit current difference.
 
+`real(z)`, `imag(z)`, `conj(z)`, `angle(z)`, and `abs(z)` operate on the complex representation the evaluator already builds from `x+y*i`. `angle` recognizes exact multiples of 90° and the 45° diagonals, returning `(1/4)*pi` for `angle(1+i)` and `(-1/2)*pi` for `angle(-i)`; other exact inputs return an approximate angle. Lists and matrices are mapped elementwise. The Number → Complex Number Tools menu entry remains disabled because that submenu's target-build layout has not been verified, so enter the functions by typing or through the Catalog.
+
 ### 8.5 Display precision
 
 Approximate values are formatted with **Significant digits** (1–15, default 12). Graph surfaces use the separate **Graph decimal places** (0–15, default 3). Exact rational values display as fractions, not as rounded decimals, regardless of the significant-digit setting.
@@ -1116,7 +1118,7 @@ Graph decimal places affects graph labels and measurement summaries, not the cal
 
 ### 8.6 Additional stored settings
 
-The document schema also knows `expFormat`, `vectorFormat`, `base`, and `unitSystem`. These are persisted fields used by value-formatting paths and document validation, but the current Settings dialog does not expose controls for them. Do not assume the UI can switch number bases or vector formatting. The active interface supports decimal display; units and conversion operators are not implemented in `calculate()` even though some unit/conversion tokens can be parsed.
+The document schema also knows `expFormat`, `vectorFormat`, `base`, and `unitSystem`. These are persisted fields used by value-formatting paths and document validation, but the current Settings dialog does not expose controls for them. Do not assume the UI can switch display bases or vector formatting. Literals typed as `0h…` or `0b…` retain their own base, but ordinary integer results display in decimal. Units and conversion operators are not implemented in `calculate()` even though some unit/conversion tokens can be parsed.
 
 ### 8.7 Status line and error display
 
@@ -1173,9 +1175,9 @@ solve(x^2=4,x)|0≤x≤3
 
 `and` and `or` combine Boolean conditions and are used in equation-system entry. `not` is available as a unary logical/bitwise command. The parser recognizes additional logical and implication operators, but they are not all supported for ordinary Boolean evaluation; do not assume that recognition implies execution.
 
-Factorial is postfix `!`, and transpose is postfix `ᵀ`. Dotted list and matrix operators are available for element-by-element operations, including `.+`, `.-`, `.*`, `./`, and `.^` in supported contexts. `&` concatenates two strings.
+Factorial is postfix `!`, transpose is postfix `ᵀ`, percent is postfix `%` (a value divided by 100), and a degree measure is postfix `°`. Degrees, minutes and seconds use `1°30′0″`; trigonometric functions treat degree-marked values as degrees regardless of the angle setting. The `rad` and `grad` unit suffixes and prime derivative notation are not evaluated and raise explicit errors instead of being read as factorials. Dotted list and matrix operators are available for element-by-element operations, including `.+`, `.-`, `.*`, `./`, and `.^` in supported contexts. `&` concatenates two strings.
 
-The visible keypad `%` key has a secondary function in the interface; it should not be confused with Python's modulo operator. In Calculator, postfix percent currently follows the evaluator's postfix implementation and is not a conventional “divide by 100” operator. Use explicit division by 100 for school percentage calculations.
+The visible keypad `%` key has a secondary function in the interface; it should not be confused with Python's modulo operator. In Calculator, postfix percent divides by 100, so `50%` is `1/2` and `5%` is `1/20`. The Python page uses `%` for modulo independently.
 
 ### 9.4 Grouping, lists, matrices, and strings
 
@@ -1229,7 +1231,7 @@ Some solver and optimization calls accept a bounded condition using a chained in
 
 ### 9.8 Parsed does not mean implemented
 
-The lexer recognizes a larger vocabulary than the evaluator supports. Examples include some program statements, storage/conversion syntax, base literals, and unit tokens. In unsupported cases, the parser can produce a valid syntax tree that then fails during evaluation. Unit conversion operators and base conversions are not functional Calculator features in this release. See Chapter 21 for reliable boundaries and Chapter 25 for broader scope.
+The lexer recognizes a larger vocabulary than the evaluator supports. Examples include some program statements, storage/conversion syntax, and unit tokens. In unsupported cases, the parser can produce a valid syntax tree that then fails during evaluation. Unit conversion operators and base-conversion operators are not functional Calculator features in this release. Binary and hexadecimal integer literals do evaluate through their `0b` and `0h` prefixes. See Chapter 21 for reliable boundaries and Chapter 25 for broader scope.
 
 ## 10. Complete command reference
 
@@ -1239,11 +1241,20 @@ This chapter documents the registered Calculator command surface and the support
 
 | Command | Arguments | Behaviour |
 | --- | --- | --- |
-| `abs(x)` | 1 | Absolute value. |
+| `abs(x)` | 1 | Absolute value; a complex value returns its modulus, so `abs(3+4i)` is `5`. |
 | `approx(x)` | 1 | Convert a supported exact or symbolic value to an approximation. |
 | `ceiling(x)` | 1 | Least integer not below `x`. |
 | `floor(x)` | 1 | Greatest integer not above `x`. |
 | `round(x[,places])` | 1 or 2 | Numeric rounding; `places` is from 0 to 12. |
+| `sign(x)` | 1 | `-1`, `0`, or `1` for a numeric argument. |
+| `iPart(x)` | 1 | Integer part, truncated toward zero. |
+| `fPart(x)` | 1 | Fractional part left after `iPart`; `fPart(-2.5)` is `-0.5`. |
+| `int(x)` | 1 | Greatest integer not above `x`; `int(-2.5)` is `-3`. |
+| `mod(a,b)` | 2 | Remainder with the sign of the divisor; a zero divisor is rejected. |
+| `real(z)` | 1 | Real part of a supported complex value; a real expression is returned unchanged. |
+| `imag(z)` | 1 | Imaginary part of a supported complex value; a real expression gives `0`. |
+| `conj(z)` | 1 | Complex conjugate. |
+| `angle(z)` | 1 | Argument of a supported complex value in the current angle mode. |
 | `sqrt(x)` | 1 | Square root, with negative input supported only in the rectangular-complex path. |
 | `root(x[,n])` | 1 or 2 | Square root when `n` is omitted; otherwise the `n`th root, with integer index 1–64. |
 | `exp(x)` | 1 | Exponential function `e^x`. |
@@ -1486,9 +1497,12 @@ solve(sqrt(x)=2,x)          → x=4
 solve(abs(x-1)=2,x)         → x=-1 or x=3
 solve(2^x=8,x)              → x=3
 solve(2^x=3,x)              → x=log(3,2)
+solve(abs(x)=x,x)           → x≥0
+solve(abs(x)=x^2,x)         → x=-1 or x=0 or x=1
+solve(abs(x)<3,x)           → x>-3 and x<3
 ```
 
-Elementary inversion covers selected arithmetic transformations, logarithms, exponentials, square roots, absolute values, and trigonometric forms. Periodic trigonometric solutions use an integer parameter such as `n1`. A supported bounded inequality can reduce these branches to a finite interval.
+Elementary inversion covers selected arithmetic transformations, logarithms, exponentials, square roots, absolute values, and trigonometric forms. Periodic trigonometric solutions use an integer parameter such as `n1`. A supported bounded inequality can reduce these branches to a finite interval. An absolute-value equation with one absolute term is squared and filtered against the sign requirement; absolute-value inequalities with a constant comparison bound are split into the corresponding interval or union. Nested absolute values and inequalities whose comparison bound contains the variable remain open and can fall back to a flagged numerical candidate.
 
 The solver is not a general assumption-based algebra system. If coefficients contain unknown parameters, the equation may be returned unchanged. Some exact polynomial roots are returned in forms such as `sqrt(8)/2` rather than a conventional simplified radical.
 
@@ -2036,11 +2050,15 @@ The following are specifically known and should not be hidden:
 - `sin(30)` remains symbolic in radian mode and is `1/2` in degree mode.
 - `polyRoots(x^3-1,x)` returns the real root `{1}`; `cPolyRoots` includes the complex pair.
 - `fMax(x^2,x)` without a bounded interval may return `false`.
-- `completeSquare(x^2+4x+1,x)` displays `(x+2)^2+-3`.
+- `integral(x^-2,x)` displays `-x^(-1)` rather than a single reciprocal fraction.
+- `solve(sin(x)^2=1/4,x)` returns four half-turn families instead of collapsing them to one period, so the solution set is complete but longer than the reference form.
+- `angle(1+i)` returns `(1/4)*pi`; exact angles are recognized only on the axes and 45° diagonals, while other exact inputs return an approximation.
 - `dim([1,2;3,4])` returns `{2,2}`.
-- General list indexing, parser-recognized units, unit conversion, and base conversion are not reliable implemented operations.
+- General list indexing, parser-recognized units, unit-conversion operators, and display-base conversion are not reliable implemented operations. The 64-bit `0b` and `0h` integer literals evaluate and retain their written base.
 - Complex setting `polar` does not provide all complex arithmetic; `sqrt(-4)` requires the rectangular complex path.
 - Program control constructs recognized by the parser are not Calculator execution features.
+- Nested absolute values such as `abs(abs(x))` are not resolved. Absolute inequalities whose other side contains the variable are not resolved, and equations with more than one independent absolute term can still use the numerical fallback.
+- The `rad` and `grad` unit suffixes are rejected. Use the angle setting or plain radians; prime notation such as `f'(x)` is rejected in favour of `d(f(x),x)`.
 
 The exact output spelling of these examples is an implementation observation, not a claim that the same result formatting matches another calculator.
 
