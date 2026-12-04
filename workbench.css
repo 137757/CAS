@@ -161,7 +161,7 @@ math { font-family: var(--math-font); }
 
 dialog { color: inherit; width: min(calc(100vw - 24px), 400px); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
 dialog::backdrop { background: #23333c80; }
-dialog form, #distribution-fields { display: grid; gap: 9px; }
+dialog form, #distribution-fields, .distribution-arguments { display: grid; gap: 9px; }
 dialog header { display: flex; align-items: center; justify-content: space-between; }
 dialog h2 { font-size: 16px; margin: 0; }
 dialog input, dialog select, #graph-tool input, #graph-tool select { min-width: 0; border: 1px solid var(--border); border-radius: 4px; padding: 6px 7px; }
@@ -376,3 +376,10 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 #sheet-page dialog label { display: flex; justify-content: space-between; gap: 16px; }
 
 #data-page > output:empty { display: none; }
+.plot-zoom-box { fill: #5c87c326; stroke: #456da1; stroke-dasharray: 5 3; pointer-events: none; }
+.plot-grid-line { stroke: #d8dfe6; stroke-width: 1; pointer-events: none; }
+.plot-grid-dot { fill: #b3c0cd; pointer-events: none; }
+#graph-expressions[hidden] { display: none; }
+.plot-inequality-region { fill-opacity: .17; pointer-events: none; }
+.plot-inequality-open { stroke-dasharray: 5 4; }
+.plot-curve-hidden { stroke-opacity: .35; stroke-dasharray: 4 4; }

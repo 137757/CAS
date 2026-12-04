@@ -1,5 +1,5 @@
 import { dataModel } from './data.mjs';
-import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphRelation, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
 import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from './editor.mjs';
@@ -46,7 +46,8 @@ export function createGraphWorkspace(host, onChange) {
   let focusedRow = 0, bound = null, hover = null;
   let spellingReview;
   let drag = null, panFrame = 0, hoverFrame = 0, wheelFrame = 0, wheelWindow = null, status = '';
-  const boundedMode = () => toolMode && !['window', 'trace', 'slope'].includes(toolMode);
+  let boxCorner = null, boxEnd = null;
+  const boundedMode = () => toolMode && !['window', 'trace', 'slope', 'box', 'visibility'].includes(toolMode);
   function setPrompt(text) {
     prompt.textContent = text;
     prompt.hidden = !text;
@@ -65,7 +66,13 @@ export function createGraphWorkspace(host, onChange) {
   function drawMarker() {
     plot.querySelectorAll('.plot-marker').forEach(item => item.remove());
     const { x, y } = scale();
+    if (boxCorner && boxEnd) {
+      const left = x(boxCorner.x), right = x(boxEnd.x), top = y(boxCorner.y), bottom = y(boxEnd.y);
+      plot.append(svg('rect', { x: Math.min(left, right), y: Math.min(top, bottom),
+        width: Math.abs(left - right), height: Math.abs(top - bottom), class: 'plot-marker plot-zoom-box' }));
+    }
     for (const item of results) {
+      if (item.functions?.some(index => data.hiddenCurves?.includes(index))) continue;
       const shading = item.shading;
       if (!shading) continue;
       const segments = [];
@@ -95,6 +102,7 @@ export function createGraphWorkspace(host, onChange) {
     if (hover !== null) vertical(hover, 'plot-crosshair');
     if (snap) plot.append(svg('circle', { cx: x(snap.x), cy: y(snap.y), r: 5, class: 'plot-marker plot-snap' }));
     for (const item of traceMarker ? [...results, { marker: traceMarker }] : results) {
+      if (item.functions?.some(index => data.hiddenCurves?.includes(index))) continue;
       const marker = item.marker ?? item.labelAnchor;
       if (!marker || !Number.isFinite(marker.y)) continue;
       const px = x(marker.x), py = y(marker.y);
@@ -150,7 +158,10 @@ export function createGraphWorkspace(host, onChange) {
     compileErrors = [];
     for (const [index, source] of data.expressions.entries()) {
       if (!source.trim()) continue;
-      try { compiled.push({ index, fn: graphFunction(source, scope, settings), source }); }
+      try {
+        const { boundary, relation } = graphRelation(source);
+        compiled.push({ index, fn: graphFunction(boundary, scope, settings), source, relation });
+      }
       catch (error) { compileErrors.push('f' + (index + 1) + ' · ' + error.message); }
     }
   }
@@ -206,38 +217,53 @@ export function createGraphWorkspace(host, onChange) {
       node.textContent = value;
       plot.append(node);
     };
-    line(0, axisY, width - 5, axisY);
-    line(axisX, height, axisX, 5);
-    plot.append(svg('path', { d: `M${width - 5},${axisY} l-7,-3 v6 Z M${axisX},5 l-3,7 h6 Z`, class: 'plot-axis-tip' }));
-    const tickDensity = pixels => Math.min(30, Math.max(8, Math.round(pixels / 25)));
-    for (const tick of ticks(xMin, xMax, tickDensity(width))) {
-      const px = x(tick);
-      if (px > 5 && px < width - 14) line(px, axisY - 2, px, axisY + 2);
+    if (data.grid && data.grid !== 'none') {
+      const xs = ticks(xMin, xMax), ys = ticks(yMin, yMax);
+      if (data.grid === 'lined') {
+        for (const tick of xs) plot.append(svg('line', { x1: x(tick), x2: x(tick), y1: 0, y2: height, class: 'plot-grid-line' }));
+        for (const tick of ys) plot.append(svg('line', { x1: 0, x2: width, y1: y(tick), y2: y(tick), class: 'plot-grid-line' }));
+      } else {
+        for (const xt of xs) for (const yt of ys) plot.append(svg('circle', { cx: x(xt), cy: y(yt), r: 1, class: 'plot-grid-dot' }));
+      }
     }
-    for (const tick of ticks(yMin, yMax, tickDensity(height))) {
-      const py = y(tick);
-      if (py > 14 && py < height - 5) line(axisX - 2, py, axisX + 2, py);
+    if (!data.axesHidden) {
+      line(0, axisY, width - 5, axisY);
+      line(axisX, height, axisX, 5);
+      plot.append(svg('path', { d: `M${width - 5},${axisY} l-7,-3 v6 Z M${axisX},5 l-3,7 h6 Z`, class: 'plot-axis-tip' }));
+      const tickDensity = pixels => Math.min(30, Math.max(8, Math.round(pixels / 25)));
+      for (const tick of ticks(xMin, xMax, tickDensity(width))) {
+        const px = x(tick);
+        if (px > 5 && px < width - 14) line(px, axisY - 2, px, axisY + 2);
+      }
+      for (const tick of ticks(yMin, yMax, tickDensity(height))) {
+        const py = y(tick);
+        if (py > 14 && py < height - 5) line(axisX - 2, py, axisX + 2, py);
+      }
+      for (const tick of ticks(xMin, xMax)) {
+        const px = x(tick);
+        if (!tick || px < 25 || px > width - 30 || Math.abs(px - axisX) < 16) continue;
+        line(px, axisY - 3, px, axisY + 3);
+        label(px, axisY + (axisY > height - 22 ? -7 : 16), display(tick), 'middle');
+      }
+      for (const tick of ticks(yMin, yMax)) {
+        const py = y(tick);
+        if (!tick || py < 22 || py > height - 10 || Math.abs(py - axisY) < 13) continue;
+        line(axisX - 3, py, axisX + 3, py);
+        const useLeft = axisX > width - 38;
+        label(axisX + (useLeft ? -7 : 7), py + 4, display(tick), useLeft ? 'end' : 'start');
+      }
+      label(width - 10, axisY + (axisY < 19 ? 16 : -7), 'x', 'end', true);
+      label(axisX + (axisX > width - 20 ? -7 : 7), 15, 'y', axisX > width - 20 ? 'end' : 'start', true);
     }
-    for (const tick of ticks(xMin, xMax)) {
-      const px = x(tick);
-      if (!tick || px < 25 || px > width - 30 || Math.abs(px - axisX) < 16) continue;
-      line(px, axisY - 3, px, axisY + 3);
-      label(px, axisY + (axisY > height - 22 ? -7 : 16), display(tick), 'middle');
-    }
-    for (const tick of ticks(yMin, yMax)) {
-      const py = y(tick);
-      if (!tick || py < 22 || py > height - 10 || Math.abs(py - axisY) < 13) continue;
-      line(axisX - 3, py, axisX + 3, py);
-      const useLeft = axisX > width - 38;
-      label(axisX + (useLeft ? -7 : 7), py + 4, display(tick), useLeft ? 'end' : 'start');
-    }
-    label(width - 10, axisY + (axisY < 19 ? 16 : -7), 'x', 'end', true);
-    label(axisX + (axisX > width - 20 ? -7 : 7), 15, 'y', axisX > width - 20 ? 'end' : 'start', true);
     curves = [];
     const errors = [...compileErrors], outside = [];
-    for (const { index, source, fn } of compiled) {
+    for (const { index, source, fn, relation } of compiled) {
+      const hidden = data.hiddenCurves?.includes(index);
+      if (hidden && toolMode !== 'visibility') continue;
       try {
         let path = '', previous;
+        const shadeSegments = [];
+        let segment;
         const samples = sampleGraph(fn, xMin, xMax, 480);
         for (const point of samples) {
           const coordinate = x(point.x).toFixed(1) + ' ' + Math.max(-height, Math.min(height * 2, y(point.y))).toFixed(1);
@@ -250,6 +276,11 @@ export function createGraphWorkspace(host, onChange) {
                 Math.abs(middle - expected) < Math.abs(point.y - previous.y) * 0.35;
             }
             path += (continuous ? 'L' : 'M') + coordinate;
+            if (relation) {
+              const px = x(point.x), py = y(point.y);
+              if (!continuous || !segment) { segment = []; shadeSegments.push(segment); }
+              segment.push([px, Math.max(0, Math.min(height, py))]);
+            }
           }
           previous = point;
         }
@@ -259,21 +290,31 @@ export function createGraphWorkspace(host, onChange) {
         }
         const values = samples.filter(point => Number.isFinite(point.y));
         if (values.every(point => point.y > yMax) || values.every(point => point.y < yMin)) outside.push('f' + (index + 1));
-        plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index, class: 'plot-curve' }));
+        if (relation && !hidden) {
+          const edge = ['>', '≥'].includes(relation) ? 0 : height;
+          const region = shadeSegments.filter(points => points.length > 1).map(points =>
+            'M' + points.map(pair => pair.join(' ')).join('L') +
+            'L' + points.at(-1)[0] + ' ' + edge + 'L' + points[0][0] + ' ' + edge + 'Z').join('');
+          if (region) plot.append(svg('path', { d: region, fill: colors[index], class: 'plot-inequality-region' }));
+        }
+        plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index,
+          class: 'plot-curve' + (hidden ? ' plot-curve-hidden' : '') +
+            (['<', '>'].includes(relation) ? ' plot-inequality-open' : '') }));
         const desired = width * (index % 2 === 0 ? 0.68 : 0.36);
         const visible = samples.filter(point => Number.isFinite(point.y) && y(point.y) > 32 && y(point.y) < height - 30 &&
           x(point.x) > 35 && x(point.x) < width - 125);
         const near = visible.reduce((best, point) => !best || Math.abs(x(point.x) - desired) < Math.abs(x(best.x) - desired) ? point : best, null);
-        if (near) {
+        if (near && !hidden) {
           const curveLabel = svg('foreignObject', { x: x(near.x) + 9, y: y(near.y) - 25, width: 180, height: 55,
             class: 'plot-curve-label' });
           const label = document.createElement('div');
           label.style.color = colors[index];
-          label.append(spatialExpression('f_' + (index + 1) + '(x)' + (source.length <= 14 ? ' = ' + source : ''), -1, -1, displayVariables));
+          const text = relation ? source : 'f_' + (index + 1) + '(x)' + (source.length <= 14 ? ' = ' + source : '');
+          label.append(spatialExpression(text, -1, -1, displayVariables));
           curveLabel.append(label);
           plot.append(curveLabel);
         }
-        curves.push({ index, fn, samples });
+        if (!relation && !hidden) curves.push({ index, fn, samples });
       } catch (error) {
         errors.push('f' + (index + 1) + ' · ' + error.message);
       }
@@ -553,7 +594,7 @@ export function createGraphWorkspace(host, onChange) {
     if (createSliders.returnValue !== 'apply') focus();
   });
 
-  function focus() { selected()?.focus({ preventScroll: true }); }
+  function focus() { (expressions.hidden ? plot : selected())?.focus({ preventScroll: true }); }
   function insert(text, offset = text.length) {
     const input = selected();
     const start = input.selectionStart, end = input.selectionEnd;
@@ -584,7 +625,9 @@ export function createGraphWorkspace(host, onChange) {
     }
     if (sliders !== data.sliders || normalized.some((value, i) => value !== data.expressions[i]) ||
         normalized.length !== data.expressions.length) {
-      onChange({ ...data, expressions: normalized, ...(sliders ? { sliders } : {}) });
+      const hiddenCurves = data.hiddenCurves?.filter(index => normalized[index]);
+      onChange({ ...data, expressions: normalized, ...(hiddenCurves ? { hiddenCurves } : {}),
+        ...(sliders ? { sliders } : {}) });
     } else drawPlot();
   }
 
@@ -674,6 +717,7 @@ export function createGraphWorkspace(host, onChange) {
     }
     resultsByPage.set(graph, results);
     data = graph;
+    expressions.hidden = Boolean(graph.entryHidden);
     active = pageId;
     variables = currentVariables;
     if (!preserve) {
@@ -695,7 +739,7 @@ export function createGraphWorkspace(host, onChange) {
     if (switched || structure || precisionChanged) drawSliders();
     if (!preserve) compileCurves();
     drawPlot(preserve);
-    if (!preserve && toolMode && toolMode !== 'window') openTool(toolMode);
+    if (!preserve && toolMode && !['window', 'box', 'visibility'].includes(toolMode)) openTool(toolMode);
   }
 
   const field = (form, name, value, type = 'number') => {
@@ -721,14 +765,16 @@ export function createGraphWorkspace(host, onChange) {
     return control;
   };
   function closeTool() {
+    const wasVisibility = toolMode === 'visibility';
     toolMode = '';
-    bound = hover = snap = traceMarker = null;
+    bound = hover = snap = traceMarker = boxCorner = boxEnd = null;
     curveStep = 0;
     analysisCurves = [];
     highlightCurves();
     tool.replaceChildren();
     tool.hidden = true;
     setPrompt('');
+    if (wasVisibility) drawPlot(true);
   }
 
   function highlightCurves() {
@@ -791,6 +837,19 @@ export function createGraphWorkspace(host, onChange) {
     closeTool();
     drawMarker();
     if (!mode) { plot.focus({ preventScroll: true }); return; }
+    if (mode === 'visibility') {
+      toolMode = mode;
+      setPrompt('Select a graph to hide or show. Press Esc to finish.');
+      drawPlot(true);
+      plot.focus({ preventScroll: true });
+      return;
+    }
+    if (mode === 'box') {
+      toolMode = mode;
+      setPrompt('First corner?');
+      plot.focus({ preventScroll: true });
+      return;
+    }
     const needsSecond = ['intersection', 'area'].includes(mode);
     if (mode !== 'window' && curves.length < (needsSecond ? 2 : 1)) {
       setStatus(needsSecond ? 'Graph two functions first.' : 'Enter a function and press Enter first.');
@@ -855,7 +914,7 @@ export function createGraphWorkspace(host, onChange) {
         if (mode === 'window') {
           if (!validWindow(values)) throw new RangeError('Enter increasing x and y bounds.');
           closeTool();
-          setWindow(values);
+          onChange({ ...data, window: values, userWindow: values });
           focus();
           return;
         }
@@ -923,11 +982,11 @@ export function createGraphWorkspace(host, onChange) {
     return { x: w.xMin + u * (w.xMax - w.xMin), y: w.yMax - v * (w.yMax - w.yMin) };
   }
 
-  function nearestCurve(point, radius = 14) {
+  function nearestCurve(point, radius = 14, candidates = curves) {
     const box = plot.getBoundingClientRect();
     const range = data.window.yMax - data.window.yMin;
     let closest;
-    for (const curve of curves) {
+    for (const curve of candidates) {
       const distance = Math.abs(evaluateGraph(curve.fn, point.x) - point.y) * box.height / range;
       if (distance < radius) { radius = distance; closest = curve; }
     }
@@ -985,6 +1044,7 @@ export function createGraphWorkspace(host, onChange) {
   }
   plot.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
+    if (['box', 'visibility'].includes(toolMode)) return;
     if (wheelWindow) {
       cancelAnimationFrame(wheelFrame);
       const window = wheelWindow;
@@ -1007,6 +1067,10 @@ export function createGraphWorkspace(host, onChange) {
     }
   });
   plot.addEventListener('pointermove', event => {
+    if (toolMode === 'box') {
+      if (boxCorner) { boxEnd = graphPosition(event); drawMarker(); }
+      return;
+    }
     if (drag?.id === event.pointerId && (drag.moved || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5)) {
       drag.moved = true;
       plot.classList.add(drag.item ? 'moving-label' : 'panning');
@@ -1037,6 +1101,30 @@ export function createGraphWorkspace(host, onChange) {
     plot.classList.remove('panning', 'moving-label');
   });
   plot.addEventListener('pointerup', event => {
+    if (toolMode === 'visibility' && event.button === 0) {
+      const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-curve-index]');
+      const next = hit ? Number(hit.dataset.curveIndex) : nearestCurve(graphPosition(event), 14, compiled)?.index;
+      if (next === undefined) return;
+      const indices = new Set(data.hiddenCurves ?? []);
+      if (!indices.delete(next)) indices.add(next);
+      selection = null;
+      onChange({ ...data, hiddenCurves: [...indices] });
+      return;
+    }
+    if (toolMode === 'box' && event.button === 0) {
+      const point = graphPosition(event);
+      if (!boxCorner) {
+        boxCorner = point;
+        setPrompt('Opposite corner?');
+      } else {
+        const window = { xMin: Math.min(boxCorner.x, point.x), xMax: Math.max(boxCorner.x, point.x),
+          yMin: Math.min(boxCorner.y, point.y), yMax: Math.max(boxCorner.y, point.y) };
+        if (!validWindow(window)) { setStatus('Choose two distinct corners.'); return; }
+        closeTool();
+        setWindow(window);
+      }
+      return;
+    }
     if (!drag || drag.id !== event.pointerId) return;
     cancelAnimationFrame(panFrame);
     const { moved, item } = drag;
@@ -1133,6 +1221,42 @@ export function createGraphWorkspace(host, onChange) {
     }
   });
 
+  function paddedRange(values) {
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = Math.max((high - low) * 0.08, Math.max(1, Math.abs(low), Math.abs(high)) * 0.005);
+    return [low - pad, high + pad];
+  }
+
+  function fitData() {
+    closeTool();
+    drawMarker();
+    const points = scatterPoints();
+    if (!points.length) { setStatus('Add two lists to make a scatter plot first.'); return; }
+    const [xMin, xMax] = paddedRange(points.map(point => point.x));
+    const [yMin, yMax] = paddedRange(points.map(point => point.y));
+    setWindow({ xMin, xMax, yMin, yMax });
+  }
+
+  function square() {
+    closeTool();
+    const { xMin, xMax, yMin, yMax } = data.window;
+    const center = yMin / 2 + yMax / 2;
+    const radius = (xMax - xMin) * height / width / 2;
+    setWindow({ xMin, xMax, yMin: center - radius, yMax: center + radius });
+  }
+
+  function quadrant() {
+    closeTool();
+    const ySpan = 11 * height / width;
+    setWindow({ xMin: -1, xMax: 10, yMin: -ySpan / 11, yMax: ySpan * 10 / 11 });
+  }
+
+  function userZoom() {
+    closeTool();
+    if (data.userWindow) setWindow(data.userWindow);
+    else onChange({ ...data, userWindow: { ...data.window } });
+  }
+
   function fit() {
     const values = curves.flatMap(curve => curve.samples.map(point => point.y).filter(Number.isFinite));
     const points = scatterPoints();
@@ -1151,7 +1275,7 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   return {
-    focus, insert, render, openTool, fit,
+    focus, insert, render, openTool, fit, fitData, quadrant, square, userZoom, deleteSelection,
     insertTemplate: insertFunctionTemplate,
     confirm() {
       const form = tool.querySelector('form');

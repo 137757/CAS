@@ -66,3 +66,15 @@ TI's Python Workspaces and Run Menu describe the Editor to Shell transition, Run
 Spreadsheet menu review used the official student area overview, the TI classroom screenshot of the Data submenu, and TI solutions 22610 and 23590 for the numbered Statistics routes. Browser smoke checks automatic row growth, the One-Variable Statistics wizard and Quick Graph through the Data menu. Unit tests cover column references, recalculation, optional frequency weights, and regression.
 
 Data & Statistics leaves variable selectors on the axes and places plot type, frequency list, histogram settings and overlays in the application menu. Browser smoke checks that the axes are the only visible selectors, turns on regression through Analyze, then sets the histogram bin count through Plot Properties.
+
+Additional menu checks cover closed-form probability examples, inverse distributions, extreme tails, list input, rational conversion, and signed remainder. Browser smoke exercises the Student t CDF dialog and Graphs Zoom Data, Zoom Box and Quadrant 1.
+
+Spreadsheet regression checks cover weighted quadratic, cubic and quartic fits, the three log-transformed models, and the Median-Median Line. The browser workflow opens the Quadratic Regression wizard and checks its linked coefficients.
+
+The math coverage suite checks rational reductions, signed arithmetic, trigonometric identities, polar and integer conversions, symbolic ODE solutions with conditions, Taylor and Laurent terms, kink detection, sliver probabilities, hypothesis alternatives, ANOVA and regression inference. The browser suite exercises linked confidence interval output in the spreadsheet, open inequality boundaries with shading, and graph-axis visibility.
+
+Multiple-regression checks use a design with independently derived coefficients and F probability, compare leverage totals and interval widths, and reject collinear inputs. The browser workflow checks linked multiple-regression results. Graphs checks cover hide/show in the browser and persistence of hidden row indices.
+
+Sinusoidal and logistic regression checks recover coefficients from independently sampled curves. Fixtures cover unequally spaced inputs with an initial period, category and frequency filters, residuals, and saved sinusoidal equations evaluated in degree mode. The browser workflow opens the logistic regression wizard from the spreadsheet Statistics menu and checks its result columns.
+
+The rebuilt macOS app's JavaScriptCore calculator returned a logistic rate within 7×10⁻¹⁰ of the reference value and the exact roots 1, 2 and 3 for a cubic test equation.

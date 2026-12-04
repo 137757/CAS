@@ -1,3 +1,6 @@
+import { hasStatCalculation, statCalculationFields } from './stat-calculations.mjs';
+import { hasNonlinearRegression } from './nonlinear-regression.mjs';
+import { hasInference, inferenceFields, inferenceDataFields, multipleRegressionFields } from './inference.mjs';
 import { createPythonWorkspace } from './python-workspace.mjs';
 import { catalog, systemVariableError } from './engine.mjs';
 import { controls } from './controls.mjs';
@@ -648,21 +651,61 @@ function insertCommand(name) {
 }
 
 function distributionWizard(name) {
-  if (onGraph() || onSheet()) { insertCommand(name); return; }
-  distributionDialog.querySelector('h2').textContent = { invBinom: 'Num Successes', invBinomN: 'Num Trials' }[name] ?? name;
+  if (onGraph() || (onSheet() && !hasInference(name) && !hasNonlinearRegression(name))) { insertCommand(name); return; }
+  distributionDialog.querySelector('h2').textContent = { invBinom: 'Num Successes', invBinomN: 'Num Trials' }[name] ?? statCalculationFields[name]?.title ?? name;
   distributionDialog.dataset.command = name;
   const fields = $('distribution-fields');
   fields.replaceChildren();
-  for (const [i, [label, initial]] of distributionFields[name].entries()) {
-    const row = document.createElement('label');
-    const input = document.createElement('input');
-    input.name = 'arg' + i;
-    input.required = initial === undefined;
-    input.value = initial ?? '';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    row.append(label, input);
-    fields.append(row);
+  const argumentsPane = document.createElement('div');
+  argumentsPane.className = 'distribution-arguments';
+  const renderArguments = specification => {
+    argumentsPane.replaceChildren();
+    for (const [i, [label, initial, hidden]] of specification.entries()) {
+      const row = document.createElement('label');
+      const input = document.createElement('input');
+      input.name = 'arg' + i;
+      if (hidden) input.type = 'hidden';
+      input.required = initial === undefined;
+      input.maxLength = 2048;
+      input.value = initial ?? '';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      if (hidden) argumentsPane.append(input);
+      else { row.append(label, input); argumentsPane.append(row); }
+    }
+  };
+  if (Object.hasOwn(inferenceDataFields, name)) {
+    const label = document.createElement('label'), mode = document.createElement('select');
+    const regression = name === 'LinRegtIntervals';
+    mode.add(new Option(regression ? 'Slope' : 'Stats', 'stats'));
+    mode.add(new Option(regression ? 'Response' : 'Data', 'data'));
+    mode.addEventListener('change', () => renderArguments(mode.value === 'data' ? inferenceDataFields[name] : distributionFields[name]));
+    label.append('Input', mode);
+    fields.append(label);
+  }
+  if (name.startsWith('MultReg')) {
+    const label = document.createElement('label'), count = document.createElement('input');
+    count.type = 'number';
+    count.min = '1';
+    count.max = '10';
+    count.value = '2';
+    count.required = true;
+    count.addEventListener('change', () => {
+      if (count.checkValidity()) renderArguments(multipleRegressionFields(name, count.valueAsNumber));
+    });
+    label.append('Number of predictors', count);
+    fields.append(label);
+  }
+  renderArguments(distributionFields[name]);
+  fields.append(argumentsPane);
+  if (onSheet()) {
+    const label = document.createElement('label'), destination = document.createElement('input');
+    destination.name = 'destination';
+    destination.required = true;
+    destination.value = sheet.firstFreePair();
+    destination.addEventListener('input', () => destination.setCustomValidity(''));
+    label.append('1st Result', destination);
+    fields.append(label);
   }
   if (name.startsWith('invBinom')) {
     const result = document.createElement('label');
@@ -692,6 +735,15 @@ function systemWizard(command) {
 }
 
 function named(action) {
+  if (onGraph() && /^graph-(toggle-(axes|entry)|grid:)/.test(action)) {
+    const page = pageOf(state).graph;
+    const config = action === 'graph-toggle-axes' ? { axesHidden: !page.axesHidden } :
+      action === 'graph-toggle-entry' ? { entryHidden: !page.entryHidden } : { grid: action.slice(11) };
+    dispatch({ type: 'graph', graph: { ...page, ...config } });
+    if (!config.entryHidden && action === 'graph-toggle-entry') graph.focus();
+    else $('plot').focus({ preventScroll: true });
+    return;
+  }
   if (onPython() && action.startsWith('python:')) { python.action(action.slice(7)); return; }
   if (onPython() && python.edit(action)) return;
   if (onData() && action === 'plot-bins') { dataPage.editBins(); return; }
@@ -730,6 +782,13 @@ function named(action) {
     case 'escape': escape(); return;
     case 'tab': templateField(false); return;
     case 'clear-entry': dispatch({ type: 'input', input: '', start: 0, end: 0 }); focusEntry(); return;
+    case 'convert-fraction': {
+      const expression = state.input.trim() || (pageOf(state).ans ? 'ans' : '');
+      const input = expression + '►approxFraction()';
+      dispatch({ type: 'input', input, start: input.length, end: input.length });
+      focusEntry();
+      return;
+    }
     case 'convert-decimal': {
       if (!state.input && pageOf(state).ans) insert('ans');
       evaluate(true);
@@ -747,9 +806,21 @@ function named(action) {
     case 'addData': replaceContext('addPage', { data: {} }); return;
     case 'addGraph': replaceContext('addPage', { graph: true }); return;
     case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
-    case 'graph-entry': graph.focus(); return;
+    case 'graph-entry': {
+      const page = pageOf(state).graph;
+      if (page.entryHidden) dispatch({ type: 'graph', graph: { ...page, entryHidden: false } });
+      graph.focus();
+      return;
+    }
     case 'graph-window': graph.openTool('window'); return;
     case 'graph-standard': dispatch({ type: 'graph', graph: { ...pageOf(state).graph, window: { ...graphWindow } } }); graph.focus(); return;
+    case 'graph-visibility': graph.openTool('visibility'); return;
+    case 'graph-delete': if (!graph.deleteSelection()) graph.focus(); return;
+    case 'graph-box': graph.openTool('box'); return;
+    case 'graph-square': graph.square(); return;
+    case 'graph-quadrant': graph.quadrant(); return;
+    case 'graph-user': graph.userZoom(); return;
+    case 'graph-data': graph.fitData(); return;
     case 'graph-fit': graph.fit(); return;
     case 'graph-trace': graph.openTool('trace'); return;
     case 'graph-analysis': openMenu(action, 'Analyze Graph', graphAnalysis); return;
@@ -814,7 +885,7 @@ function named(action) {
         ]);
         return;
       }
-      openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu : calculatorMenu); return;
+      openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu(pageOf(state).graph) : calculatorMenu); return;
     case 'home-menu': openMenu(action, 'Home', [
       { label: 'Scratchpad Calculate', action: 'scratch' },
       { label: 'New Document', action: 'new' },
@@ -1200,7 +1271,8 @@ $('distribution-form').addEventListener('submit', event => {
   event.preventDefault();
   const name = distributionDialog.dataset.command;
   const data = new FormData(event.target);
-  const args = [...data.entries()].filter(([key]) => key.startsWith('arg')).map(([, value]) => value.trim());
+  let args = [...data.entries()].filter(([key]) => key.startsWith('arg')).map(([, value]) => value.trim());
+  if (['ANOVA', 'ANOVA2way'].includes(name)) args = args.filter(Boolean);
   if (name === 'binomCdf') {
     if (args[2] && !args[3]) {
       const upper = event.target.elements.arg3;
@@ -1214,8 +1286,21 @@ $('distribution-form').addEventListener('submit', event => {
   }
   if (data.has('matrixForm')) args.push('1');
   while (args.at(-1) === '') args.pop();
+  if (onSheet() && (hasInference(name) || hasNonlinearRegression(name))) {
+    const destination = event.target.elements.destination;
+    try {
+      const focus = sheet.recordInference(destination.value, name, args);
+      distributionDialog.close();
+      focus();
+    } catch (error) {
+      destination.setCustomValidity(error.message);
+      destination.reportValidity();
+      event.target.addEventListener('input', () => destination.setCustomValidity(''), { once: true });
+    }
+    return;
+  }
   distributionDialog.close();
-  insert(name === 'zInterval_1Prop' ? name + ' ' + args.join(',') : name + '(' + args.join(',') + ')');
+  insert((hasInference(name) || hasStatCalculation(name)) ? name + ' ' + args.join(',') : name + '(' + args.join(',') + ')');
 });
 $('settings-form').addEventListener('submit', event => {
   if (event.submitter?.value !== 'apply') return;

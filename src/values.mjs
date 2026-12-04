@@ -262,10 +262,6 @@ export function combine(op, left, right) {
   if (actualOp === '/' && negativeNumber(right)) {
     return combine('*', minusOne, combine('/', left, absoluteNumber(right)));
   }
-  if (actualOp === '*' && right.type === 'operation' && right.op === '*' &&
-      numeric(right.left) && negativeNumber(right.left)) {
-    return combine('*', minusOne, combine('*', left, combine('*', absoluteNumber(right.left), right.right)));
-  }
   if (actualOp === '-' && zero(left)) return combine('*', minusOne, right);
   if (actualOp === '+' && zero(left)) return right;
   if (['+', '-'].includes(actualOp) && zero(right)) return left;
@@ -325,7 +321,10 @@ export function approximateValue(value, evaluateFunction) {
   }
   if (value.type === 'list') return list(value.items.map(convert));
   if (value.type === 'matrix') return matrix(value.rows.map(row => row.map(convert)));
-  if (value.type === 'function') return evaluateFunction(value.name, value.args.map(convert));
+  if (value.type === 'function') {
+    const result = evaluateFunction(value.name, value.args.map(convert), value.radians);
+    return value.radians && result.type === 'function' ? { ...result, radians: true } : result;
+  }
   return value;
 }
 

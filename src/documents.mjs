@@ -30,8 +30,8 @@ const allowedSymbolicFunctions = new Set([
   'arcsin', 'arccos', 'arctan', 'arccsc', 'arcsec', 'arccot',
   'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
   'arcsinh', 'arccosh', 'arctanh', 'arccsch', 'arcsech', 'arccoth',
-  'ln', 'log', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
-  'd', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
+  'ln', 'log', 'exp', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
+  'd', 'taylor', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
   'when', 'piecewise', 'iffn', 'conj', 'real', 'imag', 'angle', 'desolve', 'impdif',
 ]);
 
@@ -83,6 +83,7 @@ function validateValue(value, depth = 0) {
     case 'function':
       if (typeof value.name !== 'string' || !allowedSymbolicFunctions.has(value.name) ||
           !Array.isArray(value.args) || value.args.length > 16) fail();
+      if (value.radians !== undefined && (value.radians !== true || !['sin', 'cos'].includes(value.name) || value.args.length !== 1)) fail();
       value.args.forEach(child);
       break;
     case 'list':
@@ -139,6 +140,14 @@ export function decodeDocument(text) {
       if (page.graph?.sliders !== undefined && (!Array.isArray(page.graph.sliders) || page.graph.sliders.length > 8 ||
           !page.graph.sliders.every(validSlider) || new Set(page.graph.sliders.map(slider => slider.name)).size !== page.graph.sliders.length)) fail();
       if (page.graph !== undefined && (!record(page.graph) || !validWindow(page.graph.window) ||
+          (page.graph.hiddenCurves !== undefined && (!Array.isArray(page.graph.hiddenCurves) ||
+            page.graph.hiddenCurves.length > 8 || new Set(page.graph.hiddenCurves).size !== page.graph.hiddenCurves.length ||
+            !page.graph.hiddenCurves.every(index => Number.isInteger(index) && index >= 0 &&
+              index < (page.graph.expressions?.length ?? 0)))) ||
+          (page.graph.axesHidden !== undefined && typeof page.graph.axesHidden !== 'boolean') ||
+          (page.graph.entryHidden !== undefined && typeof page.graph.entryHidden !== 'boolean') ||
+          (page.graph.grid !== undefined && !['none', 'lined', 'dotted'].includes(page.graph.grid)) ||
+          (page.graph.userWindow !== undefined && !validWindow(page.graph.userWindow)) ||
           !Array.isArray(page.graph.expressions) || page.graph.expressions.length < 1 || page.graph.expressions.length > 8 ||
           !page.graph.expressions.every(source => typeof source === 'string' && source.length <= 2048))) fail();
       if (page.ans !== null) validateValue(page.ans);

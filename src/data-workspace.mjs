@@ -1,3 +1,4 @@
+import { sheetAnalysisTitles } from './sheet-stats.mjs';
 import { numeric, real } from './numbers.mjs';
 import { columnLetter, sheetWidth, sheetHeight, validListName, dataModel, statsColumn } from './data.mjs';
 import { format } from './values.mjs';
@@ -255,30 +256,33 @@ export function createSheet(root, update, quickGraph) {
       Object.keys(sheet.cells).some(key => key[0] === column));
   }
 
-  function statistics(kind) {
-    const title = { one: 'One-Variable Statistics', two: 'Two-Variable Statistics',
-      'linear-mx': 'Linear Regression (mx+b)', 'linear-ab': 'Linear Regression (a+bx)' }[kind];
-    const first = currentColumn(), next = String.fromCharCode(Math.min(112, first.charCodeAt(0) + 1));
+  function firstFreePair() {
     const free = Array.from({ length: sheetWidth - 1 }, (_, i) => columnLetter(i).toLowerCase())
       .find((column, i) => !busy(column) && !busy(columnLetter(i + 1).toLowerCase()));
+    return free ? free + '[]' : '';
+  }
+
+  function storeStatistics(destination, request) {
+    const first = destination.trim().toLowerCase().replace(/\[\]$/, '');
+    if (!/^[a-o]$/.test(first)) throw new Error('Choose two adjacent result columns, starting at a[] through o[].');
+    const second = String.fromCharCode(first.charCodeAt(0) + 1);
+    if (!sheet.statistics?.[first] && (busy(first) || busy(second))) throw new Error('Choose two empty columns for the results.');
+    const references = request.kind === 'inference' ? request.args : [request.x, request.y, request.frequency];
+    const destinationPattern = new RegExp('\\b[' + first + second + '](?:\\[\\]|[1-9]\\d*\\b)', 'i');
+    if (references.some(source => destinationPattern.test(source))) throw new Error('The input and result columns must differ.');
+    values.analyze(page, request);
+    update({ ...sheet, statistics: { ...sheet.statistics, [first]: request } });
+    return () => focusCell('cells', first + '1');
+  }
+
+  function statistics(kind) {
+    const title = sheetAnalysisTitles[kind];
+    const first = currentColumn(), next = String.fromCharCode(Math.min(112, first.charCodeAt(0) + 1));
     wizard(title, [
       ['x', kind === 'one' ? 'X1 List' : 'X List', first + '[]'],
       ...(kind === 'one' ? [] : [['y', 'Y List', (selected[1] ?? next) + '[]']]),
-      ['frequency', 'Frequency List', '', false], ['destination', '1st Result', free ? free + '[]' : ''],
-    ], ({ x, y = '', frequency, destination }) => {
-      const first = destination.replace(/\[\]$/, '');
-      if (!/^[a-o]$/.test(first)) throw new Error('Choose two adjacent result columns, starting at a[] through o[].');
-      const second = String.fromCharCode(first.charCodeAt(0) + 1);
-      const existing = sheet.statistics?.[first];
-      if (!existing && (busy(first) || busy(second))) throw new Error('Choose two empty columns for the results.');
-      if ([x, y, frequency].some(source => source === first + '[]' || source === second + '[]')) {
-        throw new Error('The input and result columns must differ.');
-      }
-      const request = { kind, x, y, frequency };
-      values.analyze(page, request);
-      update({ ...sheet, statistics: { ...sheet.statistics, [first]: request } });
-      return () => focusCell('cells', first + '1');
-    });
+      ['frequency', 'Frequency List', '', false], ['destination', '1st Result', firstFreePair()],
+    ], ({ x, y = '', frequency, destination }) => storeStatistics(destination, { kind, x, y, frequency }));
   }
 
   function goTo(address) {
@@ -372,7 +376,10 @@ export function createSheet(root, update, quickGraph) {
   }
 
   return {
-    tool,
+    tool, firstFreePair,
+    recordInference(destination, statement, args) {
+      return storeStatistics(destination, { kind: 'inference', statement, args });
+    },
     render(next, result, prefs, index) {
       root.hidden = !next;
       if (!next) { sheet = undefined; active = undefined; return; }
