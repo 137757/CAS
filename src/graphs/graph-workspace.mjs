@@ -1,8 +1,8 @@
 import { dataModel } from '../spreadsheet/data.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphRelation, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from '../core/numbers.mjs';
-import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from '../ui/templates.mjs';
-import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from '../ui/editor.mjs';
+import { contextualTemplate, editMathText, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateContext } from '../ui/templates.mjs';
+import { calculatorSpelling, correctCommandSpelling, spellingReviewMessage } from '../ui/editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', inflection: 'Inflection',
@@ -391,7 +391,7 @@ export function createGraphWorkspace(host, onChange) {
 
   function moveFunctionField(input, key, backwards = false) {
     const start = input.selectionStart, end = input.selectionEnd;
-    const template = activeTemplate(input.value, start);
+    const { owner: template } = templateContext(input.value, start, end);
     if (!template) return false;
     const fields = template.fields.toSorted((a, b) => a[0] - b[0]);
     const index = fields.findIndex(([left, right]) => start >= left && end <= right);
@@ -598,11 +598,13 @@ export function createGraphWorkspace(host, onChange) {
   function insert(text, offset = text.length) {
     const input = selected();
     const start = input.selectionStart, end = input.selectionEnd;
-    const edit = editText(input.value, start, end, text, offset);
+    const edit = editMathText(input.value, start, end, text, offset);
     if (edit.skip) selectFunctionRange(input, start + 1);
-    else if (input.value.length - (end - start) + edit.text.length <= input.maxLength) {
-      input.setRangeText(edit.text, start, end, 'end');
-      const cursor = start + edit.offset;
+    else {
+      const left = edit.start ?? start;
+      if (input.value.length - (end - left) + edit.text.length > input.maxLength) return;
+      input.setRangeText(edit.text, left, end, 'end');
+      const cursor = left + edit.offset;
       selectFunctionRange(input, cursor, input.value[cursor] === '□' ? cursor + 1 : cursor);
     }
     focus();

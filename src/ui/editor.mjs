@@ -2,6 +2,7 @@ import { catalog, commands } from '../core/engine.mjs';
 
 const pairs = { '(': ')', '[': ']', '{': '}' };
 const closers = Object.values(pairs);
+const openers = Object.fromEntries(Object.entries(pairs).map(([open, close]) => [close, open]));
 const tokens = /"(?:[^"\\]|\\.)*(?:"|$)|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[\p{L}_][\p{L}\p{M}\d_.]*|[^]/giu;
 
 export const statementCommands = ['define', 'DelVar', 'zInterval_1Prop'];
@@ -80,14 +81,56 @@ export function expressionBefore(source, start, end, mode) {
   return [boundary, end];
 }
 
-export function editText(input, start, end, text, offset = text.length) {
+function bracketLayout(source) {
+  const open = [], matched = [];
+  for (const match of source.matchAll(tokens)) {
+    const [text] = match;
+    const { index } = match;
+    if (Object.hasOwn(pairs, text)) open.push({ close: pairs[text], index });
+    else if (closers.includes(text)) {
+      if (open.at(-1)?.close === text) matched.push([open.pop().index, index]);
+      else open.length = 0;
+    }
+  }
+  return { open, matched };
+}
+
+export function editText(input, start, end, text, offset = text.length, boundary = 0) {
+  if ((Object.hasOwn(pairs, text) || Object.hasOwn(openers, text)) &&
+      [...input.matchAll(tokens)].some(match => match[0].startsWith('"') && match.index < start &&
+        (start < match.index + match[0].length || start === input.length && !/^"(?:[^"\\]|\\.)*"$/u.test(match[0])))) {
+    return { text, offset };
+  }
   const selected = input.slice(start, end);
   if (Object.hasOwn(pairs, text)) {
     const content = selected === '□' ? '' : selected;
     return { text: text + content + pairs[text], offset: 1 + content.length };
   }
-  if (start === end && closers.includes(text) && input[start] === text) return { skip: true };
+  if (Object.hasOwn(openers, text)) {
+    if (start === end && input[start] === text) return { skip: true };
+    const opening = openers[text];
+    if (selected && selected !== '□') return { text: opening + selected + text, offset: selected.length + 2 };
+    if (start === end && bracketLayout(input.slice(boundary, start)).open.at(-1)?.close !== text) {
+      const previous = expressionBefore(input, boundary, start, 'bracket');
+      if (previous) {
+        const wrapped = opening + input.slice(previous[0], start) + text;
+        return { text: wrapped, offset: wrapped.length, start: previous[0] };
+      }
+    }
+  }
   return { text, offset };
+}
+
+export function bracketDeletion(source, start, end, forward) {
+  if (end - start > 1) return null;
+  const target = forward || start !== end ? start : start - 1;
+  const bracket = source[target];
+  if (!Object.hasOwn(pairs, bracket) && !closers.includes(bracket)) return null;
+  const { matched, open } = bracketLayout(source);
+  const pair = matched.find(([left, right]) => target === left || target === right);
+  if (!pair && !open.some(item => item.index === target)) return null;
+  const after = pair?.[0] === target ? pair[1] + 1 : target + 1;
+  return { input: source.slice(0, target) + source.slice(after), start: target, end: target };
 }
 
 export function isBoundSymbol(text, variables = {}) {

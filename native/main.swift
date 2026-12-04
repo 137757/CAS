@@ -34,6 +34,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     private var window: NSWindow!
     private var webView: WKWebView!
     private var runnerGeneration = 0
+    private var documentMenuItem: NSMenuItem!
+    private var pageMenuItem: NSMenuItem!
 
     init(resources: URL, calculator: Calculator) {
         self.resources = resources
@@ -43,7 +45,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
         config.userContentController.addUserScript(WKUserScript(
-            source: "globalThis.studyCASNative = {};",
+            source: "globalThis.studyCASNative = { setMenus: payload => window.webkit.messageHandlers.studyCAS.postMessage(Object.assign({ action: 'menus' }, payload)), perform: action => window.webkit.messageHandlers.studyCAS.postMessage({action:'perform',command:action}) };",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "studyCAS")
         webView = WKWebView(frame: .zero, configuration: config)
@@ -89,17 +91,52 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         let editItem = NSMenuItem()
         editItem.submenu = edit
         menu.addItem(editItem)
-        let calculator = NSMenu(title: "Calculator")
-        let toolsItem = NSMenuItem()
-        let openMenu = calculator.addItem(withTitle: "Calculator Menu", action: #selector(openCalculatorMenu), keyEquivalent: "m")
-        openMenu.target = self
-        toolsItem.submenu = calculator
-        menu.addItem(toolsItem)
+        documentMenuItem = NSMenuItem(title: "Document", action: nil, keyEquivalent: "")
+        documentMenuItem.submenu = NSMenu(title: "Document")
+        menu.addItem(documentMenuItem)
+        pageMenuItem = NSMenuItem(title: "Menu", action: nil, keyEquivalent: "")
+        pageMenuItem.submenu = NSMenu(title: "Menu")
+        menu.addItem(pageMenuItem)
         NSApp.mainMenu = menu
     }
 
-    @objc private func openCalculatorMenu() {
-        call("globalThis.studyCASNative.menu()", arguments: [:])
+    private func installItems(_ definitions: [[String: Any]], into menu: NSMenu) {
+        menu.removeAllItems()
+        for definition in definitions {
+            guard let title = definition["title"] as? String else { continue }
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            var isEnabled = true
+            if let children = definition["children"] as? [[String: Any]] {
+                let submenu = NSMenu(title: title)
+                installItems(children, into: submenu)
+                item.submenu = submenu
+                if submenu.items.isEmpty { isEnabled = false }
+            } else if let command = definition["action"] as? String {
+                item.target = self
+                item.action = #selector(performMenuItem(_:))
+                item.representedObject = command
+                if let key = definition["key"] as? String, !key.isEmpty {
+                    item.keyEquivalent = key
+                    item.keyEquivalentModifierMask = [.command]
+                }
+            } else {
+                isEnabled = false
+            }
+            if (definition["disabled"] as? Bool) == true { isEnabled = false }
+            item.isEnabled = isEnabled
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func performMenuItem(_ sender: NSMenuItem) {
+        guard let command = sender.representedObject as? String else { return }
+        call("globalThis.studyCASNative.perform(command)", arguments: ["command": command])
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            webView.evaluateJavaScript("globalThis.studyCASNative.updateMenus({})")
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -128,6 +165,12 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
               let action = body["action"] as? String else { return }
         switch action {
+        case "menus":
+            guard let root = body["menus"] as? [[String: Any]], let pageEntries = body["page"] as? [[String: Any]] else { return }
+            installItems(root, into: documentMenuItem.submenu!)
+            installItems(pageEntries, into: pageMenuItem.submenu!)
+        case "perform":
+            if let command = body["command"] as? String { call("globalThis.studyCASNative.perform(command)", arguments: ["command": command]) }
         case "calculate":
             guard let payload = body["payload"] as? String, payload.utf8.count <= 8_000_000 else { return }
             let generation = runnerGeneration

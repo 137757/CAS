@@ -167,6 +167,8 @@ The repository retains an optional native shell:
 
 It uses the same workspace and opens a blank document. This manual focuses on the shared interface; local file dialogs are supplied by the native container when it is used. The browser remains the canonical test target.
 
+The native shell adds a `Document` and a `Menu` menu to the macOS menu bar. Both are populated from the same menu definitions that drive the in-workspace menu, so the entries mirror the current page (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, or Python) and invoke the same commands; entries marked unavailable in the interface appear disabled. The menu bar refreshes whenever the document changes.
+
 ### 2.5 Offline behaviour
 
 When the built distribution is served over an allowed origin, the app attempts to register `offline.js`. The service worker caches the app shell and the `src/*.mjs` modules, serves network-first for navigation, and falls back to the precache when the network is unavailable. A source-only development session may not install a service worker. The first successful load online is needed before an offline reload can succeed.

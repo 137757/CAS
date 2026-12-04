@@ -100,9 +100,15 @@ button:disabled { cursor: default; opacity: .48; }
 .calculation button:hover, .calculation button[aria-pressed=true] { background: #dcebf1; }
 .calculation math { font-size: inherit; }
 math { font-family: var(--math-font); }
-/* Keep the radical hook compact while laying out the radicand at the surrounding size. */
-.math-radical { --radical-scale: .78; font-size: calc(1em * var(--radical-scale)); }
-.math-radicand { font-size: calc(1em / var(--radical-scale)); }
+/* The roof follows the content height and the hook ends at the bottom of the radicand. */
+.math-radical {
+  --root-hook-width: .69em;
+  padding-block: .15em .035em;
+  background:
+    linear-gradient(currentColor, currentColor) right top / calc(100% - var(--root-hook-width) + .01em) max(1px, .055em) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' preserveAspectRatio='none'%3E%3Cpath d='M.7 12 3 10.8 5.8 18.8 11.7 .65' fill='none' stroke='%23233038' stroke-width='1.15' vector-effect='non-scaling-stroke' stroke-linejoin='round'/%3E%3C/svg%3E") left top / var(--root-hook-width) 100% no-repeat;
+}
+.math-root-index { margin-inline-end: -.24em; }
 .integral-bounded { font-size: 1.45em; transform: scaleX(.86); }
 .integral-unbounded { font-size: 1.13em; }
 .calculation button:has(math) { overflow-x: auto; }

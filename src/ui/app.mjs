@@ -10,11 +10,11 @@ import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
-import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
 import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
 import { createSheet, createDataWorkspace } from '../spreadsheet/data-workspace.mjs';
 import { createGraphWorkspace } from '../graphs/graph-workspace.mjs';
-import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
+import { activeTemplate, contextualTemplate, editMathText, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateContext, templateIcon, templateRegions } from './templates.mjs';
 import { graphWindow, validWindow } from '../graphs/graph.mjs';
 
 const $ = id => document.getElementById(id);
@@ -46,8 +46,68 @@ const onGraph = () => Boolean(pageOf(state).graph);
 const graph = createGraphWorkspace($('graph-page'), data => dispatch({ type: 'graph', graph: data }));
 const palette = $('catalog-dialog');
 const menuPanel = $('menu-panel');
+const pythonMenu = () => python.shell ? [{
+  label: 'Tools', items: [
+    { label: 'Rerun Last Program', action: 'python:run' },
+    { label: 'Go to Python Editor', action: 'python:editor' },
+    { label: 'Clear History', action: 'python:clear' },
+    { label: 'Reinitialize Shell', action: 'python:reset' },
+  ],
+}] : [{
+  label: 'Run', items: [
+    { label: 'Run', action: 'python:run' },
+    { label: 'Check Syntax & Save', action: 'python:check' },
+    { label: 'Go to Shell', action: 'python:shell' },
+  ],
+}];
+
+const dataMenu = () => [
+  { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
+  { label: 'Plot Properties', key: '2', items: [
+    { label: 'Add X Variable', action: 'plot-axis:x' },
+    { label: 'Add Y Variable', action: 'plot-axis:y' },
+    { label: 'Remove X Variable', action: 'plot-remove:x' },
+    { label: 'Remove Y Variable', action: 'plot-remove:y' },
+    { label: 'Frequency List', items: [
+      { label: 'None', action: 'plot-frequency:' },
+      ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
+        .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
+    ] },
+    ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
+      { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
+        .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
+      { label: 'Bin Settings', action: 'plot-bins' },
+    ] }] : []),
+  ] },
+  ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
+    label: 'Analyze', key: '4',
+    items: dataPage.plotType === 'histogram' ? [{
+      label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
+    }] : [{ label: 'Regression', items: [{
+      label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
+    }] }],
+  }] : []),
+];
+
 const native = globalThis.studyCASNative;
+let nativeReady = false;
 const post = (action, data = {}) => globalThis.webkit.messageHandlers.studyCAS.postMessage({ action, ...data });
+const serializableMenu = items => items.map(item => {
+  const children = item.items?.length ? serializableMenu(item.items) : undefined;
+  const disabled = Boolean(item.unavailable) || Boolean(item.items && item.items.length === 0);
+  const action = item.unavailable ? undefined : item.action ?? (item.command ? 'command:' + item.command : undefined);
+  return { title: item.label, action, key: item.key, children, ...(disabled ? { disabled: true } : {}) };
+});
+if (native) {
+  native.perform = action => named(action);
+  native.updateMenus = context => {
+    if (!nativeReady) return;
+    const roots = context.graph ? graphMenu(context.graph) : context.sheet ? sheetMenu : context.data ? dataMenu() : context.python ? pythonMenu() : calculatorMenu;
+    native.setMenus({ menus: serializableMenu(documentMenu), page: serializableMenu(roots), title: context.graph ? 'Graphs' : context.sheet ? 'Lists & Spreadsheet' : context.data ? 'Data & Statistics' : context.python ? 'Python' : 'Calculator' });
+  };
+  nativeReady = true;
+  native.updateMenus({});
+}
 let state = createSession();
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
@@ -72,6 +132,7 @@ function dispatch(action) {
     editRedo.length = 0;
   }
   render();
+  if (native) native.updateMenus({ graph: pageOf(state).graph, sheet: pageOf(state).sheet, data: pageOf(state).data, python: pageOf(state).python });
 }
 
 function undoEntry(redo) {
@@ -153,7 +214,7 @@ function drawTemplatePreview(variables) {
 
 function moveSpatial(key) {
   if (templatePreview.hidden) return false;
-  const template = activeTemplate(state.input, state.start);
+  const { active, owner } = templateContext(state.input, state.start, state.end);
   const slots = [...templatePreview.querySelectorAll('[data-math-slot]')];
   const current = slots.findLast(slot => {
     const [start, end] = mathRange(slot);
@@ -163,24 +224,25 @@ function moveSpatial(key) {
   const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
   if (horizontal) {
     if (!current) {
-      if (!template || (direction < 0 ? state.start !== template.end : state.end !== template.start)) return false;
-      const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+      if (!active || (direction < 0 ? state.start !== active.end : state.end !== active.start)) return false;
+      const ordered = active.fields.toSorted((a, b) => a[0] - b[0]);
       const [start, end] = direction < 0 ? ordered.at(-1) : ordered[0];
       if (state.input.slice(start, end) === '□') selectMath(start, end);
       else selectMath(direction < 0 ? end : start);
       return true;
     }
-    if (!template) return false;
+    if (!owner) return false;
     const [start, end] = mathRange(current);
     if (state.start !== state.end && state.input.slice(state.start, state.end) !== '□') {
       selectMath(direction < 0 ? state.start : state.end);
       return true;
     }
     if (direction < 0 ? state.start > start : state.end < end) return false;
-    const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+    const ordered = owner.fields.toSorted((a, b) => a[0] - b[0]);
     const i = ordered.findIndex(([left, right]) => left === start && right === end);
+    if (i < 0) return false;
     const next = ordered[i + direction];
-    if (!next) selectMath(direction < 0 ? template.start : template.end);
+    if (!next) selectMath(direction < 0 ? owner.start : owner.end);
     else if (state.input.slice(...next) === '□') selectMath(...next);
     else selectMath(direction < 0 ? next[1] : next[0]);
     return true;
@@ -372,7 +434,7 @@ function insert(text, offset = text.length) {
   if (onSheet()) { sheet.insert(text, offset ?? text.length); return; }
   if (onData() || onPython()) return;
   if (onGraph()) { graph.insert(text, offset); return; }
-  const edit = editText(state.input, state.start, state.end, text, offset);
+  const edit = editMathText(state.input, state.start, state.end, text, offset);
   if (edit.skip) dispatch({ type: 'move', direction: 1 });
   else dispatch({ type: 'insert', ...edit });
   focusEntry();
@@ -573,7 +635,7 @@ function templateField(backward) {
       return true;
     }
   }
-  const template = activeTemplate(state.input, state.start);
+  const { owner: template } = templateContext(state.input, state.start, state.end);
   if (template) {
     const fields = template.fields.toSorted((a, b) => a[0] - b[0]);
     const index = fields.findIndex(([start, end]) => state.start >= start && state.end <= end);
@@ -603,9 +665,11 @@ function moveSystemRow(direction) {
 }
 
 function deleteEntry(forward = false) {
-  if (state.picked < 0 && !templatePreview.hidden) {
+  if (state.picked < 0) {
     const removed = structuralDeletion(state.input, state.start, state.end, forward);
     if (removed) { dispatch({ type: 'input', ...removed }); focusEntry(); return; }
+  }
+  if (state.picked < 0 && !templatePreview.hidden) {
     const template = activeTemplate(state.input, state.start);
     const field = template?.fields.find(([start, end]) => state.start >= start && state.end <= end);
     const horizontal = forward ? 'ArrowRight' : 'ArrowLeft';
@@ -735,6 +799,7 @@ function systemWizard(command) {
 }
 
 function named(action) {
+  if (action.startsWith('command:')) { insertCommand(action.slice(8)); focusEntry(); return; }
   if (onGraph() && /^graph-(toggle-(axes|entry)|grid:)/.test(action)) {
     const page = pageOf(state).graph;
     const config = action === 'graph-toggle-axes' ? { axesHidden: !page.axesHidden } :
@@ -835,20 +900,7 @@ function named(action) {
     case 'file-menu': openMenu(action, 'Document', documentMenu); return;
     case 'calc-menu':
       if (onPython()) {
-        openMenu(action, 'Python', python.shell ? [{
-          label: 'Tools', items: [
-            { label: 'Rerun Last Program', action: 'python:run' },
-            { label: 'Go to Python Editor', action: 'python:editor' },
-            { label: 'Clear History', action: 'python:clear' },
-            { label: 'Reinitialize Shell', action: 'python:reset' },
-          ],
-        }] : [{
-          label: 'Run', items: [
-            { label: 'Run', action: 'python:run' },
-            { label: 'Check Syntax & Save', action: 'python:check' },
-            { label: 'Go to Shell', action: 'python:shell' },
-          ],
-        }]);
+        openMenu(action, 'Python', pythonMenu());
         return;
       }
       if (onSheet()) {
@@ -856,33 +908,7 @@ function named(action) {
         return;
       }
       if (onData()) {
-        openMenu(action, 'Data & Statistics', [
-          { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
-          { label: 'Plot Properties', key: '2', items: [
-            { label: 'Add X Variable', action: 'plot-axis:x' },
-            { label: 'Add Y Variable', action: 'plot-axis:y' },
-            { label: 'Remove X Variable', action: 'plot-remove:x' },
-            { label: 'Remove Y Variable', action: 'plot-remove:y' },
-            { label: 'Frequency List', items: [
-              { label: 'None', action: 'plot-frequency:' },
-              ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
-                .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
-            ] },
-            ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
-              { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
-                .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
-              { label: 'Bin Settings', action: 'plot-bins' },
-            ] }] : []),
-          ] },
-          ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
-            label: 'Analyze', key: '4',
-            items: dataPage.plotType === 'histogram' ? [{
-              label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
-            }] : [{ label: 'Regression', items: [{
-              label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
-            }] }],
-          }] : []),
-        ]);
+        openMenu(action, 'Data & Statistics', dataMenu());
         return;
       }
       openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu(pageOf(state).graph) : calculatorMenu); return;
