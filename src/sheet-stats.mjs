@@ -1,6 +1,15 @@
 import { real, numeric, approximate } from './numbers.mjs';
 
-export const sheetAnalyses = new Set(['one', 'two', 'linear-mx', 'linear-ab']);
+import { sheetRegression } from './sheet-regression.mjs';
+
+export const sheetAnalysisTitles = {
+  one: 'One-Variable Statistics', two: 'Two-Variable Statistics',
+  'linear-mx': 'Linear Regression (mx+b)', 'linear-ab': 'Linear Regression (a+bx)',
+  medmed: 'Median-Median Line', quadratic: 'Quadratic Regression', cubic: 'Cubic Regression',
+  quartic: 'Quartic Regression', power: 'Power Regression', exponential: 'Exponential Regression',
+  logarithmic: 'Logarithmic Regression',
+};
+export const sheetAnalyses = new Set(Object.keys(sheetAnalysisTitles));
 const numericRows = (x, y, frequency) => {
   if (y && x.length !== y.length || frequency && x.length !== frequency.length) {
     throw new RangeError('Input lists must have the same length.');
@@ -35,6 +44,8 @@ export function sheetStatistics(kind, x, y, freq) {
     const slope = xy / xx, intercept = means.y - slope * means.x;
     result.push(...(kind === 'linear-mx' ? [['m', slope], ['b', intercept]] : [['a', intercept], ['b', slope]]),
       ['r²', corr ** 2], ['r', corr]);
+  } else if (kind !== 'one' && kind !== 'two') {
+    result.push(...sheetRegression(kind, rows));
   } else {
     for (const axis of y ? ['x', 'y'] : ['x']) {
       const sorted = rows.slice().sort((a, b) => a[axis] - b[axis]);

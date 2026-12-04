@@ -182,8 +182,8 @@
 {"id":"cas64.statement.lock","name":"Lock","kind":"statement","section":"alphabetical","printedPage":107,"pdfPageIndex":110,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.function.log","name":"log","kind":"function","section":"alphabetical","printedPage":107,"pdfPageIndex":110,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.►logbase","name":"►logbase","kind":"operator","section":"alphabetical","printedPage":108,"pdfPageIndex":111,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.statement.logistic","name":"Logistic","kind":"statement","section":"alphabetical","printedPage":108,"pdfPageIndex":111,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.statement.logisticd","name":"LogisticD","kind":"statement","section":"alphabetical","printedPage":109,"pdfPageIndex":112,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.statement.logistic","name":"Logistic","kind":"statement","section":"alphabetical","printedPage":108,"pdfPageIndex":111,"status":"implemented","tests":["tests/math-coverage.test.mjs"],"dependencies":["statistics.nonlinear-regression"]}
+{"id":"cas64.statement.logisticd","name":"LogisticD","kind":"statement","section":"alphabetical","printedPage":109,"pdfPageIndex":112,"status":"implemented","tests":["tests/math-coverage.test.mjs"],"dependencies":["statistics.nonlinear-regression"]}
 {"id":"cas64.statement.loop","name":"Loop","kind":"statement","section":"alphabetical","printedPage":110,"pdfPageIndex":113,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.statement.lu","name":"LU","kind":"statement","section":"alphabetical","printedPage":111,"pdfPageIndex":114,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.function.mat►list","name":"mat►list","kind":"function","section":"alphabetical","printedPage":111,"pdfPageIndex":114,"status":"discovered","tests":[],"dependencies":[]}
@@ -289,7 +289,7 @@
 {"id":"cas64.function.sin⁻¹","name":"sin⁻¹","kind":"function","section":"alphabetical","printedPage":169,"pdfPageIndex":172,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.function.sinh","name":"sinh","kind":"function","section":"alphabetical","printedPage":169,"pdfPageIndex":172,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.function.sinh⁻¹","name":"sinh⁻¹","kind":"function","section":"alphabetical","printedPage":170,"pdfPageIndex":173,"status":"discovered","tests":[],"dependencies":[]}
-{"id":"cas64.statement.sinreg","name":"SinReg","kind":"statement","section":"alphabetical","printedPage":170,"pdfPageIndex":173,"status":"discovered","tests":[],"dependencies":[]}
+{"id":"cas64.statement.sinreg","name":"SinReg","kind":"statement","section":"alphabetical","printedPage":170,"pdfPageIndex":173,"status":"implemented","tests":["tests/math-coverage.test.mjs"],"dependencies":["statistics.nonlinear-regression"]}
 {"id":"cas64.function.solve","name":"solve","kind":"function","section":"alphabetical","printedPage":172,"pdfPageIndex":175,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.statement.sorta","name":"SortA","kind":"statement","section":"alphabetical","printedPage":175,"pdfPageIndex":178,"status":"discovered","tests":[],"dependencies":[]}
 {"id":"cas64.operator.►sphere","name":"►Sphere","kind":"operator","section":"alphabetical","printedPage":176,"pdfPageIndex":179,"status":"discovered","tests":[],"dependencies":[]}

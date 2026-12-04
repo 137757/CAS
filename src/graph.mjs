@@ -1,4 +1,4 @@
-import { numericalIntegrate } from './calculus.mjs';
+import { numericalIntegrate, numericalSlope } from './calculus.mjs';
 import { calculate, commands } from './engine.mjs';
 import { numericalSolve } from './numerical-solver.mjs';
 import { approximate, numeric, real } from './numbers.mjs';
@@ -38,10 +38,16 @@ export function validWindow(window) {
     window.xMax - window.xMin >= 1e-9 && window.yMax - window.yMin >= 1e-9;
 }
 
+export function graphRelation(source) {
+  const match = /^y\s*(<=|>=|≤|≥|<|>)\s*(.*)$/i.exec(source.trim());
+  if (!match) return { boundary: source, relation: '' };
+  return { boundary: match[2], relation: ({ '<=': '≤', '>=': '≥' })[match[1]] ?? match[1] };
+}
+
 export function graphScope(expressions, variables) {
   const scope = { ...variables };
   for (const [i, source] of expressions.entries()) {
-    if (!source.trim()) continue;
+    if (!source.trim() || graphRelation(source).relation) continue;
     try {
       const body = graphExpression(source, variables);
       scope['f' + (i + 1)] = { type: 'callable', kind: 'func', params: ['x'], body };
@@ -72,7 +78,7 @@ function graphExpression(source, variables) {
 export function graphParameters(source, variables, settings) {
   const scope = { ...variables };
   delete scope.x;
-  const expression = graphExpression(source, scope);
+  const expression = graphExpression(graphRelation(source).boundary, scope);
   const names = new Set();
   const visited = new Set();
   function collect(value, local) {
@@ -156,16 +162,7 @@ export function graphMeasurement(kind, fn, other, lower, upper = lower) {
   if (!['slope', 'integral', 'area'].includes(kind)) throw new TypeError('Unsupported graph measurement.');
   if (kind === 'area' && !other) throw new TypeError('Select two functions.');
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper < lower) throw new RangeError('Use finite, increasing graph bounds.');
-  if (kind === 'slope') {
-    const h = Math.pow(Number.EPSILON, 1 / 3) * Math.max(1, Math.abs(lower));
-    const [a, b, c, d, e] = [-2, -1, 0, 1, 2].map(step => evaluateGraph(fn, lower + step * h));
-    const left = (4 * (c - b) - (c - a)) / (2 * h);
-    const right = (4 * (d - c) - (e - c)) / (2 * h);
-    if (![left, right].every(Number.isFinite) || Math.abs(left - right) > 1e-5 * Math.max(1, Math.abs(left), Math.abs(right))) {
-      throw new RangeError('No finite derivative at this point.');
-    }
-    return (8 * (d - b) - (e - a)) / (12 * h);
-  }
+  if (kind === 'slope') return numericalSlope(x => evaluateGraph(fn, x), lower);
   const integrand = x => {
     const y = evaluateGraph(fn, x);
     return kind === 'area' ? Math.abs(y - evaluateGraph(other, x)) : y;

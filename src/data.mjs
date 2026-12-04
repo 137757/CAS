@@ -1,3 +1,6 @@
+import { hasInference, infer } from './inference.mjs';
+import { statCalculation } from './stat-calculations.mjs';
+import { hasNonlinearRegression } from './nonlinear-regression.mjs';
 import { sheetStatistics, sheetAnalyses } from './sheet-stats.mjs';
 import { calculate, commands } from './engine.mjs';
 import { parse } from './parser.mjs';
@@ -32,10 +35,13 @@ export function validSheet(sheet) {
   const statsSource = value => value === '' || (typeof value === 'string' &&
     (/^[a-p]\[\]$/.test(value) || validListName(value)));
   const stats = sheet?.statistics;
+  const validAnalysis = value => value && (value.kind === 'inference' ?
+    typeof value.statement === 'string' && (hasInference(value.statement) || hasNonlinearRegression(value.statement)) &&
+      Array.isArray(value.args) && value.args.length > 0 && value.args.length <= 13 && value.args.every(source) :
+    sheetAnalyses.has(value.kind) && value.x && [value.x, value.y, value.frequency].every(statsSource) &&
+      (value.kind === 'one' ? value.y === '' : Boolean(value.y)));
   if (stats !== undefined && !entries(stats, sheetWidth / 2, ([key, value]) =>
-    /^[a-o]$/.test(key) && value && sheetAnalyses.has(value.kind) &&
-    value.x && [value.x, value.y, value.frequency].every(statsSource) &&
-    (value.kind === 'one' ? value.y === '' : Boolean(value.y)) &&
+    /^[a-o]$/.test(key) && validAnalysis(value) &&
     !Object.hasOwn(stats, String.fromCharCode(key.charCodeAt(0) + 1)))) return false;
   return entries(sheet?.names, sheetWidth, ([key, value]) => /^[a-p]$/.test(key) && validListName(value)) &&
     entries(sheet.formulas, sheetWidth, ([key, value]) => /^[a-p]$/.test(key) && source(value)) &&
@@ -121,7 +127,7 @@ export function evaluateSheets(problem, settings) {
     }
   }
 
-  function expression(page, source) {
+  function expression(page, source, forceApproximate = false) {
     const columns = new Map(), aliases = new Map();
     const used = new Set(source.toLowerCase().match(/[a-z][a-z0-9_]*/g));
     const translated = source.replace(/"(?:[^"\\]|\\.)*"|\b([a-p])\[\]/gi, (match, letter) => {
@@ -148,10 +154,20 @@ export function evaluateSheets(problem, settings) {
       else if (owner) variables[name] = evaluate(...owner);
       else if (cellName.test(name)) variables[name] = evaluate(page, name);
     }
-    return calculate({ source: translated, variables, settings }, ast).result;
+    return calculate({ source: translated, variables, settings, forceApproximate }, ast).result;
   }
 
-  function analyze(page, { kind, x, y, frequency }) {
+  function analyze(page, { kind, x, y, frequency, statement, args }) {
+    if (kind === 'inference') {
+      const parsed = args.map(text => text ? expression(page, text, true) : missing);
+      const nonlinear = hasNonlinearRegression(statement);
+      const result = nonlinear ? statCalculation(statement.toLowerCase(), parsed) : infer(statement.toLowerCase(), parsed);
+      const entries = Object.entries(result).filter(([key]) => key !== 'stat.results' || !nonlinear);
+      return {
+        labels: list(entries.map(([key]) => ({ type: 'string', value: key.slice(5) }))),
+        values: list(entries.map(([, value]) => value)),
+      };
+    }
     const items = source => {
       const owner = owners.get(source);
       const value = /^[a-p]\[\]$/.test(source) ? evaluate(page, source[0]) :

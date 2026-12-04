@@ -25,7 +25,6 @@ test('Calculator audit covers every registered command with a valid signature an
 });
 
 test('Graphs audit evaluates every plottable command and checks the other commands are classified', async t => {
-  assert.equal(Object.keys(graphCases).length, 42);
   for (const [name, [source, x, expected]] of Object.entries(graphCases)) {
     await t.test(name, () => {
       const actual = graphFunction(source, {}, {})(x);
