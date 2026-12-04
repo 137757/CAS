@@ -46,8 +46,68 @@ const onGraph = () => Boolean(pageOf(state).graph);
 const graph = createGraphWorkspace($('graph-page'), data => dispatch({ type: 'graph', graph: data }));
 const palette = $('catalog-dialog');
 const menuPanel = $('menu-panel');
+const pythonMenu = () => python.shell ? [{
+  label: 'Tools', items: [
+    { label: 'Rerun Last Program', action: 'python:run' },
+    { label: 'Go to Python Editor', action: 'python:editor' },
+    { label: 'Clear History', action: 'python:clear' },
+    { label: 'Reinitialize Shell', action: 'python:reset' },
+  ],
+}] : [{
+  label: 'Run', items: [
+    { label: 'Run', action: 'python:run' },
+    { label: 'Check Syntax & Save', action: 'python:check' },
+    { label: 'Go to Shell', action: 'python:shell' },
+  ],
+}];
+
+const dataMenu = () => [
+  { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
+  { label: 'Plot Properties', key: '2', items: [
+    { label: 'Add X Variable', action: 'plot-axis:x' },
+    { label: 'Add Y Variable', action: 'plot-axis:y' },
+    { label: 'Remove X Variable', action: 'plot-remove:x' },
+    { label: 'Remove Y Variable', action: 'plot-remove:y' },
+    { label: 'Frequency List', items: [
+      { label: 'None', action: 'plot-frequency:' },
+      ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
+        .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
+    ] },
+    ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
+      { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
+        .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
+      { label: 'Bin Settings', action: 'plot-bins' },
+    ] }] : []),
+  ] },
+  ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
+    label: 'Analyze', key: '4',
+    items: dataPage.plotType === 'histogram' ? [{
+      label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
+    }] : [{ label: 'Regression', items: [{
+      label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
+    }] }],
+  }] : []),
+];
+
 const native = globalThis.studyCASNative;
+let nativeReady = false;
 const post = (action, data = {}) => globalThis.webkit.messageHandlers.studyCAS.postMessage({ action, ...data });
+const serializableMenu = items => items.map(item => {
+  const children = item.items?.length ? serializableMenu(item.items) : undefined;
+  const disabled = Boolean(item.unavailable) || Boolean(item.items && item.items.length === 0);
+  const action = item.unavailable ? undefined : item.action ?? (item.command ? 'command:' + item.command : undefined);
+  return { title: item.label, action, key: item.key, children, ...(disabled ? { disabled: true } : {}) };
+});
+if (native) {
+  native.perform = action => named(action);
+  native.updateMenus = context => {
+    if (!nativeReady) return;
+    const roots = context.graph ? graphMenu(context.graph) : context.sheet ? sheetMenu : context.data ? dataMenu() : context.python ? pythonMenu() : calculatorMenu;
+    native.setMenus({ menus: serializableMenu(documentMenu), page: serializableMenu(roots), title: context.graph ? 'Graphs' : context.sheet ? 'Lists & Spreadsheet' : context.data ? 'Data & Statistics' : context.python ? 'Python' : 'Calculator' });
+  };
+  nativeReady = true;
+  native.updateMenus({});
+}
 let state = createSession();
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
@@ -72,6 +132,7 @@ function dispatch(action) {
     editRedo.length = 0;
   }
   render();
+  if (native) native.updateMenus({ graph: pageOf(state).graph, sheet: pageOf(state).sheet, data: pageOf(state).data, python: pageOf(state).python });
 }
 
 function undoEntry(redo) {
@@ -735,6 +796,7 @@ function systemWizard(command) {
 }
 
 function named(action) {
+  if (action.startsWith('command:')) { insertCommand(action.slice(8)); focusEntry(); return; }
   if (onGraph() && /^graph-(toggle-(axes|entry)|grid:)/.test(action)) {
     const page = pageOf(state).graph;
     const config = action === 'graph-toggle-axes' ? { axesHidden: !page.axesHidden } :
@@ -835,20 +897,7 @@ function named(action) {
     case 'file-menu': openMenu(action, 'Document', documentMenu); return;
     case 'calc-menu':
       if (onPython()) {
-        openMenu(action, 'Python', python.shell ? [{
-          label: 'Tools', items: [
-            { label: 'Rerun Last Program', action: 'python:run' },
-            { label: 'Go to Python Editor', action: 'python:editor' },
-            { label: 'Clear History', action: 'python:clear' },
-            { label: 'Reinitialize Shell', action: 'python:reset' },
-          ],
-        }] : [{
-          label: 'Run', items: [
-            { label: 'Run', action: 'python:run' },
-            { label: 'Check Syntax & Save', action: 'python:check' },
-            { label: 'Go to Shell', action: 'python:shell' },
-          ],
-        }]);
+        openMenu(action, 'Python', pythonMenu());
         return;
       }
       if (onSheet()) {
@@ -856,33 +905,7 @@ function named(action) {
         return;
       }
       if (onData()) {
-        openMenu(action, 'Data & Statistics', [
-          { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
-          { label: 'Plot Properties', key: '2', items: [
-            { label: 'Add X Variable', action: 'plot-axis:x' },
-            { label: 'Add Y Variable', action: 'plot-axis:y' },
-            { label: 'Remove X Variable', action: 'plot-remove:x' },
-            { label: 'Remove Y Variable', action: 'plot-remove:y' },
-            { label: 'Frequency List', items: [
-              { label: 'None', action: 'plot-frequency:' },
-              ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
-                .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
-            ] },
-            ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
-              { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
-                .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
-              { label: 'Bin Settings', action: 'plot-bins' },
-            ] }] : []),
-          ] },
-          ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
-            label: 'Analyze', key: '4',
-            items: dataPage.plotType === 'histogram' ? [{
-              label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
-            }] : [{ label: 'Regression', items: [{
-              label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
-            }] }],
-          }] : []),
-        ]);
+        openMenu(action, 'Data & Statistics', dataMenu());
         return;
       }
       openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu(pageOf(state).graph) : calculatorMenu); return;
