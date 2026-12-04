@@ -1,20 +1,47 @@
-import { catalog, systemVariableError } from './engine.mjs';
-import { controls } from './controls.mjs';
-import { createSession, pageOf, problemOf, reduce } from './session.mjs';
-import { decodeDocument, encodeDocument, newDocument } from './documents.mjs';
-import { format } from './values.mjs';
+import { hasStatCalculation, statCalculationFields } from '../statistics/stat-calculations.mjs';
+import { hasNonlinearRegression } from '../statistics/nonlinear-regression.mjs';
+import { hasInference, inferenceFields, inferenceDataFields, multipleRegressionFields } from '../statistics/inference.mjs';
+import { createPythonWorkspace } from '../python/python-workspace.mjs';
+import { catalog, systemVariableError } from '../core/engine.mjs';
+import { controls } from '../core/controls.mjs';
+import { createSession, pageOf, problemOf, reduce } from '../core/session.mjs';
+import { decodeDocument, encodeDocument, newDocument } from '../core/documents.mjs';
+import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
-import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields } from './menus.mjs';
+import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
-import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from './editor.mjs';
-import { createGraphWorkspace } from './graph-workspace.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
+import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
+import { createSheet, createDataWorkspace } from '../spreadsheet/data-workspace.mjs';
+import { createGraphWorkspace } from '../graphs/graph-workspace.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
-import { graphWindow, validWindow } from './graph.mjs';
+import { graphWindow, validWindow } from '../graphs/graph.mjs';
 
 const $ = id => document.getElementById(id);
 const entry = $('entry'), history = $('history'), mirror = $('entry-mirror');
 const distributionDialog = $('distribution-dialog');
 const systemDialog = $('system-dialog');
+const sheet = createSheet($('sheet-page'), value => dispatch({ type: 'sheet', sheet: value }),
+  axes => replaceContext('addPage', { data: axes }));
+const dataPage = createDataWorkspace($('data-page'), data => dispatch({ type: 'data', data }));
+const onSheet = () => Boolean(pageOf(state).sheet);
+const python = createPythonWorkspace($('python-page'), source => dispatch({ type: 'python', source }));
+const onPython = () => Boolean(pageOf(state).python);
+const onData = () => Boolean(pageOf(state).data);
+const pageTitle = page => page.graph ? 'Graphs' : page.sheet ? 'Lists & Spreadsheet' : page.data ? 'Data & Statistics' : page.python ? 'Python' : 'Calculator';
+let lastVariables, lastSheets = [], lastPrefs, derived;
+function linkedData() {
+  const problem = problemOf(state), prefs = state.document.settings;
+  const sheets = problem.pages.map((page, index) => page.sheet && [index, page.sheet]).filter(Boolean);
+  if (lastVariables !== problem.variables || lastPrefs !== prefs || sheets.length !== lastSheets.length ||
+      sheets.some(([index, sheet], i) => index !== lastSheets[i][0] || sheet !== lastSheets[i][1])) {
+    derived = evaluateSheets(problem, prefs);
+    lastVariables = problem.variables;
+    lastSheets = sheets;
+    lastPrefs = prefs;
+  }
+  return derived;
+}
 const onGraph = () => Boolean(pageOf(state).graph);
 const graph = createGraphWorkspace($('graph-page'), data => dispatch({ type: 'graph', graph: data }));
 const palette = $('catalog-dialog');
@@ -27,13 +54,16 @@ let visibleHistory, visibleDigits, shownTabs;
 let paletteMode = 'catalog';
 let menuName = '';
 let menuStack = [];
+let reviewingSpelling = false;
 const editUndo = [], editRedo = [];
 
 function dispatch(action) {
   const previous = state;
   state = reduce(state, action);
+  if (action.type === 'start' || previous.input !== state.input) reviewingSpelling = Boolean(action.spellingReview);
   if (['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
       (action.type === 'resolve' && previous.input !== state.input)) {
+    reviewingSpelling = false;
     editUndo.length = editRedo.length = 0;
   } else if (!action.fromUndo && previous.input !== state.input &&
       ['insert', 'input', 'delete'].includes(action.type)) {
@@ -55,6 +85,9 @@ function undoEntry(redo) {
 }
 
 function focusEntry() {
+  if (onSheet()) { sheet.focus(); return; }
+  if (onPython()) { python.focus(); return; }
+  if (onData()) { dataPage.focus(); return; }
   if (onGraph()) { graph.focus(); return; }
   entry.focus({ preventScroll: true });
   entry.setSelectionRange(state.start, state.end);
@@ -210,7 +243,7 @@ function drawTabs() {
     for (const [page, content] of item.pages.entries()) {
       const button = document.createElement('button');
       button.dataset.page = problem + ',' + page;
-      button.textContent = (problem + 1) + '.' + (page + 1) + (content.graph ? ' Graphs' : ' Calculator');
+      button.textContent = (problem + 1) + '.' + (page + 1) + ' ' + pageTitle(content);
       const selected = !state.inScratch && problem === state.problem && page === state.page;
       button.setAttribute('aria-pressed', String(selected));
       tabs.append(button);
@@ -227,21 +260,23 @@ function drawTabs() {
 
 function render() {
   const page = pageOf(state), settings = state.document.settings;
-  const graphPage = Boolean(page.graph);
+  const calculator = !page.graph && !page.sheet && !page.data && !page.python;
   const angle = { radian: 'RAD', degree: 'DEG', gradian: 'GRAD' }[settings.angle];
-  $('page-title').textContent = state.inScratch ? 'Scratchpad · Calculate' : graphPage ? 'Graphs' : 'Calculator';
+  $('page-title').textContent = state.inScratch ? 'Scratchpad · Calculate' : pageTitle(page);
   $('page-indicator').textContent = state.inScratch ? 'Scratchpad' : (state.problem + 1) + '.' + (state.page + 1);
   $('calc-mode').textContent = { auto: 'Auto', exact: 'Exact', approximate: 'Approx' }[settings.mode];
   $('angle-mode').textContent = angle;
   $('settings-status').textContent = state.inScratch ? 'Scratchpad' : 'Problem ' + (state.problem + 1) + ' · Page ' + (state.page + 1);
-  $('message').textContent = state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
-  $('entry-form').hidden = history.hidden = graphPage;
+  $('message').textContent = reviewingSpelling ? spellingReviewMessage
+    : state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
+  $('undo-spelling').hidden = !reviewingSpelling;
+  $('entry-form').hidden = history.hidden = !calculator;
   if (entry.value !== state.input) entry.value = state.input;
   if (entry.selectionStart !== state.start || entry.selectionEnd !== state.end) entry.setSelectionRange(state.start, state.end);
   entry.setAttribute('aria-invalid', String(Boolean(state.error)));
-  const variables = problemOf(state).variables;
-  drawExpression(variables);
-  if (!graphPage) {
+  const linked = linkedData(), { variables } = linked;
+  if (calculator) drawExpression(variables);
+  if (calculator) {
     if (visibleHistory !== page.history || visibleDigits !== settings.digits) {
       drawHistory(page.history, settings.digits, variables);
       visibleHistory = page.history;
@@ -256,7 +291,10 @@ function render() {
     }
   }
   graph.render(page.graph, variables, settings, state.problem + '.' + state.page);
-  const tabs = state.document.problems.map(item => item.pages.map(page => page.graph ? 'g' : 'c').join('')).join(',') +
+  sheet.render(page.sheet, linked, settings, state.page);
+  dataPage.render(page.data, variables, settings);
+  python.render(page.python, state.problem + '.' + state.page);
+  const tabs = state.document.problems.map(item => item.pages.map(pageTitle).join('|')).join(',') +
     ';' + state.problem + '.' + state.page + ';' + state.inScratch;
   if (tabs !== shownTabs) {
     drawTabs();
@@ -285,6 +323,13 @@ function evaluate(forceApproximate = false) {
     return;
   }
   if (!state.input.trim() || state.pending) return;
+  const linked = linkedData();
+  const corrected = correctCommandSpelling(state.input, linked.variables);
+  if (corrected) {
+    dispatch({ type: 'input', input: corrected, start: corrected.length, spellingReview: true });
+    focusEntry();
+    return;
+  }
   const slot = state.input.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
   if (slot >= 0) {
     dispatch({ type: 'cancel', message: 'Fill each template field before calculating.' });
@@ -294,13 +339,13 @@ function evaluate(forceApproximate = false) {
   }
   const source = calculatorSpelling(state.input);
   if (source !== state.input) dispatch({ type: 'input', input: source, start: state.start, end: state.end, fromUndo: true });
-  const pending = { id: ++sequence, source, forceApproximate };
+  const pending = { id: ++sequence, source, forceApproximate, linkedLists: [...linked.owners.keys()] };
   try {
     dispatch({ type: 'start', pending });
-    const request = { ...pending, ans: pageOf(state).ans, variables: problemOf(state).variables, settings: state.document.settings };
+    const request = { ...pending, ans: pageOf(state).ans, variables: linked.variables, settings: state.document.settings };
     if (native) post('calculate', { payload: JSON.stringify(request) });
     else {
-      worker ??= new Worker(new URL('./src/worker.mjs', document.baseURI), { type: 'module' });
+      worker ??= new Worker(new URL('./src/core/worker.mjs', document.baseURI), { type: 'module' });
       worker.onmessage = ({ data }) => receiveResult(data);
       worker.onerror = () => {
         stopWorker();
@@ -319,6 +364,13 @@ function evaluate(forceApproximate = false) {
 }
 
 function insert(text, offset = text.length) {
+  if (onPython()) {
+    const spelling = { '×': '*', '÷': '/', '−': '-', '²': '**2', '≤': '<=', '≥': '>=', '≠': '!=' }[text];
+    python.insert(spelling ?? text, spelling === undefined ? offset : spelling.length);
+    return;
+  }
+  if (onSheet()) { sheet.insert(text, offset ?? text.length); return; }
+  if (onData() || onPython()) return;
   if (onGraph()) { graph.insert(text, offset); return; }
   const edit = editText(state.input, state.start, state.end, text, offset);
   if (edit.skip) dispatch({ type: 'move', direction: 1 });
@@ -327,6 +379,17 @@ function insert(text, offset = text.length) {
 }
 
 function insertContextualTemplate(kind) {
+  if (onPython()) {
+    if (kind === 'power' || kind === 'power-base') python.insert('**');
+    else if (kind === 'fraction') python.insert('/');
+    return;
+  }
+  if (onData()) return;
+  if (onSheet()) {
+    const text = { fraction: '()/()', power: '^()', 'power-base': '^()' }[kind];
+    if (text) sheet.insert(text, kind === 'fraction' ? 1 : 2);
+    return;
+  }
   if (onGraph()) { graph.insertTemplate(kind); return; }
   const next = contextualTemplate(state.input, state.start, state.end, kind === 'fraction' ? 'fraction' : 'power');
   if (next.input.length > 2048) { dispatch({ type: 'cancel', message: 'Entry exceeds 2048 characters.' }); return; }
@@ -342,14 +405,14 @@ function browseHistory(direction) {
 
 function catalogEntries() {
   const query = $('filter').value.toLowerCase();
-  const commands = paletteMode === 'variables' ? Object.keys(problemOf(state).variables).sort()
-    : [...catalog, 'Define', 'DelVar', 'zInterval_1Prop'].sort((a, b) => a.localeCompare(b));
+  const commands = paletteMode === 'variables' ? Object.keys(linkedData().variables).sort()
+    : [...catalog, ...statementCommands].sort((a, b) => a.localeCompare(b));
   $('commands').replaceChildren();
   for (const name of commands.filter(name => name.toLowerCase().includes(query))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.command = name;
-    button.textContent = name + (paletteMode === 'catalog' && !['Define', 'DelVar', 'zInterval_1Prop'].includes(name) ? '( )' : '');
+    button.textContent = name + (paletteMode === 'catalog' && !statementCommands.includes(name) ? '( )' : '');
     $('commands').append(button);
   }
   if (!$('commands').firstElementChild) $('commands').textContent = 'No matching entries';
@@ -588,21 +651,61 @@ function insertCommand(name) {
 }
 
 function distributionWizard(name) {
-  if (onGraph()) { insertCommand(name); return; }
-  distributionDialog.querySelector('h2').textContent = { invBinom: 'Num Successes', invBinomN: 'Num Trials' }[name] ?? name;
+  if (onGraph() || (onSheet() && !hasInference(name) && !hasNonlinearRegression(name))) { insertCommand(name); return; }
+  distributionDialog.querySelector('h2').textContent = { invBinom: 'Num Successes', invBinomN: 'Num Trials' }[name] ?? statCalculationFields[name]?.title ?? name;
   distributionDialog.dataset.command = name;
   const fields = $('distribution-fields');
   fields.replaceChildren();
-  for (const [i, [label, initial]] of distributionFields[name].entries()) {
-    const row = document.createElement('label');
-    const input = document.createElement('input');
-    input.name = 'arg' + i;
-    input.required = initial === undefined;
-    input.value = initial ?? '';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    row.append(label, input);
-    fields.append(row);
+  const argumentsPane = document.createElement('div');
+  argumentsPane.className = 'distribution-arguments';
+  const renderArguments = specification => {
+    argumentsPane.replaceChildren();
+    for (const [i, [label, initial, hidden]] of specification.entries()) {
+      const row = document.createElement('label');
+      const input = document.createElement('input');
+      input.name = 'arg' + i;
+      if (hidden) input.type = 'hidden';
+      input.required = initial === undefined;
+      input.maxLength = 2048;
+      input.value = initial ?? '';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      if (hidden) argumentsPane.append(input);
+      else { row.append(label, input); argumentsPane.append(row); }
+    }
+  };
+  if (Object.hasOwn(inferenceDataFields, name)) {
+    const label = document.createElement('label'), mode = document.createElement('select');
+    const regression = name === 'LinRegtIntervals';
+    mode.add(new Option(regression ? 'Slope' : 'Stats', 'stats'));
+    mode.add(new Option(regression ? 'Response' : 'Data', 'data'));
+    mode.addEventListener('change', () => renderArguments(mode.value === 'data' ? inferenceDataFields[name] : distributionFields[name]));
+    label.append('Input', mode);
+    fields.append(label);
+  }
+  if (name.startsWith('MultReg')) {
+    const label = document.createElement('label'), count = document.createElement('input');
+    count.type = 'number';
+    count.min = '1';
+    count.max = '10';
+    count.value = '2';
+    count.required = true;
+    count.addEventListener('change', () => {
+      if (count.checkValidity()) renderArguments(multipleRegressionFields(name, count.valueAsNumber));
+    });
+    label.append('Number of predictors', count);
+    fields.append(label);
+  }
+  renderArguments(distributionFields[name]);
+  fields.append(argumentsPane);
+  if (onSheet()) {
+    const label = document.createElement('label'), destination = document.createElement('input');
+    destination.name = 'destination';
+    destination.required = true;
+    destination.value = sheet.firstFreePair();
+    destination.addEventListener('input', () => destination.setCustomValidity(''));
+    label.append('1st Result', destination);
+    fields.append(label);
   }
   if (name.startsWith('invBinom')) {
     const result = document.createElement('label');
@@ -632,6 +735,41 @@ function systemWizard(command) {
 }
 
 function named(action) {
+  if (onGraph() && /^graph-(toggle-(axes|entry)|grid:)/.test(action)) {
+    const page = pageOf(state).graph;
+    const config = action === 'graph-toggle-axes' ? { axesHidden: !page.axesHidden } :
+      action === 'graph-toggle-entry' ? { entryHidden: !page.entryHidden } : { grid: action.slice(11) };
+    dispatch({ type: 'graph', graph: { ...page, ...config } });
+    if (!config.entryHidden && action === 'graph-toggle-entry') graph.focus();
+    else $('plot').focus({ preventScroll: true });
+    return;
+  }
+  if (onPython() && action.startsWith('python:')) { python.action(action.slice(7)); return; }
+  if (onPython() && python.edit(action)) return;
+  if (onData() && action === 'plot-bins') { dataPage.editBins(); return; }
+  if (onData() && /^(plot-scale:|plot-frequency:|plot-toggle:)/.test(action)) {
+    const [kind, value] = action.split(':');
+    const plot = pageOf(state).data;
+    const fields = kind === 'plot-scale' ? { scale: value } : kind === 'plot-frequency' ?
+      { frequency: value } : { [value]: !plot[value] };
+    dispatch({ type: 'data', data: { ...plot, ...fields } });
+    return;
+  }
+  if (onData() && action.startsWith('plot-axis:')) {
+    dataPage.focus(action.slice(-1));
+    return;
+  }
+  if (onData() && action.startsWith('plot-remove:')) {
+    dispatch({ type: 'data', data: { ...pageOf(state).data, [action.slice(-1)]: '', type: 'auto' } });
+    return;
+  }
+  if (action.startsWith('plot-type:') && onData()) {
+    dispatch({ type: 'data', data: { ...pageOf(state).data, type: action.slice(10) } });
+    return;
+  }
+  if (action.startsWith('sheet-') && onSheet()) { sheet.tool(action); return; }
+  if (onSheet() && sheet.edit(action)) return;
+  if (onData() && /^(enter|approximate|delete|clear-entry|move:|history:)/.test(action)) return;
   if (onGraph()) {
     if (['enter', 'approximate'].includes(action)) { graph.confirm(); return; }
     if (action.startsWith('move:') || ['delete', 'clear-entry', 'tab', 'history:-1', 'history:1'].includes(action)) {
@@ -644,6 +782,13 @@ function named(action) {
     case 'escape': escape(); return;
     case 'tab': templateField(false); return;
     case 'clear-entry': dispatch({ type: 'input', input: '', start: 0, end: 0 }); focusEntry(); return;
+    case 'convert-fraction': {
+      const expression = state.input.trim() || (pageOf(state).ans ? 'ans' : '');
+      const input = expression + '►approxFraction()';
+      dispatch({ type: 'input', input, start: input.length, end: input.length });
+      focusEntry();
+      return;
+    }
     case 'convert-decimal': {
       if (!state.input && pageOf(state).ans) insert('ans');
       evaluate(true);
@@ -656,11 +801,26 @@ function named(action) {
     case 'delete': deleteEntry(); return;
     case 'clear': case 'undo': dispatch({ type: action }); focusEntry(); return;
     case 'scratch': case 'addPage': case 'addProblem': replaceContext(action); return;
+    case 'addSheet': replaceContext('addPage', { sheet: true }); return;
+    case 'addPython': replaceContext('addPage', { python: true }); return;
+    case 'addData': replaceContext('addPage', { data: {} }); return;
     case 'addGraph': replaceContext('addPage', { graph: true }); return;
     case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
-    case 'graph-entry': graph.focus(); return;
+    case 'graph-entry': {
+      const page = pageOf(state).graph;
+      if (page.entryHidden) dispatch({ type: 'graph', graph: { ...page, entryHidden: false } });
+      graph.focus();
+      return;
+    }
     case 'graph-window': graph.openTool('window'); return;
     case 'graph-standard': dispatch({ type: 'graph', graph: { ...pageOf(state).graph, window: { ...graphWindow } } }); graph.focus(); return;
+    case 'graph-visibility': graph.openTool('visibility'); return;
+    case 'graph-delete': if (!graph.deleteSelection()) graph.focus(); return;
+    case 'graph-box': graph.openTool('box'); return;
+    case 'graph-square': graph.square(); return;
+    case 'graph-quadrant': graph.quadrant(); return;
+    case 'graph-user': graph.userZoom(); return;
+    case 'graph-data': graph.fitData(); return;
     case 'graph-fit': graph.fit(); return;
     case 'graph-trace': graph.openTool('trace'); return;
     case 'graph-analysis': openMenu(action, 'Analyze Graph', graphAnalysis); return;
@@ -673,7 +833,59 @@ function named(action) {
       return;
     }
     case 'file-menu': openMenu(action, 'Document', documentMenu); return;
-    case 'calc-menu': openMenu(action, onGraph() ? 'Graphs' : 'Calculator', onGraph() ? graphMenu : calculatorMenu); return;
+    case 'calc-menu':
+      if (onPython()) {
+        openMenu(action, 'Python', python.shell ? [{
+          label: 'Tools', items: [
+            { label: 'Rerun Last Program', action: 'python:run' },
+            { label: 'Go to Python Editor', action: 'python:editor' },
+            { label: 'Clear History', action: 'python:clear' },
+            { label: 'Reinitialize Shell', action: 'python:reset' },
+          ],
+        }] : [{
+          label: 'Run', items: [
+            { label: 'Run', action: 'python:run' },
+            { label: 'Check Syntax & Save', action: 'python:check' },
+            { label: 'Go to Shell', action: 'python:shell' },
+          ],
+        }]);
+        return;
+      }
+      if (onSheet()) {
+        openMenu(action, 'Lists & Spreadsheet', sheetMenu);
+        return;
+      }
+      if (onData()) {
+        openMenu(action, 'Data & Statistics', [
+          { label: 'Plot Type', key: '1', items: Object.entries(plotTypes).map(([type, label]) => ({ label, action: 'plot-type:' + type })) },
+          { label: 'Plot Properties', key: '2', items: [
+            { label: 'Add X Variable', action: 'plot-axis:x' },
+            { label: 'Add Y Variable', action: 'plot-axis:y' },
+            { label: 'Remove X Variable', action: 'plot-remove:x' },
+            { label: 'Remove Y Variable', action: 'plot-remove:y' },
+            { label: 'Frequency List', items: [
+              { label: 'None', action: 'plot-frequency:' },
+              ...Object.entries(linkedData().variables).filter(([, value]) => value.type === 'list')
+                .map(([name]) => ({ label: name, action: 'plot-frequency:' + name })),
+            ] },
+            ...(dataPage.plotType === 'histogram' ? [{ label: 'Histogram Properties', items: [
+              { label: 'Histogram Scale', items: [['Frequency', 'count'], ['Percent', 'percent'], ['Density', 'density']]
+                .map(([label, scale]) => ({ label, action: 'plot-scale:' + scale })) },
+              { label: 'Bin Settings', action: 'plot-bins' },
+            ] }] : []),
+          ] },
+          ...(['histogram', 'scatter', 'line'].includes(dataPage.plotType) ? [{
+            label: 'Analyze', key: '4',
+            items: dataPage.plotType === 'histogram' ? [{
+              label: pageOf(state).data.density ? 'Hide Normal PDF' : 'Show Normal PDF', action: 'plot-toggle:density',
+            }] : [{ label: 'Regression', items: [{
+              label: pageOf(state).data.fit ? 'Remove Regression' : 'Show Linear (mx+b)', action: 'plot-toggle:fit',
+            }] }],
+          }] : []),
+        ]);
+        return;
+      }
+      openMenu(action, pageTitle(pageOf(state)), onGraph() ? graphMenu(pageOf(state).graph) : calculatorMenu); return;
     case 'home-menu': openMenu(action, 'Home', [
       { label: 'Scratchpad Calculate', action: 'scratch' },
       { label: 'New Document', action: 'new' },
@@ -690,7 +902,7 @@ function named(action) {
       else { closeMenu(); focusEntry(); }
       return;
     case 'new':
-      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean)) || Object.keys(p.variables).length) && !state.input) ||
+      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length) && !state.input) ||
           window.confirm('Start a new document? Save a copy first to keep the current document.')) {
         replaceContext('document', { document: newDocument() });
       }
@@ -715,6 +927,7 @@ function named(action) {
     case 'settings': {
       closeMenu();
       const form = $('settings-form');
+      form.reset();
       for (const [key, value] of Object.entries(state.document.settings)) {
         if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
       }
@@ -831,7 +1044,7 @@ for (const [zone, row] of controls) {
 }
 
 document.addEventListener('pointerdown', event => {
-  if (event.target.closest('#keypad button') && (menuName || document.activeElement === entry || document.activeElement.closest('#graph-page'))) {
+  if (event.target.closest('#keypad button') && (menuName || document.activeElement === entry || document.activeElement.closest('#graph-page, #sheet-page, #data-page, #python-page'))) {
     syncEntrySelection();
     event.preventDefault();
   }
@@ -862,7 +1075,7 @@ document.addEventListener('click', event => {
   if (command) {
     palette.close();
     if (paletteMode === 'variables') insert(command);
-    else if (['zInterval_1Prop', 'DelVar', 'Define'].includes(command)) insert(command + ' ');
+    else if (statementCommands.includes(command)) insert(command + ' ');
     else insertCommand(command);
   }
 });
@@ -909,7 +1122,7 @@ entry.addEventListener('keydown', event => {
   if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && templateField(event.shiftKey)) event.preventDefault();
   if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
     event.preventDefault();
-    evaluate(calculatorModifier(event) || state.latch === 'ctrl');
+    if (!event.repeat) evaluate(calculatorModifier(event) || state.latch === 'ctrl');
   } else if (/^Arrow/.test(event.key) && !event.shiftKey && !calculatorModifier(event) && !event.altKey && moveSpatial(event.key)) {
     event.preventDefault();
   } else if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -925,6 +1138,12 @@ entry.addEventListener('keydown', event => {
 document.addEventListener('keydown', event => {
   if (event.isComposing) return;
   flashPhysicalKey(event);
+  if (onSheet() && !menuName && !document.querySelector('dialog[open]') && calculatorModifier(event) &&
+      !event.altKey && !event.shiftKey && ['g', 'r'].includes(event.key.toLowerCase())) {
+    event.preventDefault();
+    sheet.tool(event.key.toLowerCase() === 'g' ? 'sheet-goto' : 'sheet-recalculate');
+    return;
+  }
   if (document.querySelector('dialog[open]')) return;
   const shortcut = event.key.toLowerCase() === 'm' && calculatorModifier(event) && !event.altKey && !(event.metaKey && !mac);
   if (shortcut || (!event.metaKey && !event.ctrlKey && !event.altKey && useMenuKey(event.key))) {
@@ -933,7 +1152,7 @@ document.addEventListener('keydown', event => {
     if (shortcut && !event.repeat) named('calc-menu');
     return;
   }
-  if (event.key === 'Escape') { named('escape'); return; }
+  if (event.key === 'Escape') { if (!onSheet()) named('escape'); return; }
   const inEditor = document.activeElement === entry || document.activeElement.closest('#graph-expressions');
   if (!inEditor) return;
   const key = physicalKey(event);
@@ -1009,6 +1228,7 @@ for (const dialog of [palette, distributionDialog, $('settings-dialog')]) {
 }
 
 $('entry-form').addEventListener('submit', event => { event.preventDefault(); evaluate(); focusEntry(); });
+$('undo-spelling').addEventListener('click', () => undoEntry(false));
 $('filter').addEventListener('input', catalogEntries);
 $('catalog-dialog').addEventListener('submit', event => {
   if (event.submitter?.value === 'close' && document.activeElement !== $('filter')) return;
@@ -1051,7 +1271,8 @@ $('distribution-form').addEventListener('submit', event => {
   event.preventDefault();
   const name = distributionDialog.dataset.command;
   const data = new FormData(event.target);
-  const args = [...data.entries()].filter(([key]) => key.startsWith('arg')).map(([, value]) => value.trim());
+  let args = [...data.entries()].filter(([key]) => key.startsWith('arg')).map(([, value]) => value.trim());
+  if (['ANOVA', 'ANOVA2way'].includes(name)) args = args.filter(Boolean);
   if (name === 'binomCdf') {
     if (args[2] && !args[3]) {
       const upper = event.target.elements.arg3;
@@ -1065,13 +1286,27 @@ $('distribution-form').addEventListener('submit', event => {
   }
   if (data.has('matrixForm')) args.push('1');
   while (args.at(-1) === '') args.pop();
+  if (onSheet() && (hasInference(name) || hasNonlinearRegression(name))) {
+    const destination = event.target.elements.destination;
+    try {
+      const focus = sheet.recordInference(destination.value, name, args);
+      distributionDialog.close();
+      focus();
+    } catch (error) {
+      destination.setCustomValidity(error.message);
+      destination.reportValidity();
+      event.target.addEventListener('input', () => destination.setCustomValidity(''), { once: true });
+    }
+    return;
+  }
   distributionDialog.close();
-  insert(name === 'zInterval_1Prop' ? name + ' ' + args.join(',') : name + '(' + args.join(',') + ')');
+  insert((hasInference(name) || hasStatCalculation(name)) ? name + ' ' + args.join(',') : name + '(' + args.join(',') + ')');
 });
 $('settings-form').addEventListener('submit', event => {
   if (event.submitter?.value !== 'apply') return;
   const settings = { ...state.document.settings, ...Object.fromEntries(new FormData(event.target)) };
   settings.digits = Number(settings.digits);
+  settings.graphDecimals = Number(settings.graphDecimals);
   if (state.pending) {
     stopWorker();
     dispatch({ type: 'cancel' });
@@ -1081,7 +1316,7 @@ $('settings-form').addEventListener('submit', event => {
 function openDocument(contents) {
   try {
     const opened = decodeDocument(contents);
-    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean)) || Object.keys(p.variables).length);
+    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length);
     if ((!hasWork && !state.input) || window.confirm('Replace the current document? Save a copy first to keep it.')) {
       replaceContext('document', { document: opened });
     }

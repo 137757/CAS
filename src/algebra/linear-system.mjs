@@ -1,5 +1,5 @@
-import { exact } from './numbers.mjs';
-import { combine, list, operation, symbol, truth, zero } from './values.mjs';
+import { exact } from '../core/numbers.mjs';
+import { combine, list, operation, symbol, truth, zero } from '../core/values.mjs';
 
 const zeroValue = exact(0n);
 const unit = exact(1n);

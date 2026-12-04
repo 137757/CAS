@@ -1,12 +1,12 @@
-import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
-import { approximate } from './numbers.mjs';
-import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
-import { calculatorSpelling, editText } from './editor.mjs';
+import { dataModel } from '../spreadsheet/data.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphRelation, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
+import { approximate } from '../core/numbers.mjs';
+import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from '../ui/templates.mjs';
+import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from '../ui/editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', inflection: 'Inflection',
   slope: 'dy/dx', integral: 'Integral', area: 'Bounded Area' };
-const display = n => Number(n.toPrecision(9)).toString();
 const graphDefinition = value => calculatorSpelling(value.trim().replace(/^(?:f\d*\s*\(\s*x\s*\)|y)\s*=\s*/i, ''));
 const svg = (tag, attrs) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -26,11 +26,16 @@ function ticks(minimum, maximum, density = 8) {
 export function createGraphWorkspace(host, onChange) {
   const get = id => host.querySelector('#' + id);
   const plot = get('plot'), table = get('graph-table'), expressions = get('graph-expressions');
+  const scatter = get('graph-scatter');
   const tool = get('graph-tool'), output = get('graph-output');
+  const spellingBar = get('graph-spelling-review');
   const sliders = get('graph-sliders'), sliderDialog = get('slider-dialog');
   const createSliders = get('create-sliders-dialog'), sliderOptions = get('create-sliders-options');
   const createForm = createSliders.querySelector('form');
   let data, variables, settings, active, curves = [], toolMode = '', traceMarker = null, showTable = false;
+  const display = value => graphDisplay(value, settings?.graphDecimals);
+  const coordinate = ({ x, y }) => '(' + display(x) + ', ' + display(y) + ')';
+  const describe = item => item ? item.title + ' · ' + (item.value === undefined ? coordinate(item.marker) : display(item.value)) : '';
   let displayVariables;
   let compiled = [], compileErrors = [];
   const resultsByPage = new WeakMap();
@@ -39,8 +44,10 @@ export function createGraphWorkspace(host, onChange) {
   let width = 800, height = 480;
   const prompt = get('plot-prompt');
   let focusedRow = 0, bound = null, hover = null;
+  let spellingReview;
   let drag = null, panFrame = 0, hoverFrame = 0, wheelFrame = 0, wheelWindow = null, status = '';
-  const boundedMode = () => toolMode && !['window', 'trace', 'slope'].includes(toolMode);
+  let boxCorner = null, boxEnd = null;
+  const boundedMode = () => toolMode && !['window', 'trace', 'slope', 'box', 'visibility'].includes(toolMode);
   function setPrompt(text) {
     prompt.textContent = text;
     prompt.hidden = !text;
@@ -59,7 +66,13 @@ export function createGraphWorkspace(host, onChange) {
   function drawMarker() {
     plot.querySelectorAll('.plot-marker').forEach(item => item.remove());
     const { x, y } = scale();
+    if (boxCorner && boxEnd) {
+      const left = x(boxCorner.x), right = x(boxEnd.x), top = y(boxCorner.y), bottom = y(boxEnd.y);
+      plot.append(svg('rect', { x: Math.min(left, right), y: Math.min(top, bottom),
+        width: Math.abs(left - right), height: Math.abs(top - bottom), class: 'plot-marker plot-zoom-box' }));
+    }
     for (const item of results) {
+      if (item.functions?.some(index => data.hiddenCurves?.includes(index))) continue;
       const shading = item.shading;
       if (!shading) continue;
       const segments = [];
@@ -89,6 +102,7 @@ export function createGraphWorkspace(host, onChange) {
     if (hover !== null) vertical(hover, 'plot-crosshair');
     if (snap) plot.append(svg('circle', { cx: x(snap.x), cy: y(snap.y), r: 5, class: 'plot-marker plot-snap' }));
     for (const item of traceMarker ? [...results, { marker: traceMarker }] : results) {
+      if (item.functions?.some(index => data.hiddenCurves?.includes(index))) continue;
       const marker = item.marker ?? item.labelAnchor;
       if (!marker || !Number.isFinite(marker.y)) continue;
       const px = x(marker.x), py = y(marker.y);
@@ -105,7 +119,7 @@ export function createGraphWorkspace(host, onChange) {
       const text = svg('text', { x: lx, y: ly,
         'text-anchor': lx > width - 170 ? 'end' : 'start',
         class: 'plot-marker plot-coordinate' + (selected ? ' selected-object' : ''), ...metadata });
-      text.textContent = item.labelAnchor ? item.summary : '(' + display(marker.x) + ', ' + display(marker.y) + ')';
+      text.textContent = item.labelAnchor ? describe(item) : coordinate(marker);
       plot.append(text);
     }
   }
@@ -144,7 +158,10 @@ export function createGraphWorkspace(host, onChange) {
     compileErrors = [];
     for (const [index, source] of data.expressions.entries()) {
       if (!source.trim()) continue;
-      try { compiled.push({ index, fn: graphFunction(source, scope, settings), source }); }
+      try {
+        const { boundary, relation } = graphRelation(source);
+        compiled.push({ index, fn: graphFunction(boundary, scope, settings), source, relation });
+      }
       catch (error) { compileErrors.push('f' + (index + 1) + ' · ' + error.message); }
     }
   }
@@ -154,6 +171,32 @@ export function createGraphWorkspace(host, onChange) {
       ...variables,
       ...Object.fromEntries((data.sliders ?? []).map(slider => [slider.name, approximate(slider.value)])),
     });
+  }
+
+  function scatterPoints() {
+    if (!data.scatter?.x || !data.scatter.y) return [];
+    return dataModel({ ...data.scatter, type: 'scatter' }, variables).points ?? [];
+  }
+
+  function drawScatterControls() {
+    const names = Object.keys(variables).filter(name => variables[name].type === 'list').sort();
+    scatter.hidden = names.length === 0 && !data.scatter?.x && !data.scatter?.y;
+    scatter.replaceChildren();
+    if (scatter.hidden) return;
+    const selected = data.scatter ?? { x: '', y: '' };
+    for (const [key, title] of [['x', 'Scatter X'], ['y', 'Scatter Y']]) {
+      const label = document.createElement('label');
+      const select = document.createElement('select');
+      label.textContent = title + ' ';
+      select.setAttribute('aria-label', title);
+      select.add(new Option('None', ''));
+      for (const name of names) select.add(new Option(name));
+      if (selected[key] && !names.includes(selected[key])) select.add(new Option(selected[key] + ' (unavailable)', selected[key]));
+      select.value = selected[key];
+      select.onchange = () => onChange({ ...data, scatter: { ...selected, [key]: select.value } });
+      label.append(select);
+      scatter.append(label);
+    }
   }
 
   function drawPlot(preserveStatus = false) {
@@ -174,38 +217,53 @@ export function createGraphWorkspace(host, onChange) {
       node.textContent = value;
       plot.append(node);
     };
-    line(0, axisY, width - 5, axisY);
-    line(axisX, height, axisX, 5);
-    plot.append(svg('path', { d: `M${width - 5},${axisY} l-7,-3 v6 Z M${axisX},5 l-3,7 h6 Z`, class: 'plot-axis-tip' }));
-    const tickDensity = pixels => Math.min(30, Math.max(8, Math.round(pixels / 25)));
-    for (const tick of ticks(xMin, xMax, tickDensity(width))) {
-      const px = x(tick);
-      if (px > 5 && px < width - 14) line(px, axisY - 2, px, axisY + 2);
+    if (data.grid && data.grid !== 'none') {
+      const xs = ticks(xMin, xMax), ys = ticks(yMin, yMax);
+      if (data.grid === 'lined') {
+        for (const tick of xs) plot.append(svg('line', { x1: x(tick), x2: x(tick), y1: 0, y2: height, class: 'plot-grid-line' }));
+        for (const tick of ys) plot.append(svg('line', { x1: 0, x2: width, y1: y(tick), y2: y(tick), class: 'plot-grid-line' }));
+      } else {
+        for (const xt of xs) for (const yt of ys) plot.append(svg('circle', { cx: x(xt), cy: y(yt), r: 1, class: 'plot-grid-dot' }));
+      }
     }
-    for (const tick of ticks(yMin, yMax, tickDensity(height))) {
-      const py = y(tick);
-      if (py > 14 && py < height - 5) line(axisX - 2, py, axisX + 2, py);
+    if (!data.axesHidden) {
+      line(0, axisY, width - 5, axisY);
+      line(axisX, height, axisX, 5);
+      plot.append(svg('path', { d: `M${width - 5},${axisY} l-7,-3 v6 Z M${axisX},5 l-3,7 h6 Z`, class: 'plot-axis-tip' }));
+      const tickDensity = pixels => Math.min(30, Math.max(8, Math.round(pixels / 25)));
+      for (const tick of ticks(xMin, xMax, tickDensity(width))) {
+        const px = x(tick);
+        if (px > 5 && px < width - 14) line(px, axisY - 2, px, axisY + 2);
+      }
+      for (const tick of ticks(yMin, yMax, tickDensity(height))) {
+        const py = y(tick);
+        if (py > 14 && py < height - 5) line(axisX - 2, py, axisX + 2, py);
+      }
+      for (const tick of ticks(xMin, xMax)) {
+        const px = x(tick);
+        if (!tick || px < 25 || px > width - 30 || Math.abs(px - axisX) < 16) continue;
+        line(px, axisY - 3, px, axisY + 3);
+        label(px, axisY + (axisY > height - 22 ? -7 : 16), display(tick), 'middle');
+      }
+      for (const tick of ticks(yMin, yMax)) {
+        const py = y(tick);
+        if (!tick || py < 22 || py > height - 10 || Math.abs(py - axisY) < 13) continue;
+        line(axisX - 3, py, axisX + 3, py);
+        const useLeft = axisX > width - 38;
+        label(axisX + (useLeft ? -7 : 7), py + 4, display(tick), useLeft ? 'end' : 'start');
+      }
+      label(width - 10, axisY + (axisY < 19 ? 16 : -7), 'x', 'end', true);
+      label(axisX + (axisX > width - 20 ? -7 : 7), 15, 'y', axisX > width - 20 ? 'end' : 'start', true);
     }
-    for (const tick of ticks(xMin, xMax)) {
-      const px = x(tick);
-      if (!tick || px < 25 || px > width - 30 || Math.abs(px - axisX) < 16) continue;
-      line(px, axisY - 3, px, axisY + 3);
-      label(px, axisY + (axisY > height - 22 ? -7 : 16), display(tick), 'middle');
-    }
-    for (const tick of ticks(yMin, yMax)) {
-      const py = y(tick);
-      if (!tick || py < 22 || py > height - 10 || Math.abs(py - axisY) < 13) continue;
-      line(axisX - 3, py, axisX + 3, py);
-      const useLeft = axisX > width - 38;
-      label(axisX + (useLeft ? -7 : 7), py + 4, display(tick), useLeft ? 'end' : 'start');
-    }
-    label(width - 10, axisY + (axisY < 19 ? 16 : -7), 'x', 'end', true);
-    label(axisX + (axisX > width - 20 ? -7 : 7), 15, 'y', axisX > width - 20 ? 'end' : 'start', true);
     curves = [];
     const errors = [...compileErrors], outside = [];
-    for (const { index, source, fn } of compiled) {
+    for (const { index, source, fn, relation } of compiled) {
+      const hidden = data.hiddenCurves?.includes(index);
+      if (hidden && toolMode !== 'visibility') continue;
       try {
         let path = '', previous;
+        const shadeSegments = [];
+        let segment;
         const samples = sampleGraph(fn, xMin, xMax, 480);
         for (const point of samples) {
           const coordinate = x(point.x).toFixed(1) + ' ' + Math.max(-height, Math.min(height * 2, y(point.y))).toFixed(1);
@@ -218,6 +276,11 @@ export function createGraphWorkspace(host, onChange) {
                 Math.abs(middle - expected) < Math.abs(point.y - previous.y) * 0.35;
             }
             path += (continuous ? 'L' : 'M') + coordinate;
+            if (relation) {
+              const px = x(point.x), py = y(point.y);
+              if (!continuous || !segment) { segment = []; shadeSegments.push(segment); }
+              segment.push([px, Math.max(0, Math.min(height, py))]);
+            }
           }
           previous = point;
         }
@@ -227,24 +290,42 @@ export function createGraphWorkspace(host, onChange) {
         }
         const values = samples.filter(point => Number.isFinite(point.y));
         if (values.every(point => point.y > yMax) || values.every(point => point.y < yMin)) outside.push('f' + (index + 1));
-        plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index, class: 'plot-curve' }));
+        if (relation && !hidden) {
+          const edge = ['>', '≥'].includes(relation) ? 0 : height;
+          const region = shadeSegments.filter(points => points.length > 1).map(points =>
+            'M' + points.map(pair => pair.join(' ')).join('L') +
+            'L' + points.at(-1)[0] + ' ' + edge + 'L' + points[0][0] + ' ' + edge + 'Z').join('');
+          if (region) plot.append(svg('path', { d: region, fill: colors[index], class: 'plot-inequality-region' }));
+        }
+        plot.append(svg('path', { d: path, stroke: colors[index], 'data-curve-index': index,
+          class: 'plot-curve' + (hidden ? ' plot-curve-hidden' : '') +
+            (['<', '>'].includes(relation) ? ' plot-inequality-open' : '') }));
         const desired = width * (index % 2 === 0 ? 0.68 : 0.36);
         const visible = samples.filter(point => Number.isFinite(point.y) && y(point.y) > 32 && y(point.y) < height - 30 &&
           x(point.x) > 35 && x(point.x) < width - 125);
         const near = visible.reduce((best, point) => !best || Math.abs(x(point.x) - desired) < Math.abs(x(best.x) - desired) ? point : best, null);
-        if (near) {
+        if (near && !hidden) {
           const curveLabel = svg('foreignObject', { x: x(near.x) + 9, y: y(near.y) - 25, width: 180, height: 55,
             class: 'plot-curve-label' });
           const label = document.createElement('div');
           label.style.color = colors[index];
-          label.append(spatialExpression('f_' + (index + 1) + '(x)' + (source.length <= 14 ? ' = ' + source : ''), -1, -1, displayVariables));
+          const text = relation ? source : 'f_' + (index + 1) + '(x)' + (source.length <= 14 ? ' = ' + source : '');
+          label.append(spatialExpression(text, -1, -1, displayVariables));
           curveLabel.append(label);
           plot.append(curveLabel);
         }
-        curves.push({ index, fn, samples });
+        if (!relation && !hidden) curves.push({ index, fn, samples });
       } catch (error) {
         errors.push('f' + (index + 1) + ' · ' + error.message);
       }
+    }
+    for (const point of scatterPoints()) {
+      if (point.x < xMin || point.x > xMax || point.y < yMin || point.y > yMax) continue;
+      const marker = svg('circle', { cx: x(point.x), cy: y(point.y), r: 4, fill: '#744598', 'data-scatter-point': point.row });
+      const label = svg('title', {});
+      label.textContent = coordinate(point);
+      marker.append(label);
+      plot.append(marker);
     }
     if (!preserveStatus) status = '';
     output.textContent = errors.join(' ') || status || (outside.length
@@ -279,6 +360,7 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function paintFunction(input) {
+    if (spellingReview && spellingReview.input.value !== spellingReview.corrected) clearSpellingReview();
     const preview = input?.nextElementSibling;
     if (!preview) return;
     preview.hidden = !input.value;
@@ -290,6 +372,22 @@ export function createGraphWorkspace(host, onChange) {
     input.setSelectionRange(start, end);
     paintFunction(input);
   }
+
+  function clearSpellingReview() {
+    spellingReview = null;
+    spellingBar.hidden = true;
+    spellingBar.querySelector('output').textContent = '';
+  }
+
+  spellingBar.querySelector('button').addEventListener('click', () => {
+    if (!spellingReview) return;
+    const { input, row, value, start, end } = spellingReview;
+    clearSpellingReview();
+    input.value = value;
+    showFunction(row);
+    focus();
+    selectFunctionRange(input, start, end);
+  });
 
   function moveFunctionField(input, key, backwards = false) {
     const start = input.selectionStart, end = input.selectionEnd;
@@ -353,6 +451,7 @@ export function createGraphWorkspace(host, onChange) {
       name.style.color = colors[index];
       input.setAttribute('aria-label', 'f' + (index + 1) + '(x)');
       input.autocomplete = 'off';
+      input.autocapitalize = 'off';
       input.spellcheck = false;
       input.maxLength = 2048;
       input.value = source;
@@ -383,6 +482,7 @@ export function createGraphWorkspace(host, onChange) {
         }
       });
       input.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
         if (event.metaKey || event.ctrlKey) return;
         if (['Delete', 'Backspace'].includes(event.key) && deleteFunctionTemplate(input, event.key === 'Delete')) {
           event.preventDefault();
@@ -494,7 +594,7 @@ export function createGraphWorkspace(host, onChange) {
     if (createSliders.returnValue !== 'apply') focus();
   });
 
-  function focus() { selected()?.focus({ preventScroll: true }); }
+  function focus() { (expressions.hidden ? plot : selected())?.focus({ preventScroll: true }); }
   function insert(text, offset = text.length) {
     const input = selected();
     const start = input.selectionStart, end = input.selectionEnd;
@@ -520,9 +620,14 @@ export function createGraphWorkspace(host, onChange) {
   const definitions = () => [...expressions.querySelectorAll('input')].map(input => input.value);
   function commit(values = definitions(), sliders = data.sliders) {
     const normalized = values.map(graphDefinition);
+    if (spellingReview && values[spellingReview.row] === spellingReview.corrected) {
+      normalized[spellingReview.row] = data.expressions[spellingReview.row];
+    }
     if (sliders !== data.sliders || normalized.some((value, i) => value !== data.expressions[i]) ||
         normalized.length !== data.expressions.length) {
-      onChange({ ...data, expressions: normalized, ...(sliders ? { sliders } : {}) });
+      const hiddenCurves = data.hiddenCurves?.filter(index => normalized[index]);
+      onChange({ ...data, expressions: normalized, ...(hiddenCurves ? { hiddenCurves } : {}),
+        ...(sliders ? { sliders } : {}) });
     } else drawPlot();
   }
 
@@ -534,14 +639,26 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function confirmFunction() {
-    const draft = definitions().map(graphDefinition);
     const input = selected();
+    const draft = definitions().map(graphDefinition);
+    const corrected = correctCommandSpelling(input.value, expressionScope(draft), { definitions: false });
+    if (corrected) {
+      if (spellingReview && spellingReview.input !== input) spellingReview.input.value = spellingReview.value;
+      spellingReview = { input, row: focusedRow, corrected, value: input.value, start: input.selectionStart, end: input.selectionEnd };
+      input.value = corrected;
+      selectFunctionRange(input, corrected.length);
+      spellingBar.hidden = false;
+      spellingBar.querySelector('output').textContent = spellingReviewMessage;
+      focus();
+      return;
+    }
     const blank = input.value.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
     if (blank >= 0) {
       setStatus('Fill each template field before plotting.');
       selectFunctionRange(input, blank, blank + 1);
       return;
     }
+    if (spellingReview?.input === input) clearSpellingReview();
     let names = [];
     if (draft[focusedRow]) {
       try { names = graphParameters(draft[focusedRow], expressionScope(draft), settings); }
@@ -568,7 +685,7 @@ export function createGraphWorkspace(host, onChange) {
 
   function render(graph, currentVariables, currentSettings, pageId) {
     host.hidden = !graph;
-    if (!graph) { active = null; return; }
+    if (!graph) { active = null; clearSpellingReview(); return; }
     if (data === graph && variables === currentVariables && settings === currentSettings && active === pageId) return;
     const switched = active !== pageId;
     if (switched) {
@@ -582,11 +699,16 @@ export function createGraphWorkspace(host, onChange) {
       selection = null;
       results = resultsByPage.get(graph) ?? [];
     }
+    const scatterChanged = switched || data?.scatter !== graph.scatter || variables !== currentVariables;
     const rebuild = switched || data?.expressions.length !== graph.expressions.length;
     const changed = data?.expressions !== graph.expressions;
+    if (switched || spellingReview && data.expressions[spellingReview.row] !== graph.expressions[spellingReview.row]) clearSpellingReview();
     const structure = data?.sliders?.map(item => item.name).join(',') !== graph.sliders?.map(item => item.name).join(',');
+    const precisionChanged = settings?.graphDecimals !== currentSettings.graphDecimals;
+    const sameMathSettings = settings && [...new Set([...Object.keys(settings), ...Object.keys(currentSettings)])]
+      .every(key => key === 'graphDecimals' || settings[key] === currentSettings[key]);
     const preserve = !switched && !changed && data?.sliders === graph.sliders &&
-      variables === currentVariables && settings === currentSettings;
+      variables === currentVariables && sameMathSettings;
     if (!switched && !preserve) {
       results.splice(0, results.length, ...results.filter(item => item.functions.every(i => data.expressions[i] === graph.expressions[i]) &&
         data.sliders === graph.sliders && variables === currentVariables && settings === currentSettings));
@@ -595,6 +717,7 @@ export function createGraphWorkspace(host, onChange) {
     }
     resultsByPage.set(graph, results);
     data = graph;
+    expressions.hidden = Boolean(graph.entryHidden);
     active = pageId;
     variables = currentVariables;
     if (!preserve) {
@@ -602,13 +725,21 @@ export function createGraphWorkspace(host, onChange) {
       delete displayVariables.x;
     }
     settings = currentSettings;
+    if (precisionChanged && preserve) {
+      setStatus(selection?.type === 'result' ? describe(results.find(item => item.id === selection.id)) : '');
+    }
+    if (scatterChanged) drawScatterControls();
     if (rebuild) drawExpressions();
     else if (changed) expressions.querySelectorAll('input').forEach((input, i) => { input.value = data.expressions[i]; });
+    if (spellingReview && (rebuild || changed)) {
+      spellingReview.input = expressions.querySelectorAll('input')[spellingReview.row];
+      spellingReview.input.value = spellingReview.corrected;
+    }
     if (!preserve) paintFunction(selected());
-    if (switched || structure) drawSliders();
+    if (switched || structure || precisionChanged) drawSliders();
     if (!preserve) compileCurves();
     drawPlot(preserve);
-    if (!preserve && toolMode && toolMode !== 'window') openTool(toolMode);
+    if (!preserve && toolMode && !['window', 'box', 'visibility'].includes(toolMode)) openTool(toolMode);
   }
 
   const field = (form, name, value, type = 'number') => {
@@ -621,7 +752,7 @@ export function createGraphWorkspace(host, onChange) {
       control.inputMode = 'decimal';
       control.autocomplete = 'off';
       control.required = true;
-      control.value = value;
+      control.value = graphInput(value);
     } else {
       control = document.createElement('select');
       for (const curve of curves) control.add(new Option('f' + (curve.index + 1), curve.index));
@@ -634,14 +765,16 @@ export function createGraphWorkspace(host, onChange) {
     return control;
   };
   function closeTool() {
+    const wasVisibility = toolMode === 'visibility';
     toolMode = '';
-    bound = hover = snap = traceMarker = null;
+    bound = hover = snap = traceMarker = boxCorner = boxEnd = null;
     curveStep = 0;
     analysisCurves = [];
     highlightCurves();
     tool.replaceChildren();
     tool.hidden = true;
     setPrompt('');
+    if (wasVisibility) drawPlot(true);
   }
 
   function highlightCurves() {
@@ -670,7 +803,7 @@ export function createGraphWorkspace(host, onChange) {
       showFunction(object.index);
       setStatus('f' + (object.index + 1) + '(x) = ' + data.expressions[object.index]);
     } else if (object?.type === 'result') {
-      setStatus(results.find(item => item.id === object.id)?.summary ?? '');
+      setStatus(describe(results.find(item => item.id === object.id)));
     } else if (object?.type === 'slider') {
       setStatus('Slider ' + object.name);
     }
@@ -704,6 +837,19 @@ export function createGraphWorkspace(host, onChange) {
     closeTool();
     drawMarker();
     if (!mode) { plot.focus({ preventScroll: true }); return; }
+    if (mode === 'visibility') {
+      toolMode = mode;
+      setPrompt('Select a graph to hide or show. Press Esc to finish.');
+      drawPlot(true);
+      plot.focus({ preventScroll: true });
+      return;
+    }
+    if (mode === 'box') {
+      toolMode = mode;
+      setPrompt('First corner?');
+      plot.focus({ preventScroll: true });
+      return;
+    }
     const needsSecond = ['intersection', 'area'].includes(mode);
     if (mode !== 'window' && curves.length < (needsSecond ? 2 : 1)) {
       setStatus(needsSecond ? 'Graph two functions first.' : 'Enter a function and press Enter first.');
@@ -768,14 +914,13 @@ export function createGraphWorkspace(host, onChange) {
         if (mode === 'window') {
           if (!validWindow(values)) throw new RangeError('Enter increasing x and y bounds.');
           closeTool();
-          setWindow(values);
+          onChange({ ...data, window: values, userWindow: values });
           focus();
           return;
         }
         const fn = curves.find(curve => curve.index === values.Function)?.fn;
         const other = curves.find(curve => curve.index === values['Second function'])?.fn;
         if (needsSecond && fn === other) throw new TypeError('Select two different functions.');
-        const coordinate = point => '(' + display(point.x) + ', ' + (Number.isFinite(point.y) ? display(point.y) : 'undef') + ')';
         if (mode === 'trace') {
           traceMarker = { x: values.x, y: evaluateGraph(fn, values.x) };
           setStatus(title.textContent + ' · ' + coordinate(traceMarker));
@@ -783,7 +928,7 @@ export function createGraphWorkspace(host, onChange) {
           return;
         }
         const lower = values['Lower bound'], upper = values['Upper bound'];
-        const item = { id: ++resultId, functions: [values.Function, ...(needsSecond ? [values['Second function']] : [])] };
+        const item = { id: ++resultId, title: title.textContent, functions: [values.Function, ...(needsSecond ? [values['Second function']] : [])] };
         if (['slope', 'integral', 'area'].includes(mode)) {
           const value = graphMeasurement(mode, fn, other, values.x ?? lower, upper);
           if (singlePoint) item.marker = { x: values.x, y: evaluateGraph(fn, values.x) };
@@ -796,10 +941,9 @@ export function createGraphWorkspace(host, onChange) {
             const center = available.reduce((best, point) => !best || Math.abs(point.x - middle) < Math.abs(best.x - middle) ? point : best, null);
             if (center) item.labelAnchor = { x: center.x, y: (center.y + center.other) / 2 };
           }
-          item.summary = title.textContent + ' · ' + display(value);
+          item.value = value;
         } else {
           item.marker = analyzeGraph(mode, fn, other, lower, upper);
-          item.summary = title.textContent + ' · ' + coordinate(item.marker);
         }
         results.push(item);
         closeTool();
@@ -817,7 +961,7 @@ export function createGraphWorkspace(host, onChange) {
       const input = form.elements.namedItem('x');
       let position;
       try { position = graphNumber(input.value, variables, settings); } catch { form.requestSubmit(); return; }
-      input.value = position + (data.window.xMax - data.window.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1);
+      input.value = graphInput(position + (data.window.xMax - data.window.xMin) / 100 * (event.key === 'ArrowLeft' ? -1 : 1));
       form.requestSubmit();
     });
     tool.append(form);
@@ -838,11 +982,11 @@ export function createGraphWorkspace(host, onChange) {
     return { x: w.xMin + u * (w.xMax - w.xMin), y: w.yMax - v * (w.yMax - w.yMin) };
   }
 
-  function nearestCurve(point, radius = 14) {
+  function nearestCurve(point, radius = 14, candidates = curves) {
     const box = plot.getBoundingClientRect();
     const range = data.window.yMax - data.window.yMin;
     let closest;
-    for (const curve of curves) {
+    for (const curve of candidates) {
       const distance = Math.abs(evaluateGraph(curve.fn, point.x) - point.y) * box.height / range;
       if (distance < radius) { radius = distance; closest = curve; }
     }
@@ -856,18 +1000,18 @@ export function createGraphWorkspace(host, onChange) {
 
   function chooseBound(x, form) {
     if (['trace', 'slope'].includes(toolMode)) {
-      form.elements.namedItem('x').value = display(x);
+      form.elements.namedItem('x').value = graphInput(x);
       form.requestSubmit();
     } else if (bound === null) {
       bound = x;
-      form.elements.namedItem('Lower bound').value = display(x);
+      form.elements.namedItem('Lower bound').value = graphInput(x);
       boundPrompt();
       drawMarker();
     } else {
       const low = Math.min(bound, x), high = Math.max(bound, x);
       if (low === high) { setStatus('Select two distinct bounds.'); return; }
-      form.elements.namedItem('Lower bound').value = display(low);
-      form.elements.namedItem('Upper bound').value = display(high);
+      form.elements.namedItem('Lower bound').value = graphInput(low);
+      form.elements.namedItem('Upper bound').value = graphInput(high);
       form.requestSubmit();
     }
   }
@@ -900,6 +1044,7 @@ export function createGraphWorkspace(host, onChange) {
   }
   plot.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
+    if (['box', 'visibility'].includes(toolMode)) return;
     if (wheelWindow) {
       cancelAnimationFrame(wheelFrame);
       const window = wheelWindow;
@@ -922,6 +1067,10 @@ export function createGraphWorkspace(host, onChange) {
     }
   });
   plot.addEventListener('pointermove', event => {
+    if (toolMode === 'box') {
+      if (boxCorner) { boxEnd = graphPosition(event); drawMarker(); }
+      return;
+    }
     if (drag?.id === event.pointerId && (drag.moved || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5)) {
       drag.moved = true;
       plot.classList.add(drag.item ? 'moving-label' : 'panning');
@@ -935,7 +1084,7 @@ export function createGraphWorkspace(host, onChange) {
         const point = graphPosition(event);
         snap = snapPoint(point);
         hover = snap?.x ?? point.x;
-        setStatus(snap ? snap.title + ' · (' + display(snap.x) + ', ' + display(snap.y) + ')' : 'x = ' + display(hover));
+        setStatus(snap ? snap.title + ' · ' + coordinate(snap) : 'x = ' + display(hover));
         drawMarker();
       });
     }
@@ -952,6 +1101,30 @@ export function createGraphWorkspace(host, onChange) {
     plot.classList.remove('panning', 'moving-label');
   });
   plot.addEventListener('pointerup', event => {
+    if (toolMode === 'visibility' && event.button === 0) {
+      const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-curve-index]');
+      const next = hit ? Number(hit.dataset.curveIndex) : nearestCurve(graphPosition(event), 14, compiled)?.index;
+      if (next === undefined) return;
+      const indices = new Set(data.hiddenCurves ?? []);
+      if (!indices.delete(next)) indices.add(next);
+      selection = null;
+      onChange({ ...data, hiddenCurves: [...indices] });
+      return;
+    }
+    if (toolMode === 'box' && event.button === 0) {
+      const point = graphPosition(event);
+      if (!boxCorner) {
+        boxCorner = point;
+        setPrompt('Opposite corner?');
+      } else {
+        const window = { xMin: Math.min(boxCorner.x, point.x), xMax: Math.max(boxCorner.x, point.x),
+          yMin: Math.min(boxCorner.y, point.y), yMax: Math.max(boxCorner.y, point.y) };
+        if (!validWindow(window)) { setStatus('Choose two distinct corners.'); return; }
+        closeTool();
+        setWindow(window);
+      }
+      return;
+    }
     if (!drag || drag.id !== event.pointerId) return;
     cancelAnimationFrame(panFrame);
     const { moved, item } = drag;
@@ -1048,16 +1221,61 @@ export function createGraphWorkspace(host, onChange) {
     }
   });
 
-  function fit() {
-    const values = curves.flatMap(curve => curve.samples.map(point => point.y).filter(Number.isFinite));
-    if (!values.length) { setStatus('No defined function values in this x window.'); return; }
+  function paddedRange(values) {
     const low = Math.min(...values), high = Math.max(...values);
     const pad = Math.max((high - low) * 0.08, Math.max(1, Math.abs(low), Math.abs(high)) * 0.005);
-    setWindow({ ...data.window, yMin: low - pad, yMax: high + pad });
+    return [low - pad, high + pad];
+  }
+
+  function fitData() {
+    closeTool();
+    drawMarker();
+    const points = scatterPoints();
+    if (!points.length) { setStatus('Add two lists to make a scatter plot first.'); return; }
+    const [xMin, xMax] = paddedRange(points.map(point => point.x));
+    const [yMin, yMax] = paddedRange(points.map(point => point.y));
+    setWindow({ xMin, xMax, yMin, yMax });
+  }
+
+  function square() {
+    closeTool();
+    const { xMin, xMax, yMin, yMax } = data.window;
+    const center = yMin / 2 + yMax / 2;
+    const radius = (xMax - xMin) * height / width / 2;
+    setWindow({ xMin, xMax, yMin: center - radius, yMax: center + radius });
+  }
+
+  function quadrant() {
+    closeTool();
+    const ySpan = 11 * height / width;
+    setWindow({ xMin: -1, xMax: 10, yMin: -ySpan / 11, yMax: ySpan * 10 / 11 });
+  }
+
+  function userZoom() {
+    closeTool();
+    if (data.userWindow) setWindow(data.userWindow);
+    else onChange({ ...data, userWindow: { ...data.window } });
+  }
+
+  function fit() {
+    const values = curves.flatMap(curve => curve.samples.map(point => point.y).filter(Number.isFinite));
+    const points = scatterPoints();
+    values.push(...points.map(point => point.y));
+    if (!values.length) { setStatus('No defined values to fit.'); return; }
+    const window = { ...data.window };
+    if (points.length) {
+      const min = Math.min(...points.map(point => point.x)), max = Math.max(...points.map(point => point.x));
+      const padding = Math.max((max - min) * 0.08, Math.max(1, Math.abs(min), Math.abs(max)) * 0.005);
+      window.xMin = curves.length ? Math.min(window.xMin, min - padding) : min - padding;
+      window.xMax = curves.length ? Math.max(window.xMax, max + padding) : max + padding;
+    }
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = Math.max((high - low) * 0.08, Math.max(1, Math.abs(low), Math.abs(high)) * 0.005);
+    setWindow({ ...window, yMin: low - pad, yMax: high + pad });
   }
 
   return {
-    focus, insert, render, openTool, fit,
+    focus, insert, render, openTool, fit, fitData, quadrant, square, userZoom, deleteSelection,
     insertTemplate: insertFunctionTemplate,
     confirm() {
       const form = tool.querySelector('form');

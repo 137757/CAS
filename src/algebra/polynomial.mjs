@@ -1,7 +1,7 @@
-import { approximate, exact, integer } from './numbers.mjs';
+import { approximate, exact, gcd, integer } from '../core/numbers.mjs';
 import { approximateComplexRoots } from './complex-polynomial.mjs';
 import { clearDenominators, evaluateIntegerPolynomial, isolateRealRoots, polynomialGcd, polynomialQuotient, rationalRoot } from './integer-polynomial.mjs';
-import { approximateValue, combine, constant, list, operation, squareRoot, truth, zero } from './values.mjs';
+import { approximateValue, combine, constant, list, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const z = exact(0n), unit = exact(1n), minus = value => combine('*', exact(-1n), value);
 const trim = coefficients => {
@@ -80,6 +80,50 @@ function rationalCoefficients(value, variable) {
       return { n: power(a.n, exponent), d: power(a.d, exponent), excluded };
     }
   }
+}
+
+function divideCoefficients(dividend, divisor) {
+  if (divisor.every(zero)) throw new RangeError('Division by zero polynomial.');
+  const remainder = [...dividend];
+  const quotient = Array(Math.max(1, dividend.length - divisor.length + 1)).fill(z);
+  for (let i = dividend.length - divisor.length; i >= 0; i--) {
+    const factor = combine('/', remainder[i + divisor.length - 1], divisor.at(-1));
+    quotient[i] = factor;
+    for (const [j, coefficient] of divisor.entries()) {
+      remainder[i + j] = combine('-', remainder[i + j], combine('*', factor, coefficient));
+    }
+  }
+  return { quotient: trim(quotient), remainder: trim(remainder) };
+}
+
+export function rationalForm(name, value, variable) {
+  let { n, d } = rationalCoefficients(value, variable);
+  if (n.every(zero)) return name === 'getdenom' ? unit : z;
+  const common = polynomialGcd(clearDenominators(n), clearDenominators(d));
+  if (common.length > 1) {
+    const divisor = common.map(value => exact(value));
+    n = divideCoefficients(n, divisor).quotient;
+    d = divideCoefficients(d, divisor).quotient;
+  }
+  // Produce a primitive integer pair and keep the denominator leading coefficient positive.
+  const scale = [...n, ...d].reduce((total, item) => {
+    const denominator = BigInt(item.d);
+    return total / gcd(total, denominator) * denominator;
+  }, 1n);
+  const whole = item => BigInt(item.n) * (scale / BigInt(item.d));
+  const divisor = [...n, ...d].reduce((total, item) => gcd(total, whole(item)), 0n);
+  const normal = item => exact(whole(item) / (d.at(-1).n.startsWith('-') ? -divisor : divisor));
+  n = n.map(normal);
+  d = d.map(normal);
+  const denominator = fromCoefficients(d, variable);
+  if (name === 'getdenom') return denominator;
+  if (name === 'getnum') return fromCoefficients(n, variable);
+  if (name === 'propfrac') {
+    const { quotient, remainder } = divideCoefficients(n, d);
+    return combine('+', fromCoefficients(quotient, variable),
+      combine('/', fromCoefficients(remainder, variable), denominator));
+  }
+  return combine('/', fromCoefficients(n, variable), denominator);
 }
 
 function fromCoefficients(p, variable) {
@@ -366,17 +410,7 @@ export function polynomialCommand(name, value, variable, bounds = [], { mode } =
   if (name === 'polycoeffs') return list([...p].reverse());
   if (name === 'polydegree') return exact(BigInt(p.length - 1));
   if (name === 'polyquotient' || name === 'polyremainder') {
-    const divisor = coefficients(bounds[0], variable);
-    if (divisor.every(zero)) throw new RangeError('Division by zero polynomial.');
-    const remainder = [...p];
-    const quotient = Array(Math.max(1, p.length - divisor.length + 1)).fill(z);
-    for (let i = p.length - divisor.length; i >= 0; i--) {
-      const factor = combine('/', remainder[i + divisor.length - 1], divisor.at(-1));
-      quotient[i] = factor;
-      for (const [j, coefficient] of divisor.entries()) {
-        remainder[i + j] = combine('-', remainder[i + j], combine('*', factor, coefficient));
-      }
-    }
+    const { quotient, remainder } = divideCoefficients(p, coefficients(bounds[0], variable));
     return fromCoefficients(name === 'polyquotient' ? quotient : remainder, variable);
   }
   if (name === 'd') {

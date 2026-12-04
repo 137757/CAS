@@ -1,8 +1,8 @@
-import { approximate, exact, integer, numeric, real } from './numbers.mjs';
+import { approximate, exact, integer, numeric, real } from '../core/numbers.mjs';
 import { angleScale } from './numeric-functions.mjs';
-import { combine, constant, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
-import { matrix } from './collections.mjs';
-import { numericalSolve } from './numerical-solver.mjs';
+import { combine, constant, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from '../core/values.mjs';
+import { matrix } from '../core/collections.mjs';
+import { numericalSolve } from '../algebra/numerical-solver.mjs';
 
 const zeroVal = exact(0n), oneVal = exact(1n), twoVal = exact(2n), minusOne = exact(-1n);
 const neg = v => combine('*', minusOne, v);
@@ -27,7 +27,7 @@ export function substituteValue(expr, varName, replacement) {
     return combine(expr.op, left, right);
   }
   if (expr.type === 'function') {
-    return { type: 'function', name: expr.name, args: expr.args.map(a => substituteValue(a, varName, replacement)) };
+    return { ...expr, args: expr.args.map(a => substituteValue(a, varName, replacement)) };
   }
   if (expr.type === 'list') return list(expr.items.map(i => substituteValue(i, varName, replacement)));
   if (expr.type === 'matrix') return matrix(expr.rows.map(r => r.map(c => substituteValue(c, varName, replacement))));
@@ -126,11 +126,16 @@ export function diffExpr(expr, varName, order = 1, settings = {}) {
       const du = d1(u);
       if (zero(du)) return zeroVal;
       const fn = node.name;
-      const fnNode = (name, arg = u) => ({ type: 'function', name, args: [arg] });
+      const fnNode = (name, arg = u) => ({ type: 'function', name, args: [arg], ...(node.radians ? { radians: true } : {}) });
       let outer;
       switch (fn) {
         case 'sqrt': outer = combine('/', oneVal, combine('*', twoVal, node)); break;
-        case 'ln': outer = combine('/', oneVal, u); break;
+        case 'ln':
+          if (u.type === 'function' && u.name === 'abs' && u.args.length === 1) {
+            return simplifySymbolic(combine('/', d1(u.args[0]), u.args[0]));
+          }
+          outer = combine('/', oneVal, u);
+          break;
         case 'log': {
           const base = node.args[1] ?? exact(10n);
           outer = combine('/', oneVal, combine('*', u, fnNode('ln', base)));
@@ -138,8 +143,8 @@ export function diffExpr(expr, varName, order = 1, settings = {}) {
         }
         case 'abs': outer = fnNode('sign'); break;
         case 'sign': return zeroVal;
-        case 'sin': outer = combine('*', scaleFactor, fnNode('cos')); break;
-        case 'cos': outer = combine('*', neg(scaleFactor), fnNode('sin')); break;
+        case 'sin': outer = combine('*', node.radians ? oneVal : scaleFactor, fnNode('cos')); break;
+        case 'cos': outer = combine('*', node.radians ? minusOne : neg(scaleFactor), fnNode('sin')); break;
         case 'tan': outer = combine('*', scaleFactor, combine('/', oneVal, combine('^', fnNode('cos'), twoVal))); break;
         case 'csc': outer = combine('*', neg(scaleFactor), combine('*', fnNode('csc'), fnNode('cot'))); break;
         case 'sec': outer = combine('*', scaleFactor, combine('*', fnNode('sec'), fnNode('tan'))); break;
@@ -353,7 +358,8 @@ export function antiderivative(expr, varName, settings = {}) {
       const lin = matchLinear(arg, varName);
       if (!lin || zero(lin.a)) return null;
       const invA = combine('/', oneVal, lin.a);
-      const scaleInv = settings.angle === 'radian' ? invA : combine('/', invA, approximate(radScale));
+      const scaleInv = settings.angle === 'degree' || settings.angle === 'gradian'
+        ? combine('/', invA, approximate(radScale)) : invA;
       switch (node.name) {
         case 'sin': return simplifySymbolic(combine('*', neg(scaleInv), { type: 'function', name: 'cos', args: [arg] }));
         case 'cos': return simplifySymbolic(combine('*', scaleInv, { type: 'function', name: 'sin', args: [arg] }));
@@ -393,28 +399,43 @@ const GK_W7 = [
 ];
 
 function gk15(fn, a, b) {
-  const mid = 0.5 * (a + b), half = 0.5 * (b - a);
+  const mid = a / 2 + b / 2, half = b / 2 - a / 2;
   const f0 = fn(mid);
   if (!Number.isFinite(f0)) return null;
-  let res7 = GK_W7[0] * f0;
-  let res15 = GK_W15[0] * f0;
-  let abs15 = GK_W15[0] * Math.abs(f0);
+  // Accumulate weighted means so a finite integrand near MAX_VALUE cannot
+  // overflow just because we add two samples before applying their weights.
+  let res7 = GK_W7[0] * (f0 / 2);
+  let res15 = GK_W15[0] * (f0 / 2);
   for (let i = 1; i < GK_X.length; i++) {
     const dx = half * GK_X[i];
     const f1 = fn(mid - dx), f2 = fn(mid + dx);
     if (!Number.isFinite(f1) || !Number.isFinite(f2)) return null;
-    const fsum = f1 + f2;
-    res15 += GK_W15[i] * fsum;
-    abs15 += GK_W15[i] * (Math.abs(f1) + Math.abs(f2));
-    if (GK_W7[i] !== 0) res7 += GK_W7[i] * fsum;
+    const mean = f1 / 2 + f2 / 2;
+    res15 += GK_W15[i] * mean;
+    if (GK_W7[i] !== 0) res7 += GK_W7[i] * mean;
   }
-  const result = res15 * half;
-  const err = Math.abs((res15 - res7) * half);
-  return { result, err, abs: abs15 * Math.abs(half) };
+  const result = res15 * half * 2;
+  const err = Math.abs((res15 - res7) * half * 2);
+  return { result, err };
+}
+
+export function numericalSlope(fn, point) {
+  const h = Math.pow(Number.EPSILON, 1 / 3) * Math.max(1, Math.abs(point));
+  const [a, b, c, d, e] = [-2, -1, 0, 1, 2].map(step => fn(point + step * h));
+  const left = (4 * (c - b) - (c - a)) / (2 * h);
+  const right = (4 * (d - c) - (e - c)) / (2 * h);
+  if (![left, right].every(Number.isFinite) || Math.abs(left - right) > 1e-5 * Math.max(1, Math.abs(left), Math.abs(right))) {
+    throw new RangeError('No finite derivative at this point.');
+  }
+  const centered = (8 * (d - b) - (e - a)) / (12 * h);
+  return Number.isFinite(centered) ? centered : left / 2 + right / 2;
 }
 
 export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16) {
-  if (!Number.isNaN(lower) && !Number.isNaN(upper) && lower === upper) return { value: 0, warning: false };
+  if (Number.isNaN(lower) || Number.isNaN(upper) || !Number.isFinite(tol) || tol <= 0) {
+    throw new RangeError('Use valid integral bounds and a positive tolerance.');
+  }
+  if (lower === upper) return { value: 0, warning: false };
   if (lower > upper) {
     const rev = numericalIntegrate(fn, upper, lower, tol, maxDepth);
     return { value: -rev.value, warning: rev.warning };
@@ -627,18 +648,25 @@ export function seriesExpr(expr, varName, order, point = zeroVal, evalFn, settin
     const t = taylorExpr(invExpr, varName, order, zeroVal, evalFn, settings);
     return substituteValue(t, varName, combine('/', oneVal, u));
   }
-  // Check if expr = num / (x-point)^k for small integer pole order k
   const direct = (() => { try { return evalFn(substituteValue(expr, varName, point)); } catch { return null; } })();
   if (direct && direct.type !== 'undef') return taylorExpr(expr, varName, order, point, evalFn, settings);
-  const shifted = zero(point) ? symbol(varName) : combine('-', symbol(varName), point);
-  const n = Number(integer(order));
-  for (let k = 1; k <= 6; k++) {
-    const scaled = combine('*', expr, combine('^', shifted, exact(BigInt(k))));
-    const check = (() => { try { return evalFn(substituteValue(scaled, varName, point)); } catch { return null; } })();
-    if (check && check.type !== 'undef') {
-      const t = taylorExpr(scaled, varName, exact(BigInt(Math.max(0, n + k))), point, evalFn, settings);
-      if (t.type !== 'function' || t.name !== 'taylor') {
-        return simplifySymbolic(combine('/', t, combine('^', shifted, exact(BigInt(k)))));
+  if (expr.type === 'operation' && expr.op === '/') {
+    const denominator = expr.right;
+    const power = denominator.type === 'operation' && denominator.op === '^';
+    const base = power ? denominator.left : denominator;
+    const exponent = power ? denominator.right : oneVal;
+    const degree = Number(integer(order));
+    const match = matchLinear(base, varName);
+    if (match && !zero(match.a) && exponent.type === 'exact' && exponent.d === '1' &&
+        zero(evalFn(substituteValue(base, varName, point)))) {
+      const k = Number(integer(exponent));
+      if (k > 0 && k <= 6 && degree + k <= 32) {
+        const numerator = combine('/', expr.left, combine('^', match.a, exponent));
+        const t = taylorExpr(numerator, varName, exact(BigInt(degree + k)), point, evalFn, settings);
+        if (t.type !== 'function' || t.name !== 'taylor') {
+          const shifted = zero(point) ? symbol(varName) : combine('-', symbol(varName), point);
+          return simplifySymbolic(combine('/', t, combine('^', shifted, exponent)));
+        }
       }
     }
   }
@@ -659,6 +687,10 @@ export function dominantTermExpr(expr, varName, point = zeroVal, evalFn, setting
           terms.push(node.op === '-' ? neg(node.right) : node.right);
         } else terms.push(node);
       };
+      if (s.type === 'operation' && s.op === '/') {
+        collect(s.left);
+        return combine('/', terms[0] ?? s.left, s.right);
+      }
       collect(s);
       return terms[0] ?? s;
     }
@@ -687,7 +719,6 @@ export function impDifExpr(equation, indepVar, depVar, order = 1, settings = {})
   const dy = simplifySymbolic(combine('/', neg(Fx), Fy));
   if (order === 1) return dy;
   let current = dy;
-  const tmpName = '__dy_dtmp';
   for (let step = 1; step < order; step++) {
     // Total derivative d/dx(current) + (d/dy(current)) * dy
     const px = diffExpr(current, indepVar, 1, settings);
@@ -772,7 +803,7 @@ export function seqAggregate(isProduct, expr, varName, lowVal, highVal, evalFn) 
   return { type: 'function', name: isProduct ? 'prodseq' : 'sumseq', args: [expr, symbol(varName), lowVal, highVal] };
 }
 
-export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, settings = {}) {
+export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, resolve, solveFn, settings = {}) {
   // Split conjunctions of ODE + initial/boundary conditions
   const clauses = [];
   const collectClauses = node => {
@@ -807,7 +838,7 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
     throw new TypeError('deSolve expects an equation.');
   }
   const rewritten = rewritePrimes(odeClause);
-  const diffVal = evalFn(combine('-', evalFn(rewritten.left, new Set([depVar, varName, '__ode_d1', '__ode_d2'])),
+  const diffVal = resolve(combine('-', evalFn(rewritten.left, new Set([depVar, varName, '__ode_d1', '__ode_d2'])),
     evalFn(rewritten.right, new Set([depVar, varName, '__ode_d1', '__ode_d2']))));
 
   const c1 = symbol('c1'), c2 = symbol('c2');
@@ -828,14 +859,15 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
         if (anti) general = operation('=', y, simplifySymbolic(combine('+', anti, c1)));
       } else {
         const linY = matchLinear(rhs, depVar); // y' = a(x)*y + b(x)
-        if (linY && !containsSymbol(linY.a, varName)) {
-          // Constant coefficient a: y' - a*y = b(x)
-          const a = linY.a;
-          const eAx = combine('^', constant('e'), combine('*', a, x));
-          const eNegAx = combine('^', constant('e'), combine('*', neg(a), x));
-          const part = antiderivative(combine('*', linY.b, eNegAx), varName, settings);
-          if (part) {
-            general = operation('=', y, simplifySymbolic(combine('*', eAx, combine('+', part, c1))));
+        if (linY) {
+          const integral = antiderivative(linY.a, varName, settings);
+          if (integral) {
+            const eAx = combine('^', constant('e'), integral);
+            const eNegAx = combine('^', constant('e'), neg(integral));
+            const part = zero(linY.b) ? zeroVal : antiderivative(combine('*', linY.b, eNegAx), varName, settings);
+            if (part) {
+              general = operation('=', y, simplifySymbolic(combine('*', eAx, combine('+', part, c1))));
+            }
           }
         } else if (!containsSymbol(rhs, varName)) {
           // Separable autonomous y' = f(y) -> x = integral(1/f(y), y) + c1
@@ -858,7 +890,8 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
             const a = real(A), b = real(B), c = real(C);
             const disc = b * b - 4 * a * c;
             let yh;
-            if (Math.abs(disc) < 1e-13) {
+            if (!Number.isFinite(disc)) throw new RangeError('Differential-equation coefficients exceed the numeric range.');
+            if (disc === 0) {
               const r = combine('/', neg(B), combine('*', twoVal, A));
               const erx = combine('^', constant('e'), combine('*', r, x));
               yh = combine('*', erx, combine('+', c1, combine('*', c2, x)));
@@ -876,8 +909,11 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
               yh = zero(alpha) ? osc : combine('*', combine('^', constant('e'), combine('*', alpha, x)), osc);
             }
             let yp = zeroVal;
-            if (!zero(forcing) && !containsSymbol(forcing, varName) && !zero(C)) {
-              yp = combine('/', forcing, C);
+            if (!zero(forcing)) {
+              if (containsSymbol(forcing, varName)) throw new TypeError('Variable forcing is not supported for this differential equation.');
+              if (!zero(C)) yp = combine('/', forcing, C);
+              else if (!zero(B)) yp = combine('*', combine('/', forcing, B), x);
+              else yp = combine('*', combine('/', forcing, combine('*', twoVal, A)), combine('^', x, twoVal));
             }
             general = operation('=', y, simplifySymbolic(combine('+', yh, yp)));
           }
@@ -886,15 +922,18 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
     }
   }
 
-  if (!general) return { type: 'function', name: 'desolve', args: [evalFn(odeNode, new Set([depVar, varName])), x, y] };
+  if (!general) throw new TypeError('This differential equation is outside the supported symbolic forms.');
 
+  if (clauses.length >= 2 && general.left.name !== depVar) {
+    throw new TypeError('Conditions on an implicit solution are outside the supported symbolic forms.');
+  }
   // Apply initial / boundary conditions if provided
   if (clauses.length >= 2 && general.op === '=' && general.left.name === depVar) {
     const rhsExpr = general.right;
     const dRhs = diffExpr(rhsExpr, varName, 1, settings);
     const condEqs = [];
     for (const cond of clauses.slice(1)) {
-      if (cond.type !== 'binary' || cond.op !== '=') continue;
+      if (cond.type !== 'binary' || cond.op !== '=') throw new TypeError('Expected an initial or boundary equation.');
       const lhs = cond.left;
       let isDeriv = false, atPoint;
       if (lhs.type === 'call' && lhs.name === depVar && lhs.args.length === 1) {
@@ -906,9 +945,9 @@ export function solveOdeSymbolic(odeNode, varName, depVar, evalFn, solveFn, sett
         isDeriv = true;
         atPoint = evalFn(lhs.args[0]);
       }
-      if (!atPoint) continue;
+      if (!atPoint) throw new TypeError('Specify conditions as y(x₀) = value or y′(x₀) = value.');
       const targetVal = evalFn(cond.right);
-      const exprAt = substituteValue(isDeriv ? dRhs : rhsExpr, varName, atPoint);
+      const exprAt = resolve(substituteValue(isDeriv ? dRhs : rhsExpr, varName, atPoint));
       condEqs.push(operation('=', exprAt, targetVal));
     }
     if (condEqs.length) {

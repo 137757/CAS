@@ -1,5 +1,6 @@
 import { emptyPage, emptyProblem, newDocument } from './documents.mjs';
-import { emptyGraph } from './graph.mjs';
+import { emptySheet, emptyData } from '../spreadsheet/data.mjs';
+import { emptyGraph } from '../graphs/graph.mjs';
 
 export function createSession(document = newDocument()) {
   return { document, scratch: emptyProblem(), inScratch: false, problem: 0, page: 0,
@@ -47,6 +48,9 @@ export function reduce(state, action) {
     }
     case 'pick': return { ...state, picked: action.index };
     case 'latch': return { ...state, latch: state.latch === action.key ? '' : action.key };
+    case 'python': return page.python ? replacePage(state, { ...page, python: { source: action.source } }) : state;
+    case 'sheet': return page.sheet ? replacePage(state, { ...page, sheet: action.sheet }) : state;
+    case 'data': return page.data ? replacePage(state, { ...page, data: action.data }) : state;
     case 'graph': return page.graph ? replacePage(state, { ...page, graph: action.graph }) : state;
     case 'start': return { ...state, pending: action.pending, error: '', notice: '', latch: '' };
     case 'resolve': {
@@ -54,7 +58,12 @@ export function reduce(state, action) {
       const pending = state.pending;
       state = { ...state, pending: null };
       if (action.response.error) return { ...state, error: action.response.error };
-      const { ast, result, variables, notice } = action.response;
+      const { ast, result, variables: scope, notice } = action.response;
+      const variables = { ...scope };
+      for (const name of pending.linkedLists ?? []) {
+        if (Object.hasOwn(problemOf(state).variables, name)) variables[name] = problemOf(state).variables[name];
+        else delete variables[name];
+      }
       const row = { source: pending.source, forceApproximate: pending.forceApproximate, ast, result };
       if (state.input === pending.source) state = applyInput(state, '', 0);
       return { ...replacePage(state, { ans: result, history: [...page.history.slice(-199), row] }, variables), undo: null, notice };
@@ -78,8 +87,10 @@ export function reduce(state, action) {
     case 'addPage': {
       const current = state.document.problems[state.problem];
       if (current.pages.length >= 32) return { ...state, error: 'Page limit reached.' };
+      const content = action.graph ? { graph: emptyGraph() } : action.sheet ? { sheet: emptySheet() } :
+        action.data ? { data: { ...emptyData(), ...action.data } } : action.python ? { python: { source: '' } } : {};
       const problems = state.document.problems.map((item, index) => index === state.problem ?
-        { ...item, pages: [...item.pages, action.graph ? { ...emptyPage(), graph: emptyGraph() } : emptyPage()] } : item);
+        { ...item, pages: [...item.pages, { ...emptyPage(), ...content }] } : item);
       return applyInput({ ...state, document: { ...state.document, problems }, inScratch: false,
         pending: null, page: current.pages.length, undo: null }, '', 0);
     }

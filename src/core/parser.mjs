@@ -67,21 +67,17 @@ function normalizeIdentifier(raw) {
   }
   const lower = s.toLowerCase();
   if (lower.startsWith('stat.')) {
+    if (/^stat\.Σ(?:x²|y²|xy|x|y)$/i.test(s) && s.includes('Σ')) {
+      return 'stat.sum' + lower.slice(6).replace('²', '2');
+    }
     return lower
-      .replace('stat.x̄', 'stat.xbar')
-      .replace('stat.ȳ', 'stat.ybar')
+      .replace(/^stat\.(?:x̄|xbar)([12]?)$/, 'stat.x$1')
+      .replace(/^stat\.(?:ȳ|ȳ|ybar)([12]?)$/, 'stat.y$1')
       .replace('stat.p̂', 'stat.phat')
       .replace('stat.σ', 'stat.sigma')
       .replace('stat.χ²', 'stat.chi2')
       .replace('stat.r²', 'stat.r2')
-      .replace('stat.adjr²', 'stat.adjr2')
-      .replace('stat.σx', 'stat.sigmax')
-      .replace('stat.σy', 'stat.sigmay')
-      .replace('stat.Σx²', 'stat.sumx2')
-      .replace('stat.Σx', 'stat.sumx')
-      .replace('stat.Σy²', 'stat.sumy2')
-      .replace('stat.Σy', 'stat.sumy')
-      .replace('stat.Σxy', 'stat.sumxy');
+      .replace('stat.adjr²', 'stat.adjr2');
   }
   return lower.replace(/^χ²/, 'chi2').replace(/χ²$/, 'chi2');
 }
@@ -254,7 +250,7 @@ function tokenize(source) {
       continue;
     }
     // Identifiers (including Unicode math letters, χ², ΣInt, ΔList, dotted names stat.*, trailing _)
-    const ident = /^(?:χ²[a-zA-Z0-9]*|invχ²|Σ(?:Int|Prn)|Δ(?:List|tmpCnv)|[a-zA-Zα-ωΑ-Ω][a-zA-Z0-9_α-ωΑ-Ω]*(?:\.[a-zA-Zα-ωΑ-Ωσχ²̄̂][a-zA-Z0-9_α-ωΑ-Ω²̄̂]*)*)/.exec(rest);
+    const ident = /^(?:χ²[a-zA-Z0-9]*|invχ²|Σ(?:Int|Prn)|Δ(?:List|tmpCnv)|[a-zA-Zα-ωΑ-Ω][a-zA-Z0-9_α-ωΑ-Ω]*(?:\.[a-zA-Zα-ωΑ-Ωσχȳ²̄̂][a-zA-Z0-9_α-ωΑ-Ω²̄̂]*)*)/.exec(rest);
     if (ident) {
       const raw = ident[0];
       if (raw.toLowerCase() === 'void') {
@@ -393,7 +389,9 @@ export function parse(source) {
       if (['!', 'ᵀ', 'ʳ', 'ᵍ', '%', "'"].includes(next.value) && min < 50) {
         take();
         const opMap = { 'ᵀ': 'transpose', '!': '!', 'ʳ': 'rad', 'ᵍ': 'grad', '%': 'percent', "'": 'prime' };
-        left = { type: 'postfix', op: opMap[next.value], arg: left, at: next.at };
+        const target = next.value === "'" && left.type === 'name' && accept('(') ?
+          { type: 'call', name: left.name, args: argGroup(')'), at: left.at } : left;
+        left = { type: 'postfix', op: opMap[next.value], arg: target, at: next.at };
         continue;
       }
       if (next.value === '°' && min < 50) {

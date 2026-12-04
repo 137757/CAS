@@ -1,8 +1,9 @@
+import { validSheet, validData } from '../spreadsheet/data.mjs';
 import { parse } from './parser.mjs';
-import { validSlider, validWindow } from './graph.mjs';
+import { defaultGraphDecimals, validSlider, validWindow } from '../graphs/graph.mjs';
 
 export const initialSettings = {
-  mode: 'auto', angle: 'radian', complex: 'real', digits: 12,
+  mode: 'auto', angle: 'radian', complex: 'real', digits: 12, graphDecimals: defaultGraphDecimals,
   expFormat: 'normal', vectorFormat: 'rectangular', base: 'decimal', unitSystem: 'si',
 };
 export const storageKey = 'study-cas-document-v1';
@@ -29,8 +30,8 @@ const allowedSymbolicFunctions = new Set([
   'arcsin', 'arccos', 'arctan', 'arccsc', 'arcsec', 'arccot',
   'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
   'arcsinh', 'arccosh', 'arctanh', 'arccsch', 'arcsech', 'arccoth',
-  'ln', 'log', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
-  'd', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
+  'ln', 'log', 'exp', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
+  'd', 'taylor', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
   'when', 'piecewise', 'iffn', 'conj', 'real', 'imag', 'angle', 'desolve', 'impdif',
 ]);
 
@@ -43,11 +44,11 @@ function validateValue(value, depth = 0) {
       if (typeof value.n !== 'string' || typeof value.d !== 'string' ||
           !/^-?(0|[1-9]\d{0,299})$/.test(value.n) || !/^[1-9]\d{0,299}$/.test(value.d)) fail();
       if (value.base !== undefined && ![2, 10, 16].includes(value.base)) fail();
-      if (value.display !== undefined && value.display !== 'dms') fail();
+      if (value.display !== undefined && !['dms', 'deg'].includes(value.display)) fail();
       break;
     case 'approximate':
       if (!Number.isFinite(value.value)) fail();
-      if (value.display !== undefined && value.display !== 'dms') fail();
+      if (value.display !== undefined && !['dms', 'deg'].includes(value.display)) fail();
       break;
     case 'symbol': if (!name(value.name)) fail(); break;
     case 'constant': if (!['pi', 'e', 'i', 'infinity'].includes(value.name)) fail(); break;
@@ -82,6 +83,7 @@ function validateValue(value, depth = 0) {
     case 'function':
       if (typeof value.name !== 'string' || !allowedSymbolicFunctions.has(value.name) ||
           !Array.isArray(value.args) || value.args.length > 16) fail();
+      if (value.radians !== undefined && (value.radians !== true || !['sin', 'cos'].includes(value.name) || value.args.length !== 1)) fail();
       value.args.forEach(child);
       break;
     case 'list':
@@ -109,12 +111,13 @@ export function decodeDocument(text) {
   if (text.length > 8_000_000) throw new RangeError('Document exceeds the 8 million character limit.');
   const doc = JSON.parse(text);
   if (!record(doc) || doc.format !== 'study-cas' || doc.version !== 1 || !record(doc.settings)) fail();
-  const { mode, angle, complex, digits, expFormat, vectorFormat, base, unitSystem } = doc.settings;
+  const { mode, angle, complex, digits, graphDecimals, expFormat, vectorFormat, base, unitSystem } = doc.settings;
   if (!['auto', 'exact', 'approximate'].includes(mode) || !['radian', 'degree', 'gradian'].includes(angle) ||
       !['real', 'rectangular', 'polar'].includes(complex) || !Number.isInteger(digits) || digits < 1 || digits > 15) fail();
   if (expFormat !== undefined && !['normal', 'scientific', 'engineering'].includes(expFormat)) fail();
   if (vectorFormat !== undefined && !['rectangular', 'cylindrical', 'spherical'].includes(vectorFormat)) fail();
   if (base !== undefined && !['decimal', 'hex', 'binary'].includes(base)) fail();
+  if (graphDecimals !== undefined && (!Number.isInteger(graphDecimals) || graphDecimals < 0 || graphDecimals > 15)) fail();
   if (unitSystem !== undefined && !['si', 'eng'].includes(unitSystem)) fail();
   if (!Array.isArray(doc.problems) || doc.problems.length < 1 || doc.problems.length > 32) fail();
   for (const problem of doc.problems) {
@@ -127,9 +130,24 @@ export function decodeDocument(text) {
     }
     for (const page of problem.pages) {
       if (!record(page) || !Array.isArray(page.history) || page.history.length > 200) fail();
+      if ([page.graph, page.sheet, page.data, page.python].filter(value => value !== undefined).length > 1 ||
+          (page.sheet !== undefined && !validSheet(page.sheet)) ||
+          (page.python !== undefined && (!record(page.python) || typeof page.python.source !== 'string' ||
+            page.python.source.length > 16000)) ||
+          (page.data !== undefined && !validData(page.data))) fail();
+      if (page.graph?.scatter !== undefined && (!record(page.graph.scatter) ||
+          !['x', 'y'].every(key => typeof page.graph.scatter[key] === 'string' && page.graph.scatter[key].length <= 2048))) fail();
       if (page.graph?.sliders !== undefined && (!Array.isArray(page.graph.sliders) || page.graph.sliders.length > 8 ||
           !page.graph.sliders.every(validSlider) || new Set(page.graph.sliders.map(slider => slider.name)).size !== page.graph.sliders.length)) fail();
       if (page.graph !== undefined && (!record(page.graph) || !validWindow(page.graph.window) ||
+          (page.graph.hiddenCurves !== undefined && (!Array.isArray(page.graph.hiddenCurves) ||
+            page.graph.hiddenCurves.length > 8 || new Set(page.graph.hiddenCurves).size !== page.graph.hiddenCurves.length ||
+            !page.graph.hiddenCurves.every(index => Number.isInteger(index) && index >= 0 &&
+              index < (page.graph.expressions?.length ?? 0)))) ||
+          (page.graph.axesHidden !== undefined && typeof page.graph.axesHidden !== 'boolean') ||
+          (page.graph.entryHidden !== undefined && typeof page.graph.entryHidden !== 'boolean') ||
+          (page.graph.grid !== undefined && !['none', 'lined', 'dotted'].includes(page.graph.grid)) ||
+          (page.graph.userWindow !== undefined && !validWindow(page.graph.userWindow)) ||
           !Array.isArray(page.graph.expressions) || page.graph.expressions.length < 1 || page.graph.expressions.length > 8 ||
           !page.graph.expressions.every(source => typeof source === 'string' && source.length <= 2048))) fail();
       if (page.ans !== null) validateValue(page.ans);

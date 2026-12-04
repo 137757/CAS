@@ -2,7 +2,7 @@ const opposite = (a, b) => (a < 0) !== (b < 0);
 const midpoint = (a, b) => a / 2 + b / 2;
 
 function bisect(fn, left, right) {
-  const scale = Math.min(Math.abs(left.y), Math.abs(right.y));
+  const scale = Math.max(Math.abs(left.y), Math.abs(right.y));
   for (let step = 0; step < 180; step++) {
     const x = midpoint(left.x, right.x);
     if (x === left.x || x === right.x) break;
@@ -13,8 +13,8 @@ function bisect(fn, left, right) {
     else left = { x, y };
   }
   const best = Math.abs(left.y) <= Math.abs(right.y) ? left : right;
-  // A pole can reverse the sign without having a small residual.
-  return Math.abs(best.y) <= scale * 1e-8 ? best.x : null;
+  // Both sides must converge. A one-sided limit at a jump is not a root.
+  return Math.max(Math.abs(left.y), Math.abs(right.y)) <= scale * 1e-8 ? best.x : null;
 }
 
 function improve(fn, start, lower, upper) {

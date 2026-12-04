@@ -1,8 +1,17 @@
-import { exact, numeric, real } from './numbers.mjs';
-import { combine, constant, operation, truth, zero } from './values.mjs';
+import { exact, numeric, real } from '../core/numbers.mjs';
+import { combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);
+const disjoin = (left, right) => {
+  const branches = value => value.type === 'operation' && value.op === 'or'
+    ? [...branches(value.left), ...branches(value.right)] : [value];
+  const all = [...branches(left), ...branches(right)];
+  if (all.some(value => value.type === 'boolean' && value.value)) return truth(true);
+  const real = all.filter(value => !(value.type === 'boolean' && !value.value));
+  if (!real.length) return truth(false);
+  return real.reduce((a, b) => operation('or', a, b));
+};
 function contains(value, variable) {
   if (value.type === 'symbol') return value.name === variable.name;
   if (value.type === 'operation') return contains(value.left, variable) || contains(value.right, variable);
@@ -42,6 +51,22 @@ export function isolateElementary(equation, variable, settings, integerParameter
         (target.type === 'constant' && ['pi', 'e'].includes(target.name)) ||
         (target.type === 'operation' && ['+', '-', '*', '/', '^'].includes(target.op));
       return transformed || exactSymbolicTarget ? operation('=', variable, target) : null;
+    }
+    if (value.type === 'operation' && value.op === '^' && contains(value.left, variable) &&
+        !contains(value.right, variable) && numeric(value.right) && numeric(target) &&
+        Number.isInteger(real(value.right)) && real(value.right) >= 2 && real(value.right) <= 8) {
+      const exponent = real(value.right);
+      const y = real(target);
+      if (y < 0) {
+        if (exponent % 2 === 0) return truth(false);
+        const root = combine('*', minusOne, combine('^', negate(target), exact(1n, BigInt(exponent))));
+        return isolate(value.left, root, true);
+      }
+      const root = exponent === 2 ? squareRoot(target) : combine('^', target, exact(1n, BigInt(exponent)));
+      const positive = isolate(value.left, root, true);
+      if (exponent % 2 === 1) return positive;
+      const negative = isolate(value.left, negate(root), true);
+      return positive && negative ? disjoin(negative, positive) : null;
     }
     if (value.type === 'function' && value.args.length >= 1 && numeric(target)) {
       const arg = value.args[0];

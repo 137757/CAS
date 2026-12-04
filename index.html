@@ -6,11 +6,10 @@
   <meta name="theme-color" content="#e7ebee">
   <title>Study CAS</title>
   <link rel="stylesheet" href="./workbench.css">
-  <script type="module" src="./src/app.mjs"></script>
+  <script type="module" src="./src/ui/app.mjs"></script>
 </head>
 <body>
   <header class="desktop-header">
-    <div class="window-title"><span class="app-mark" aria-hidden="true">∑</span> Study CAS</div>
     <nav aria-label="Desktop tools">
       <button type="button" data-action="file-menu">Document</button>
       <button type="button" data-action="calc-menu" title="⌘M on Mac / Ctrl+M on Windows and Linux">Menu</button>
@@ -20,13 +19,16 @@
   </header>
   <main id="workbench">
     <aside class="toolbox" aria-label="Handheld keypad">
-      <div class="toolbox-header">Keypad</div>
       <section class="device" aria-label="Virtual calculator keypad">
         <div id="keypad" aria-label="Handheld controls"></div>
       </section>
     </aside>
     <section class="workspace" aria-label="Document workspace">
       <div class="document-frame">
+        <div class="document-tabs">
+          <div class="tabs" id="pages" aria-label="Document pages"></div>
+          <button id="insert-page" type="button" data-action="insert-menu" aria-label="Insert page" title="Insert page">+</button>
+        </div>
         <header class="page-header">
           <span id="page-indicator"></span>
           <h1 id="page-title">Calculator</h1>
@@ -41,11 +43,30 @@
             <div class="editor">
               <div id="template-preview" aria-label="Math template" hidden></div>
               <div class="entry-mirror entry" id="entry-mirror" aria-hidden="true"></div>
-              <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" spellcheck="false" >
+              <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false">
             </div>
           </form>
+          <section id="python-page" aria-label="Python" hidden>
+            <div class="python-tools">
+              <button type="button" data-python="editor">Python Editor</button>
+              <button type="button" data-python="shell">Python Shell</button>
+              <button type="button" data-python="run">Run</button>
+            </div>
+            <div class="python-editor">
+              <textarea aria-label="Python program" maxlength="16000" autocapitalize="off" spellcheck="false"></textarea>
+            </div>
+            <div class="python-shell" hidden>
+              <pre aria-label="Python output"></pre>
+              <form><label for="python-command">&gt;&gt;&gt;</label>
+              <input id="python-command" aria-label="Python command" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></form>
+            </div>
+            <output role="status"></output>
+          </section>
+          <section id="sheet-page" aria-label="Lists &amp; Spreadsheet" hidden></section>
+          <section id="data-page" aria-label="Data &amp; Statistics" hidden></section>
           <section id="graph-page" aria-label="Graphs" hidden>
             <div id="graph-expressions" aria-label="Function definitions"></div>
+            <div id="graph-scatter" class="data-tools" hidden></div>
             <div id="graph-sliders" aria-label="Graph sliders" hidden></div>
             <div id="graph-tool" hidden></div>
             <div class="plot-layout">
@@ -56,6 +77,9 @@
               <div id="graph-table" hidden></div>
             </div>
             <output id="graph-output" role="status"></output>
+            <div id="graph-spelling-review" class="spelling-review" hidden>
+              <output role="status"></output><button type="button">Undo</button>
+            </div>
             <div class="graph-toolbar">
               <button type="button" data-action="graph-window">Window</button>
               <button type="button" data-action="graph-trace">Trace</button>
@@ -86,12 +110,11 @@
             </dialog>
           </section>
         </section>
-        <div class="document-tabs">
-          <div class="tabs" id="pages" aria-label="Document pages"></div>
-          <button id="insert-page" type="button" data-action="insert-menu" aria-label="Insert page" title="Insert page">+</button>
-        </div>
       </div>
-      <footer class="status-bar"><output id="message" role="status"></output><span id="settings-status"></span></footer>
+      <footer class="status-bar">
+        <div class="spelling-review"><output id="message" role="status"></output><button id="undo-spelling" type="button" hidden>Undo</button></div>
+        <span id="settings-status"></span>
+      </footer>
     </section>
   </main>
   <section id="menu-panel" class="screen-menu" aria-label="Calculator menu" hidden></section>
@@ -130,6 +153,7 @@
       <label>Angle <select name="angle"><option value="radian">Radian</option><option value="degree">Degree</option><option value="gradian">Gradian</option></select></label>
       <label>Number domain <select name="complex"><option value="real">Real</option><option value="rectangular">Rectangular complex roots</option><option value="polar">Polar</option></select></label>
       <label>Significant digits <input name="digits" type="number" min="1" max="15" required></label>
+      <label>Graph decimal places <input name="graphDecimals" type="number" min="0" max="15" step="1" value="3" required></label>
       <button value="apply">Apply</button>
     </form>
   </dialog>

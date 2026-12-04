@@ -1,8 +1,11 @@
-import { approximate, exact, numeric, real } from './numbers.mjs';
-import { matrix } from './collections.mjs';
-import { infinitySign, isInfinity, list } from './values.mjs';
+import { shortIntervalMass } from './distribution-tails.mjs';
+import { approximate, exact, numeric, real } from '../core/numbers.mjs';
+import { matrix } from '../core/collections.mjs';
+import { extraDistribution, extraDistributionCommands } from './extra-distributions.mjs';
+import { constant, infinitySign, isInfinity, list } from '../core/values.mjs';
 
 export const distributionCommands = {
+  ...extraDistributionCommands,
   binompdf: [2, 3], binomcdf: [2, 3, 4], normpdf: [1, 2, 3],
   normcdf: [2, 3, 4], invnorm: [1, 2, 3], invbinom: [3, 4], invbinomn: [3, 4],
   rand: [0, 1], randint: [2, 3], randnorm: [2, 3], randbin: [2, 3],
@@ -101,6 +104,10 @@ export function distribution(name, args) {
     if (vectors.some(value => value.items.length !== vectors[0].items.length)) throw new RangeError('Distribution lists must have equal lengths.');
     return list(vectors[0].items.map((_, i) => distribution(name, args.map(value => value.type === 'list' ? value.items[i] : value))));
   }
+  if (Object.hasOwn(extraDistributionCommands, name)) {
+    const result = extraDistribution(name, args.map(number));
+    return result === Infinity ? constant('infinity') : approximate(result);
+  }
   if (name.startsWith('binom')) return binomial(name, ...args.map(number));
   if (name === 'invbinom' || name === 'invbinomn') {
     const [area, second, third, form = 0] = args.map(number);
@@ -169,6 +176,8 @@ export function distribution(name, args) {
   if (name === 'normpdf') return approximate(Math.exp(-z * z / 2) / sigma / rootTwoPi);
   if (second < x) throw new RangeError('The upper bound must be at least the lower bound.');
   const upper = (second - mean) / sigma;
+  const narrow = shortIntervalMass(z, upper, point => Math.exp(-point * point / 2) / rootTwoPi, (second - x) / sigma);
+  if (narrow !== null) return approximate(narrow);
   const left = normalTail(Math.abs(z)), right = normalTail(Math.abs(upper));
   return approximate(z >= 0 ? left - right : upper <= 0 ? right - left : 1 - left - right);
 }
