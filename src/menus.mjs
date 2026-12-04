@@ -49,7 +49,7 @@ function listOperations(key) {
 
 export const calculatorMenu = [
   group('Actions', [
-    action('Define', 'emit:Define ', '1'), action('Delete Variable', 'template:delete-variable'),
+    action('Define', 'emit:define ', '1'), action('Delete Variable', 'template:delete-variable'),
     action('Clear History', 'clear'), action('Undo Clear History', 'undo')
   ], '1'),
   group('Number', [

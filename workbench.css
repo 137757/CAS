@@ -100,6 +100,9 @@ button:disabled { cursor: default; opacity: .48; }
 .calculation button:hover, .calculation button[aria-pressed=true] { background: #dcebf1; }
 .calculation math { font-size: inherit; }
 math { font-family: var(--math-font); }
+/* Keep the radical hook compact while laying out the radicand at the surrounding size. */
+.math-radical { --radical-scale: .78; font-size: calc(1em * var(--radical-scale)); }
+.math-radicand { font-size: calc(1em / var(--radical-scale)); }
 .integral-bounded { font-size: 1.45em; transform: scaleX(.86); }
 .integral-unbounded { font-size: 1.13em; }
 .calculation button:has(math) { overflow-x: auto; }
@@ -126,6 +129,9 @@ math { font-family: var(--math-font); }
 .tabs button:hover, #insert-page:hover { background: #dce9ed; }
 #insert-page { font-size: 16px; line-height: 1; padding: 8px 11px; }
 .status-bar { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+.spelling-review { display: flex; align-items: center; gap: 8px; }
+.spelling-review button { padding: 2px 7px; font-size: 11px; }
+#graph-spelling-review { padding: 3px 9px; color: #264c61; background: #f7f9fa; font-size: 12px; }
 #settings-status { margin-left: auto; white-space: nowrap; }
 #message:not(:empty) { color: #364a57; }
 

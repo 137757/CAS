@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculate } from '../src/engine.mjs';
 import { decodeDocument, encodeDocument, newDocument } from '../src/documents.mjs';
-import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from '../src/editor.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens } from '../src/editor.mjs';
 import { contextualTemplate, structuralDeletion, templateRegions } from '../src/templates.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
 import { createSession, pageOf, problemOf, reduce } from '../src/session.mjs';
@@ -340,6 +340,17 @@ test('calculator spelling corrects complete command tokens in the editor and sub
   const source = 'solve(x=1,x)+ncr(10,3)+BINOMCDF(10,0.5,3)+ncrCount+"ncr"';
   assert.equal(calculatorSpelling(source), 'solve(x=1,x)+nCr(10,3)+binomCdf(10,0.5,3)+ncrCount+"ncr"');
   assert.deepEqual(expressionTokens(source, 0).filter(part => part.command).map(part => part.display), ['solve', 'nCr', 'binomCdf']);
+  assert.equal(calculatorDisplay('Define f(x)=x'), 'define f(x)=x');
+});
+
+test('command spelling offers unique corrections and preserves mathematical names', () => {
+  assert.equal(correctCommandSpelling('sovle(x=2,x)+nrc(10,3)+normdcf(0,1)'), 'solve(x=2,x)+nCr(10,3)+normCdf(0,1)');
+  assert.equal(correctCommandSpelling('defnie sovle(x)=sqtr(x):sovle(2)'), 'define sovle(x)=sqrt(x):sovle(2)');
+  assert.equal(correctCommandSpelling('sovle(x):=x:sovle(2)'), null);
+  assert.equal(correctCommandSpelling('sovle(2)', { sovle: { type: 'function' } }), null);
+  assert.equal(correctCommandSpelling('"sovle(x)" + sovle + a(x) + ncr(10,3)'), null);
+  assert.equal(correctCommandSpelling('nsolve(x=2,x)+bnmdxyz(2)'), null);
+  assert.equal(correctCommandSpelling('nm(1)+nrr(10,3)'), null);
 });
 
 test('fractions and powers wrap the local expression and support structural deletion', () => {

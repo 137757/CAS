@@ -4,10 +4,55 @@ const pairs = { '(': ')', '[': ']', '{': '}' };
 const closers = Object.values(pairs);
 const tokens = /"(?:[^"\\]|\\.)*(?:"|$)|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[\p{L}_][\p{L}\p{M}\d_.]*|[^]/giu;
 
-const commandCase = new Map([...catalog, 'Define', 'DelVar', 'zInterval_1Prop'].map(name => [name.toLowerCase(), name]));
+export const statementCommands = ['define', 'DelVar', 'zInterval_1Prop'];
+const commandCase = new Map([...catalog, ...statementCommands].map(name => [name.toLowerCase(), name]));
+const callNames = Object.keys(commands).filter(name => name.length >= 3);
+const identifier = /^[a-z][a-z\d_]{2,}$/i;
 
 export function calculatorSpelling(source) {
   return source.replace(tokens, text => commandCase.get(text.toLowerCase()) ?? text);
+}
+
+function oneSpellingEdit(text, name) {
+  if (Math.abs(text.length - name.length) > 1) return false;
+  const first = [...text].findIndex((letter, i) => letter !== name[i]);
+  if (first === -1) return text.length !== name.length;
+  if (text.length > name.length) return text.slice(first + 1) === name.slice(first);
+  if (text.length < name.length) return text.slice(first) === name.slice(first + 1);
+  return text.slice(first + 1) === name.slice(first + 1) ||
+    (text[first] === name[first + 1] && text[first + 1] === name[first] && text.slice(first + 2) === name.slice(first + 2));
+}
+
+export const spellingReviewMessage = 'Command spelling corrected. Review and press Enter.';
+
+export function correctCommandSpelling(source, variables = {}, { definitions = true } = {}) {
+  const keywords = new Set(), declarations = new Set();
+  if (definitions) {
+    const header = /(?:^|:)\s*(?:([a-z]+)\s+)?([\p{L}_][\p{L}\d_.]*)\s*\([^()]*\)\s*(:=|=(?!=))/giu;
+    const strings = /"(?:[^"\\]|\\.)*(?:"|$)/gu;
+    const unquoted = source.replace(strings, value => ' '.repeat(value.length));
+    for (const match of unquoted.matchAll(header)) {
+      const [, keyword, name, operator] = match;
+      if (!keyword && operator !== ':=') continue;
+      const key = keyword?.toLowerCase();
+      if (key && key !== 'define') {
+        if (!oneSpellingEdit(key, 'define') || Object.hasOwn(variables, key) || Object.hasOwn(commands, key)) continue;
+        keywords.add(match.index + match[0].indexOf(keyword));
+      }
+      declarations.add(name.toLowerCase());
+    }
+  }
+  const corrected = source.replace(tokens, (text, offset) => {
+    if (keywords.has(offset)) return 'define';
+    if (!identifier.test(text)) return text;
+    const key = text.toLowerCase();
+    if (Object.hasOwn(variables, key) || Object.hasOwn(commands, key) || declarations.has(key) ||
+        !/^\s*\(/.test(source.slice(offset + text.length))) return text;
+    const matches = callNames.filter(name => oneSpellingEdit(key, name));
+    if (matches.length !== 1) return text;
+    return commandCase.get(matches[0]) ?? matches[0];
+  });
+  return corrected !== source && corrected.length <= 2048 ? calculatorSpelling(corrected) : null;
 }
 
 const displayToken = text => text === '*' || text === '×' ? '·' : commandCase.get(text.toLowerCase()) ?? text;
