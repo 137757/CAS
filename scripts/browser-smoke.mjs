@@ -540,6 +540,38 @@ try {
   await entry.press('Enter');
   await page.getByRole('button', { name: 'Recall expression nCr(10,3)', exact: true }).waitFor();
   await result('120').waitFor();
+  await page.keyboard.press(chord);
+  await page.keyboard.press('1');
+  await page.keyboard.press('1');
+  assert.equal(await entry.inputValue(), 'define ');
+  assert.equal(await page.locator('#entry-mirror .recognized-command').textContent(), 'define');
+  await entry.fill('');
+  await keypad('catalog');
+  await page.locator('#filter').fill('define');
+  await page.locator('#filter').press('Enter');
+  assert.equal(await entry.inputValue(), 'define ');
+  const typo = 'defnie spellcheckfn(t)=sqtr(t)';
+  const corrected = 'define spellcheckfn(t)=sqrt(t)';
+  const correctionHistory = page.getByRole('button', { name: 'Recall expression ' + corrected, exact: true });
+  await entry.fill(typo);
+  await entry.evaluate(input => input.setSelectionRange(3, 6));
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  assert.equal(await entry.inputValue(), corrected);
+  assert.equal(await correctionHistory.count(), 0);
+  assert.match(await page.locator('#message').textContent(), /Review and press Enter/);
+  await page.locator('#undo-spelling').click();
+  assert.equal(await entry.inputValue(), typo);
+  assert.deepEqual(await entry.evaluate(input => [input.selectionStart, input.selectionEnd]), [3, 6]);
+  await entry.press('Enter');
+  await entry.press('Enter');
+  await correctionHistory.waitFor();
+  await entry.fill('spellcheckfn(49)');
+  await entry.press('Enter');
+  await page.getByRole('button', { name: 'Recall expression spellcheckfn(49)', exact: true }).waitFor();
+  assert.match(await page.getByRole('button', { name: 'Recall expression spellcheckfn(49)', exact: true })
+    .locator('..').textContent(), /7$/);
   for (const [source, answer] of [['normCdf(-∞,0)', '0.5'], ['invNorm(0.975)', '1.95996398454']]) {
     await entry.fill(source);
     await entry.press('Enter');
@@ -613,6 +645,18 @@ try {
     }
     return desired;
   }
+  await f1.fill('sni(x)');
+  await f1.press('Enter');
+  assert.equal(await f1.inputValue(), 'sin(x)');
+  assert.equal(await page.locator('.plot-curve').count(), 0);
+  await page.locator('#graph-spelling-review button').click();
+  assert.equal(await f1.inputValue(), 'sni(x)');
+  await f1.press('Enter');
+  assert.equal(await page.locator('.plot-curve').count(), 0);
+  await f1.press('Enter');
+  await page.locator('.plot-curve').waitFor();
+  await (await showFunction(1)).fill('');
+  await f1.press('Enter');
   await f1.focus();
   await keypad('ctrl');
   await keypad('square');

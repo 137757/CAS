@@ -7,7 +7,7 @@ import { format } from './values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
-import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from './editor.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
 import { evaluateSheets, plotTypes } from './data.mjs';
 import { createSheet, createDataWorkspace } from './data-workspace.mjs';
 import { createGraphWorkspace } from './graph-workspace.mjs';
@@ -51,13 +51,16 @@ let visibleHistory, visibleDigits, shownTabs;
 let paletteMode = 'catalog';
 let menuName = '';
 let menuStack = [];
+let reviewingSpelling = false;
 const editUndo = [], editRedo = [];
 
 function dispatch(action) {
   const previous = state;
   state = reduce(state, action);
+  if (action.type === 'start' || previous.input !== state.input) reviewingSpelling = Boolean(action.spellingReview);
   if (['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
       (action.type === 'resolve' && previous.input !== state.input)) {
+    reviewingSpelling = false;
     editUndo.length = editRedo.length = 0;
   } else if (!action.fromUndo && previous.input !== state.input &&
       ['insert', 'input', 'delete'].includes(action.type)) {
@@ -261,7 +264,9 @@ function render() {
   $('calc-mode').textContent = { auto: 'Auto', exact: 'Exact', approximate: 'Approx' }[settings.mode];
   $('angle-mode').textContent = angle;
   $('settings-status').textContent = state.inScratch ? 'Scratchpad' : 'Problem ' + (state.problem + 1) + ' · Page ' + (state.page + 1);
-  $('message').textContent = state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
+  $('message').textContent = reviewingSpelling ? spellingReviewMessage
+    : state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
+  $('undo-spelling').hidden = !reviewingSpelling;
   $('entry-form').hidden = history.hidden = !calculator;
   if (entry.value !== state.input) entry.value = state.input;
   if (entry.selectionStart !== state.start || entry.selectionEnd !== state.end) entry.setSelectionRange(state.start, state.end);
@@ -315,6 +320,13 @@ function evaluate(forceApproximate = false) {
     return;
   }
   if (!state.input.trim() || state.pending) return;
+  const linked = linkedData();
+  const corrected = correctCommandSpelling(state.input, linked.variables);
+  if (corrected) {
+    dispatch({ type: 'input', input: corrected, start: corrected.length, spellingReview: true });
+    focusEntry();
+    return;
+  }
   const slot = state.input.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
   if (slot >= 0) {
     dispatch({ type: 'cancel', message: 'Fill each template field before calculating.' });
@@ -324,7 +336,6 @@ function evaluate(forceApproximate = false) {
   }
   const source = calculatorSpelling(state.input);
   if (source !== state.input) dispatch({ type: 'input', input: source, start: state.start, end: state.end, fromUndo: true });
-  const linked = linkedData();
   const pending = { id: ++sequence, source, forceApproximate, linkedLists: [...linked.owners.keys()] };
   try {
     dispatch({ type: 'start', pending });
@@ -392,13 +403,13 @@ function browseHistory(direction) {
 function catalogEntries() {
   const query = $('filter').value.toLowerCase();
   const commands = paletteMode === 'variables' ? Object.keys(linkedData().variables).sort()
-    : [...catalog, 'Define', 'DelVar', 'zInterval_1Prop'].sort((a, b) => a.localeCompare(b));
+    : [...catalog, ...statementCommands].sort((a, b) => a.localeCompare(b));
   $('commands').replaceChildren();
   for (const name of commands.filter(name => name.toLowerCase().includes(query))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.command = name;
-    button.textContent = name + (paletteMode === 'catalog' && !['Define', 'DelVar', 'zInterval_1Prop'].includes(name) ? '( )' : '');
+    button.textContent = name + (paletteMode === 'catalog' && !statementCommands.includes(name) ? '( )' : '');
     $('commands').append(button);
   }
   if (!$('commands').firstElementChild) $('commands').textContent = 'No matching entries';
@@ -993,7 +1004,7 @@ document.addEventListener('click', event => {
   if (command) {
     palette.close();
     if (paletteMode === 'variables') insert(command);
-    else if (['zInterval_1Prop', 'DelVar', 'Define'].includes(command)) insert(command + ' ');
+    else if (statementCommands.includes(command)) insert(command + ' ');
     else insertCommand(command);
   }
 });
@@ -1040,7 +1051,7 @@ entry.addEventListener('keydown', event => {
   if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && templateField(event.shiftKey)) event.preventDefault();
   if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
     event.preventDefault();
-    evaluate(calculatorModifier(event) || state.latch === 'ctrl');
+    if (!event.repeat) evaluate(calculatorModifier(event) || state.latch === 'ctrl');
   } else if (/^Arrow/.test(event.key) && !event.shiftKey && !calculatorModifier(event) && !event.altKey && moveSpatial(event.key)) {
     event.preventDefault();
   } else if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -1146,6 +1157,7 @@ for (const dialog of [palette, distributionDialog, $('settings-dialog')]) {
 }
 
 $('entry-form').addEventListener('submit', event => { event.preventDefault(); evaluate(); focusEntry(); });
+$('undo-spelling').addEventListener('click', () => undoEntry(false));
 $('filter').addEventListener('input', catalogEntries);
 $('catalog-dialog').addEventListener('submit', event => {
   if (event.submitter?.value === 'close' && document.activeElement !== $('filter')) return;

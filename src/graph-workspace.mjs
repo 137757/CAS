@@ -2,7 +2,7 @@ import { dataModel } from './data.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
 import { approximate } from './numbers.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
-import { calculatorSpelling, editText } from './editor.mjs';
+import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from './editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', inflection: 'Inflection',
@@ -28,6 +28,7 @@ export function createGraphWorkspace(host, onChange) {
   const plot = get('plot'), table = get('graph-table'), expressions = get('graph-expressions');
   const scatter = get('graph-scatter');
   const tool = get('graph-tool'), output = get('graph-output');
+  const spellingBar = get('graph-spelling-review');
   const sliders = get('graph-sliders'), sliderDialog = get('slider-dialog');
   const createSliders = get('create-sliders-dialog'), sliderOptions = get('create-sliders-options');
   const createForm = createSliders.querySelector('form');
@@ -43,6 +44,7 @@ export function createGraphWorkspace(host, onChange) {
   let width = 800, height = 480;
   const prompt = get('plot-prompt');
   let focusedRow = 0, bound = null, hover = null;
+  let spellingReview;
   let drag = null, panFrame = 0, hoverFrame = 0, wheelFrame = 0, wheelWindow = null, status = '';
   const boundedMode = () => toolMode && !['window', 'trace', 'slope'].includes(toolMode);
   function setPrompt(text) {
@@ -317,6 +319,7 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function paintFunction(input) {
+    if (spellingReview && spellingReview.input.value !== spellingReview.corrected) clearSpellingReview();
     const preview = input?.nextElementSibling;
     if (!preview) return;
     preview.hidden = !input.value;
@@ -328,6 +331,22 @@ export function createGraphWorkspace(host, onChange) {
     input.setSelectionRange(start, end);
     paintFunction(input);
   }
+
+  function clearSpellingReview() {
+    spellingReview = null;
+    spellingBar.hidden = true;
+    spellingBar.querySelector('output').textContent = '';
+  }
+
+  spellingBar.querySelector('button').addEventListener('click', () => {
+    if (!spellingReview) return;
+    const { input, row, value, start, end } = spellingReview;
+    clearSpellingReview();
+    input.value = value;
+    showFunction(row);
+    focus();
+    selectFunctionRange(input, start, end);
+  });
 
   function moveFunctionField(input, key, backwards = false) {
     const start = input.selectionStart, end = input.selectionEnd;
@@ -391,6 +410,7 @@ export function createGraphWorkspace(host, onChange) {
       name.style.color = colors[index];
       input.setAttribute('aria-label', 'f' + (index + 1) + '(x)');
       input.autocomplete = 'off';
+      input.autocapitalize = 'off';
       input.spellcheck = false;
       input.maxLength = 2048;
       input.value = source;
@@ -421,6 +441,7 @@ export function createGraphWorkspace(host, onChange) {
         }
       });
       input.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
         if (event.metaKey || event.ctrlKey) return;
         if (['Delete', 'Backspace'].includes(event.key) && deleteFunctionTemplate(input, event.key === 'Delete')) {
           event.preventDefault();
@@ -558,6 +579,9 @@ export function createGraphWorkspace(host, onChange) {
   const definitions = () => [...expressions.querySelectorAll('input')].map(input => input.value);
   function commit(values = definitions(), sliders = data.sliders) {
     const normalized = values.map(graphDefinition);
+    if (spellingReview && values[spellingReview.row] === spellingReview.corrected) {
+      normalized[spellingReview.row] = data.expressions[spellingReview.row];
+    }
     if (sliders !== data.sliders || normalized.some((value, i) => value !== data.expressions[i]) ||
         normalized.length !== data.expressions.length) {
       onChange({ ...data, expressions: normalized, ...(sliders ? { sliders } : {}) });
@@ -572,14 +596,26 @@ export function createGraphWorkspace(host, onChange) {
   }
 
   function confirmFunction() {
-    const draft = definitions().map(graphDefinition);
     const input = selected();
+    const draft = definitions().map(graphDefinition);
+    const corrected = correctCommandSpelling(input.value, expressionScope(draft), { definitions: false });
+    if (corrected) {
+      if (spellingReview && spellingReview.input !== input) spellingReview.input.value = spellingReview.value;
+      spellingReview = { input, row: focusedRow, corrected, value: input.value, start: input.selectionStart, end: input.selectionEnd };
+      input.value = corrected;
+      selectFunctionRange(input, corrected.length);
+      spellingBar.hidden = false;
+      spellingBar.querySelector('output').textContent = spellingReviewMessage;
+      focus();
+      return;
+    }
     const blank = input.value.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
     if (blank >= 0) {
       setStatus('Fill each template field before plotting.');
       selectFunctionRange(input, blank, blank + 1);
       return;
     }
+    if (spellingReview?.input === input) clearSpellingReview();
     let names = [];
     if (draft[focusedRow]) {
       try { names = graphParameters(draft[focusedRow], expressionScope(draft), settings); }
@@ -606,7 +642,7 @@ export function createGraphWorkspace(host, onChange) {
 
   function render(graph, currentVariables, currentSettings, pageId) {
     host.hidden = !graph;
-    if (!graph) { active = null; return; }
+    if (!graph) { active = null; clearSpellingReview(); return; }
     if (data === graph && variables === currentVariables && settings === currentSettings && active === pageId) return;
     const switched = active !== pageId;
     if (switched) {
@@ -623,6 +659,7 @@ export function createGraphWorkspace(host, onChange) {
     const scatterChanged = switched || data?.scatter !== graph.scatter || variables !== currentVariables;
     const rebuild = switched || data?.expressions.length !== graph.expressions.length;
     const changed = data?.expressions !== graph.expressions;
+    if (switched || spellingReview && data.expressions[spellingReview.row] !== graph.expressions[spellingReview.row]) clearSpellingReview();
     const structure = data?.sliders?.map(item => item.name).join(',') !== graph.sliders?.map(item => item.name).join(',');
     const precisionChanged = settings?.graphDecimals !== currentSettings.graphDecimals;
     const sameMathSettings = settings && [...new Set([...Object.keys(settings), ...Object.keys(currentSettings)])]
@@ -650,6 +687,10 @@ export function createGraphWorkspace(host, onChange) {
     if (scatterChanged) drawScatterControls();
     if (rebuild) drawExpressions();
     else if (changed) expressions.querySelectorAll('input').forEach((input, i) => { input.value = data.expressions[i]; });
+    if (spellingReview && (rebuild || changed)) {
+      spellingReview.input = expressions.querySelectorAll('input')[spellingReview.row];
+      spellingReview.input.value = spellingReview.corrected;
+    }
     if (!preserve) paintFunction(selected());
     if (switched || structure || precisionChanged) drawSliders();
     if (!preserve) compileCurves();

@@ -43,7 +43,7 @@
             <div class="editor">
               <div id="template-preview" aria-label="Math template" hidden></div>
               <div class="entry-mirror entry" id="entry-mirror" aria-hidden="true"></div>
-              <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" spellcheck="false" >
+              <input id="entry" class="entry" aria-label="Expression" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false">
             </div>
           </form>
           <section id="python-page" aria-label="Python" hidden>
@@ -77,6 +77,9 @@
               <div id="graph-table" hidden></div>
             </div>
             <output id="graph-output" role="status"></output>
+            <div id="graph-spelling-review" class="spelling-review" hidden>
+              <output role="status"></output><button type="button">Undo</button>
+            </div>
             <div class="graph-toolbar">
               <button type="button" data-action="graph-window">Window</button>
               <button type="button" data-action="graph-trace">Trace</button>
@@ -108,7 +111,10 @@
           </section>
         </section>
       </div>
-      <footer class="status-bar"><output id="message" role="status"></output><span id="settings-status"></span></footer>
+      <footer class="status-bar">
+        <div class="spelling-review"><output id="message" role="status"></output><button id="undo-spelling" type="button" hidden>Undo</button></div>
+        <span id="settings-status"></span>
+      </footer>
     </section>
   </main>
   <section id="menu-panel" class="screen-menu" aria-label="Calculator menu" hidden></section>
