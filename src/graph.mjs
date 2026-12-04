@@ -250,8 +250,41 @@ function graphExtremum(objective, lower, upper) {
   return null;
 }
 
+function graphInflection(fn, lower, upper) {
+  const span = upper - lower;
+  const step = Math.min(span / 128, Math.max(span / 4096, Math.sqrt(Number.EPSILON) * Math.max(Math.abs(lower), Math.abs(upper))));
+  const bend = x => {
+    const [a, b, c] = [x - step, x, x + step].map(fn);
+    if (![a, b, c].every(Number.isFinite)) return NaN;
+    const change = (a - b) + (c - b);
+    const roundoff = 16 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+    return Math.abs(change) <= roundoff ? 0 : change;
+  };
+  const brackets = [];
+  let previous;
+  for (const point of sampleGraph(bend, lower, upper, 160)) {
+    if (!Number.isFinite(point.y)) { previous = undefined; continue; }
+    if (!point.y) continue;
+    if (previous && Math.sign(previous.y) !== Math.sign(point.y)) brackets.push([previous.x, point.x]);
+    previous = point;
+  }
+  const center = lower / 2 + upper / 2;
+  const distance = ([a, b]) => Math.abs(a / 2 + b / 2 - center);
+  for (const [a, b] of brackets.sort((left, right) => distance(left) - distance(right))) {
+    let x = graphRoot(bend, a, b);
+    if (x === null || !(x > lower && x < upper)) continue;
+    if (a <= 0 && b >= 0 && Math.abs(x) <= 128 * Number.EPSILON * span && bend(0) === 0) x = 0;
+    const y = fn(x);
+    const spread = radius => Math.max(Math.abs(fn(x - radius) - y), Math.abs(fn(x + radius) - y));
+    const close = spread(step / 2), wide = spread(2 * step);
+    // Across a jump or a pole the nearby values fail to close in on a single point.
+    if (Number.isFinite(wide) && close < wide * 0.8) return x;
+  }
+  return null;
+}
+
 export function analyzeGraph(kind, fn, other, lower, upper) {
-  if (!['zero', 'intersection', 'minimum', 'maximum'].includes(kind) ||
+  if (!['zero', 'intersection', 'minimum', 'maximum', 'inflection'].includes(kind) ||
       !Number.isFinite(lower) || !Number.isFinite(upper - lower) || lower >= upper) {
     throw new RangeError('Use finite, increasing graph bounds and a supported analysis.');
   }
@@ -271,6 +304,8 @@ export function analyzeGraph(kind, fn, other, lower, upper) {
       }
     }
     x = graphRoot(residual, lower, upper);
+  } else if (kind === 'inflection') {
+    x = graphInflection(main, lower, upper);
   } else {
     const sign = kind === 'maximum' ? -1 : 1;
     x = graphExtremum(t => sign * main(t), lower, upper);
