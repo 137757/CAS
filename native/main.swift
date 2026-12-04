@@ -55,6 +55,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
             width: min(1140, screen.width - 32), height: min(800, screen.height - 64)),
             styleMask: [.titled, .resizable, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Study CAS"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(srgbRed: 247 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1)
         window.minSize = NSSize(width: 640, height: 455)
         window.contentView = webView
         window.center()
