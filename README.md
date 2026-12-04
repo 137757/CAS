@@ -2,7 +2,7 @@
 
 **[Open Study CAS in your browser](https://cypherico.github.io/CAS/)**
 
-The [137757 mirror](https://137757.github.io/CAS/) is also available.
+The [137757 mirror](https://137757.github.io/CAS/) checks Cypherico’s main branch every 15 minutes and publishes a new build when its tests pass. You can check the currently deployed [source revision](https://137757.github.io/CAS/build-revision.txt).
 
 Study CAS is an independent, open-source computer algebra and graphing workspace for VCE Mathematical Methods. The calculator runs on your device and requires no account.
 
