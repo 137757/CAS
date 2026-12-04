@@ -419,13 +419,19 @@ try {
       return bounds.top >= outline.top - 1 && bounds.bottom <= outline.bottom + 1;
     });
   }));
-  for (const source of ['sqrt(8)+8', 'root[3](8)+8']) {
+  for (const [source, letter] of [['sqrt(S)+S', 'S'], ['root[3](g)+g', 'g'], ['sqrt(8)+8', '8']]) {
     await entry.fill(source);
-    assert.ok(await page.locator('#template-preview math').evaluate(math => {
-      const inner = math.querySelector('mroot mtext, msqrt mtext').getBoundingClientRect();
-      const outer = [...math.querySelectorAll('mtext')].find(node => node.textContent === '+8').getBoundingClientRect();
-      return Math.abs(inner.bottom - outer.bottom) < 1;
-    }), source);
+    const geometry = await page.locator('#template-preview math').evaluate((math, letter) => {
+      const root = math.querySelector('mroot, msqrt');
+      const inner = root.querySelector('mtext');
+      const outer = [...math.querySelectorAll('mtext')].find(node => node.textContent === '+' + letter);
+      return { fontSizeDifference: Math.abs(parseFloat(getComputedStyle(inner).fontSize) - parseFloat(getComputedStyle(outer).fontSize)),
+        baselineDifference: Math.abs(inner.getBoundingClientRect().bottom - outer.getBoundingClientRect().bottom),
+        hookDepth: root.getBoundingClientRect().bottom - inner.getBoundingClientRect().bottom };
+    }, letter);
+    assert.ok(geometry.fontSizeDifference < 0.1, JSON.stringify({ source, ...geometry }));
+    assert.ok(geometry.baselineDifference < 1, JSON.stringify({ source, ...geometry }));
+    assert.ok(geometry.hookDepth < 4.5, JSON.stringify({ source, ...geometry }));
   }
   await entry.fill('∫[□,□](□,□)');
   assert.ok(await page.locator('#template-preview msubsup').evaluate(bounds => {

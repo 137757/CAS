@@ -21,8 +21,12 @@ const gap = () => {
 };
 
 export function mathRadical(content, degree) {
-  const index = degree && padded(node('mrow', degree, gap()), { voffset: '-.075em' });
-  return degree ? node('mroot', content, index) : node('msqrt', content);
+  const radicand = node('mrow', content, gap());
+  radicand.classList.add('math-radicand');
+  const index = degree && padded(node('mrow', degree, gap()), { voffset: '+.12em' });
+  const radical = degree ? node('mroot', radicand, index) : node('msqrt', radicand);
+  radical.classList.add('math-radical');
+  return node('mrow', radical);
 }
 
 function integralSign(definite) {

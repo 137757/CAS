@@ -100,6 +100,9 @@ button:disabled { cursor: default; opacity: .48; }
 .calculation button:hover, .calculation button[aria-pressed=true] { background: #dcebf1; }
 .calculation math { font-size: inherit; }
 math { font-family: var(--math-font); }
+/* Keep the radical hook compact while laying out the radicand at the surrounding size. */
+.math-radical { --radical-scale: .78; font-size: calc(1em * var(--radical-scale)); }
+.math-radicand { font-size: calc(1em / var(--radical-scale)); }
 .integral-bounded { font-size: 1.45em; transform: scaleX(.86); }
 .integral-unbounded { font-size: 1.13em; }
 .calculation button:has(math) { overflow-x: auto; }
