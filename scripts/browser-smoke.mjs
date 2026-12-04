@@ -1020,6 +1020,15 @@ try {
   const beforeSlide = await page.locator('[data-curve-index="1"]').getAttribute('d');
   await page.getByRole('slider', { name: 'Slider a', exact: true }).press('ArrowRight');
   assert.notEqual(await page.locator('[data-curve-index="1"]').getAttribute('d'), beforeSlide);
+  const sliderValue = page.getByRole('spinbutton', { name: 'Value for slider a', exact: true });
+  await sliderValue.fill('2.375');
+  await sliderValue.press('Enter');
+  assert.equal(await sliderValue.inputValue(), '2.375');
+  const typedCurve = await page.locator('[data-curve-index="1"]').getAttribute('d');
+  assert.notEqual(typedCurve, beforeSlide);
+  await sliderValue.fill('100');
+  await sliderValue.press('Enter');
+  assert.equal(await page.locator('[data-curve-index="1"]').getAttribute('d'), typedCurve);
   await page.getByRole('button', { name: 'Select slider a', exact: true }).click();
   await page.keyboard.press('Delete');
   assert.equal(await page.getByRole('slider').count(), 0);

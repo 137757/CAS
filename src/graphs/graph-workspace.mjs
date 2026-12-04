@@ -531,7 +531,7 @@ export function createGraphWorkspace(host, onChange) {
       const row = document.createElement('div');
       const label = document.createElement('button');
       const range = document.createElement('input');
-      const value = document.createElement('output');
+      const value = document.createElement('input');
       label.type = 'button';
       label.textContent = slider.name;
       label.dataset.sliderName = slider.name;
@@ -545,10 +545,36 @@ export function createGraphWorkspace(host, onChange) {
       for (const [key, value] of Object.entries({ min: slider.minimum, max: slider.maximum, step: slider.step, value: slider.value })) range[key] = value;
       range.setAttribute('aria-label', 'Slider ' + slider.name);
       range.addEventListener('pointerdown', () => selectObject({ type: 'slider', name: slider.name }));
-      value.textContent = display(slider.value);
+      value.type = 'number';
+      value.min = slider.minimum;
+      value.max = slider.maximum;
+      value.step = 'any';
+      value.required = true;
+      value.value = slider.value;
+      value.setAttribute('aria-label', 'Value for slider ' + slider.name);
+      const update = next => {
+        if (next !== data.sliders.find(item => item.name === slider.name)?.value) {
+          onChange({ ...data, sliders: data.sliders.map(item => item.name === slider.name ? { ...item, value: next } : item) });
+        }
+      };
       range.addEventListener('input', () => {
-        value.textContent = display(range.valueAsNumber);
-        onChange({ ...data, sliders: data.sliders.map(item => item.name === slider.name ? { ...item, value: range.valueAsNumber } : item) });
+        value.value = range.value;
+        update(range.valueAsNumber);
+      });
+      function commitValue() {
+        if (!value.validity.valid) return false;
+        const next = value.valueAsNumber;
+        range.value = next;
+        update(next);
+        return true;
+      }
+      value.addEventListener('change', () => {
+        if (!commitValue()) value.value = data.sliders.find(item => item.name === slider.name).value;
+      });
+      value.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!commitValue()) value.reportValidity();
       });
       row.append(label, range, value);
       sliders.append(row);

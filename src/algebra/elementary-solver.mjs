@@ -1,5 +1,5 @@
 import { exact, numeric, real } from '../core/numbers.mjs';
-import { combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
+import { approximateValue, combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);
@@ -53,10 +53,13 @@ export function isolateElementary(equation, variable, settings, integerParameter
       return transformed || exactSymbolicTarget ? operation('=', variable, target) : null;
     }
     if (value.type === 'operation' && value.op === '^' && contains(value.left, variable) &&
-        !contains(value.right, variable) && numeric(value.right) && numeric(target) &&
+        !contains(value.right, variable) && numeric(value.right) &&
         Number.isInteger(real(value.right)) && real(value.right) >= 2 && real(value.right) <= 8) {
       const exponent = real(value.right);
-      const y = real(target);
+      const evaluated = approximateValue(target, (name, args) =>
+        name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args });
+      if (!numeric(evaluated)) return null;
+      const y = real(evaluated);
       if (y < 0) {
         if (exponent % 2 === 0) return truth(false);
         const root = combine('*', minusOne, combine('^', negate(target), exact(1n, BigInt(exponent))));
@@ -64,7 +67,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
       }
       const root = exponent === 2 ? squareRoot(target) : combine('^', target, exact(1n, BigInt(exponent)));
       const positive = isolate(value.left, root, true);
-      if (exponent % 2 === 1) return positive;
+      if (exponent % 2 === 1 || zero(root)) return positive;
       const negative = isolate(value.left, negate(root), true);
       return positive && negative ? disjoin(negative, positive) : null;
     }
@@ -90,7 +93,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
       if (['sin', 'cos', 'tan'].includes(value.name)) {
         const y = real(target);
         if (value.name !== 'tan' && Math.abs(y) > 1) return truth(false);
-        const halfTurn = settings.angle === 'degree' ? exact(180n) : constant('pi');
+        const halfTurn = settings.angle === 'degree' ? exact(180n) : settings.angle === 'gradian' ? exact(200n) : constant('pi');
         const quarterTurn = settings.angle === 'degree' ? exact(90n) : combine('/', halfTurn, exact(2n));
         const offset = combine('*', value.name === 'tan' ? halfTurn : combine('*', exact(2n), halfTurn), integerParameter);
         let principal = { type: 'function', name: 'arc' + value.name, args: [target] };

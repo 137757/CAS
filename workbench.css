@@ -306,8 +306,8 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 .graph-math-field:focus-within .graph-math-preview { border-color: #91bbc7; }
 .graph-toolbar { border-top: 1px solid var(--border); border-bottom: 0; }
 #graph-sliders { padding: 5px 9px; display: grid; gap: 4px 14px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); border-bottom: 1px solid var(--border); }
-#graph-sliders > div { display: grid; grid-template-columns: auto minmax(40px, 1fr) minmax(38px, auto); align-items: center; gap: 7px; }
-#graph-sliders output { font: 12px system-ui, sans-serif; color: var(--muted); }
+#graph-sliders > div { display: grid; grid-template-columns: auto minmax(40px, 1fr) 70px; align-items: center; gap: 7px; }
+#graph-sliders input[type="number"] { width: 100%; min-width: 0; padding: 3px 4px; font: 12px system-ui, sans-serif; }
 #graph-sliders [aria-pressed="true"] { border-color: #4289a2; background: #dbeaf0; }
 .slider-dialog-bounds { display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #create-sliders-dialog { width: min(295px, calc(100vw - 24px)); padding: 17px; }

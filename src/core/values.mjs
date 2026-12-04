@@ -1,4 +1,4 @@
-import { arithmetic, exact, integerSquareRoot, numeric, real, approximate } from './numbers.mjs';
+import { arithmetic, exact, factorInteger, integer, integerSquareRoot, numeric, real, approximate } from './numbers.mjs';
 import { matrix, matrixArithmetic } from './collections.mjs';
 import { combineQuantities, formatUnits } from './units.mjs';
 
@@ -63,6 +63,20 @@ export function complexParts(value) {
       im: add(mul(left.re, right.im), mul(left.im, right.re)),
     };
     case '/': {
+      if ([left.re, left.im, right.re, right.im].some(part => part.type === 'approximate')) {
+        const a = real(left.re), b = real(left.im), c = real(right.re), d = real(right.im);
+        const numerator = Math.max(Math.abs(a), Math.abs(b));
+        const denominator = Math.max(Math.abs(c), Math.abs(d));
+        if (!denominator) throw new RangeError('Division by zero.');
+        if (!numerator) return { re: approximate(0), im: approximate(0) };
+        const x = c / denominator, y = d / denominator, norm = x * x + y * y;
+        const scale = component => {
+          const ratio = numerator / denominator;
+          return approximate(Number.isFinite(ratio) && ratio !== 0 ? component * ratio : component * numerator / denominator);
+        };
+        return { re: scale((a / numerator * x + b / numerator * y) / norm),
+          im: scale((b / numerator * x - a / numerator * y) / norm) };
+      }
       const denom = add(mul(right.re, right.re), mul(right.im, right.im));
       if (zero(denom)) throw new RangeError('Division by zero.');
       return {
@@ -71,8 +85,10 @@ export function complexParts(value) {
       };
     }
     case '^': {
-      if (!zero(right.im) || right.re.type !== 'exact' || right.re.d !== '1') return null;
-      let exp = BigInt(right.re.n);
+      if (!zero(right.im)) return null;
+      let exp;
+      try { exp = integer(right.re); } catch { return null; }
+      if (zero(left.re) && Math.abs(real(left.im)) === 1) exp %= 4n;
       if (exp > 256n || exp < -256n) throw new RangeError('Exact exponent exceeds the size limit.');
       if (exp === 0n) {
         if (zero(left.re) && zero(left.im)) throw new RangeError('Undefined operation.');
@@ -274,6 +290,13 @@ export function combine(op, left, right) {
   }
   if (actualOp === '^' && zero(right)) return exact(1n);
   if (actualOp === '^' && one(right)) return left;
+  if (actualOp === '^' && right.type === 'exact' && right.n === '2' && right.d === '1') {
+    if (left.type === 'function' && left.name === 'sqrt' && numeric(left.args[0])) return left.args[0];
+    if (left.op === '*' && left.right.type === 'constant' && left.right.name === 'i' &&
+        left.left.type === 'function' && left.left.name === 'sqrt' && numeric(left.left.args[0])) {
+      return combine('*', minusOne, left.left.args[0]);
+    }
+  }
   if (actualOp === '/' && left.type === 'operation' && left.op === '*' && numeric(left.left) && numeric(right)) {
     return combine('*', combine('/', left.left, right), left.right);
   }
@@ -285,9 +308,21 @@ export function squareRoot(value, complex = false) {
   if (c && !zero(c.im)) {
     if (!complex) throw new RangeError('Result is outside the real number domain.');
     const a = real(c.re), b = real(c.im);
-    const r = Math.hypot(a, b);
-    const re = Math.sqrt((r + a) / 2);
-    const im = (b < 0 ? -1 : 1) * Math.sqrt((r - a) / 2);
+    if (c.re.type === 'exact' && c.im.type === 'exact') {
+      try {
+        const modulus = squareRoot(combine('+', combine('*', c.re, c.re), combine('*', c.im, c.im)));
+        if (modulus.type === 'exact') {
+          const re = squareRoot(combine('/', combine('+', modulus, c.re), exact(2n)));
+          const im = squareRoot(combine('/', combine('-', modulus, c.re), exact(2n)));
+          if (re.type === 'exact' && im.type === 'exact') return makeComplex(re, b < 0 ? combine('*', minusOne, im) : im);
+        }
+      } catch (error) { if (!(error instanceof RangeError)) throw error; }
+    }
+    const scale = Math.max(Math.abs(a), Math.abs(b));
+    const dominant = Math.sqrt(scale) * Math.sqrt((Math.hypot(a / scale, b / scale) + Math.abs(a) / scale) / 2);
+    const minor = (Math.abs(b) / dominant) / 2;
+    const re = a >= 0 ? dominant : minor;
+    const im = Math.sign(b) * (a >= 0 ? minor : dominant);
     return makeComplex(approximate(re), approximate(im));
   }
   if (!numeric(value)) return { type: 'function', name: 'sqrt', args: [value] };
@@ -298,6 +333,14 @@ export function squareRoot(value, complex = false) {
   }
   const n = integerSquareRoot(BigInt(value.n)), d = integerSquareRoot(BigInt(value.d));
   if (n * n === BigInt(value.n) && d * d === BigInt(value.d)) return exact(n, d);
+  if (value.n.length <= 12 && value.d.length <= 12) {
+    const splitSquares = x => factorInteger(BigInt(x)).reduce(([outside, inside], [prime, power]) =>
+      [outside * prime ** (power / 2n), inside * prime ** (power % 2n)], [1n, 1n]);
+    const [on, inn] = splitSquares(value.n), [od, ind] = splitSquares(value.d);
+    if (on !== 1n || od !== 1n) {
+      return operation('*', exact(on, od), { type: 'function', name: 'sqrt', args: [exact(inn, ind)] });
+    }
+  }
   return { type: 'function', name: 'sqrt', args: [value] };
 }
 

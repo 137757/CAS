@@ -3,8 +3,6 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -20,49 +18,25 @@ jobs:
     permissions:
       contents: read
       pages: read
-    outputs:
-      publish: ${{ steps.release.outputs.publish }}
     steps:
       - uses: actions/checkout@v6
         with:
-          repository: Cypherico/CAS
-          ref: main
           persist-credentials: false
-      - name: Check the mirror revision
-        id: release
-        run: |
-          revision=$(git rev-parse HEAD)
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            published=$(curl --fail --silent --max-time 15 \
-              "https://137757.github.io/CAS/build-revision.txt?run=$GITHUB_RUN_ID" || true)
-            if [[ "$revision" == "$published" ]]; then
-              echo "publish=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
-        if: steps.release.outputs.publish == 'true'
         with:
           node-version: 22
       - uses: actions/configure-pages@v5
-        if: steps.release.outputs.publish == 'true'
       - name: Test and build
-        if: steps.release.outputs.publish == 'true'
-        env:
-          SOURCE_REVISION: ${{ steps.release.outputs.revision }}
         run: |
           npm test
           npm run build -- "$RUNNER_TEMP/study-cas-pages"
-          printf '%s\n' "$SOURCE_REVISION" > "$RUNNER_TEMP/study-cas-pages/build-revision.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/study-cas-pages/build-revision.txt"
       - uses: actions/upload-pages-artifact@v4
-        if: steps.release.outputs.publish == 'true'
         with:
           path: ${{ runner.temp }}/study-cas-pages
 
   deploy:
-    if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
