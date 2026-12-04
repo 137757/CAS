@@ -729,8 +729,13 @@ try {
   await f1.press('^');
   assert.equal(await f1.inputValue(), '(x+2)^(□)');
   await f1.fill('(x+2)');
+  await f1.evaluate(input => input.setSelectionRange(input.value.length, input.value.length));
   await f1.press('Backspace');
   assert.equal(await f1.inputValue(), '(x+2');
+  await f1.press(')');
+  await f1.evaluate(input => input.setSelectionRange(1, 1));
+  await keypad('del');
+  assert.equal(await f1.inputValue(), '');
   await f1.fill('');
   await f1.focus();
   await keypad('ctrl');
