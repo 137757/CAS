@@ -1,6 +1,6 @@
-import { integer } from './numbers.mjs';
-import { list } from './values.mjs';
-import { sheetStatistics, sheetAnalysisTitles } from './sheet-stats.mjs';
+import { integer } from '../core/numbers.mjs';
+import { list } from '../core/values.mjs';
+import { sheetStatistics, sheetAnalysisTitles } from '../spreadsheet/sheet-stats.mjs';
 import { hasNonlinearRegression, nonlinearRegression, nonlinearRegressionFields } from './nonlinear-regression.mjs';
 
 export const statCalculationNames = {

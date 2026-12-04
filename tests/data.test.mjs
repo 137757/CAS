@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dataModel, emptyData, emptySheet, evaluateSheets } from '../src/data.mjs';
-import { decodeDocument, encodeDocument } from '../src/documents.mjs';
-import { createSession, pageOf, reduce } from '../src/session.mjs';
-import { approximate, real } from '../src/numbers.mjs';
+import { dataModel, emptyData, emptySheet, evaluateSheets } from '../src/spreadsheet/data.mjs';
+import { decodeDocument, encodeDocument } from '../src/core/documents.mjs';
+import { createSession, pageOf, reduce } from '../src/core/session.mjs';
+import { approximate, real } from '../src/core/numbers.mjs';
 
 const numbers = (...items) => ({ type: 'list', items: items.map(value => value === null ? { type: 'undef' } : approximate(value)) });
 const config = (type, options = {}) => ({ ...emptyData(), type, x: 'values', ...options });

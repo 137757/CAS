@@ -1,4 +1,4 @@
-import { catalog, commands } from './engine.mjs';
+import { catalog, commands } from '../core/engine.mjs';
 
 const pairs = { '(': ')', '[': ']', '{': '}' };
 const closers = Object.values(pairs);

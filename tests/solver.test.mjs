@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { numericalSolve } from '../src/numerical-solver.mjs';
-import { format } from '../src/values.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { numericalSolve } from '../src/algebra/numerical-solver.mjs';
+import { format } from '../src/core/values.mjs';
 
 const result = (source, settings) => calculate({ source, settings }).result;
 const text = (source, settings) => format(result(source, settings));

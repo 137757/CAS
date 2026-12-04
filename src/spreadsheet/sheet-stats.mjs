@@ -1,4 +1,4 @@
-import { real, numeric, approximate } from './numbers.mjs';
+import { real, numeric, approximate } from '../core/numbers.mjs';
 
 import { sheetRegression } from './sheet-regression.mjs';
 

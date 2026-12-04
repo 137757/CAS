@@ -1,11 +1,11 @@
-import { hasInference, infer } from './inference.mjs';
-import { statCalculation } from './stat-calculations.mjs';
-import { hasNonlinearRegression } from './nonlinear-regression.mjs';
+import { hasInference, infer } from '../statistics/inference.mjs';
+import { statCalculation } from '../statistics/stat-calculations.mjs';
+import { hasNonlinearRegression } from '../statistics/nonlinear-regression.mjs';
 import { sheetStatistics, sheetAnalyses } from './sheet-stats.mjs';
-import { calculate, commands } from './engine.mjs';
-import { parse } from './parser.mjs';
-import { approximate, numeric, real } from './numbers.mjs';
-import { distribution } from './distributions.mjs';
+import { calculate, commands } from '../core/engine.mjs';
+import { parse } from '../core/parser.mjs';
+import { approximate, numeric, real } from '../core/numbers.mjs';
+import { distribution } from '../statistics/distributions.mjs';
 
 export const sheetWidth = 16;
 export const sheetHeight = 256;

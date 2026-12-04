@@ -1,7 +1,7 @@
-import { statCalculationFields } from './stat-calculations.mjs';
-import { hasNonlinearRegression } from './nonlinear-regression.mjs';
-import { inferenceFields } from './inference.mjs';
-import { sheetAnalysisTitles } from './sheet-stats.mjs';
+import { statCalculationFields } from '../statistics/stat-calculations.mjs';
+import { hasNonlinearRegression } from '../statistics/nonlinear-regression.mjs';
+import { inferenceFields } from '../statistics/inference.mjs';
+import { sheetAnalysisTitles } from '../spreadsheet/sheet-stats.mjs';
 
 const command = (label, name, key) => ({ label, command: name, key });
 const action = (label, name, key) => ({ label, action: name, key });

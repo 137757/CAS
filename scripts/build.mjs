@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const output = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + sep) : new URL('dist/', root);
-const files = ['index.html', 'workbench.css', ...(await readdir(new URL('src/', root))).map(name => 'src/' + name)];
+const sourceFiles = await readdir(new URL('src/', root), { recursive: true, withFileTypes: true });
+const files = ['index.html', 'workbench.css', ...sourceFiles.filter(entry => entry.isFile() && entry.name.endsWith('.mjs')).map(entry => 'src/' + entry.parentPath.split('/src/').at(-1) + '/' + entry.name)];
 const hash = createHash('sha256');
 for (const file of files) {
   const input = new URL(file, root);
@@ -15,7 +16,10 @@ for (const file of files) {
   if (file.endsWith('.mjs') && spawnSync(process.execPath, ['--check', input.pathname], { stdio: 'inherit' }).status !== 0) process.exit(1);
 }
 await mkdir(new URL('src/', output), { recursive: true });
-for (const file of files) await cp(new URL(file, root), new URL(file, output));
+for (const file of files) {
+  await mkdir(new URL('./', new URL(file, output)), { recursive: true });
+  await cp(new URL(file, root), new URL(file, output));
+}
 await cp(new URL('LICENSE', root), new URL('LICENSE', output));
 const offlineSource = readFileSync(new URL('scripts/offline.js', root), 'utf8');
 const offline = offlineSource

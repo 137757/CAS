@@ -1,8 +1,8 @@
-import { approximate, exact, integer, numeric, real } from './numbers.mjs';
+import { approximate, exact, integer, numeric, real } from '../core/numbers.mjs';
 import { angleScale } from './numeric-functions.mjs';
-import { combine, constant, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
-import { matrix } from './collections.mjs';
-import { numericalSolve } from './numerical-solver.mjs';
+import { combine, constant, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from '../core/values.mjs';
+import { matrix } from '../core/collections.mjs';
+import { numericalSolve } from '../algebra/numerical-solver.mjs';
 
 const zeroVal = exact(0n), oneVal = exact(1n), twoVal = exact(2n), minusOne = exact(-1n);
 const neg = v => combine('*', minusOne, v);

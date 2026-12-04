@@ -1,4 +1,4 @@
-import { exact, gcd, integerSquareRoot } from './numbers.mjs';
+import { exact, gcd, integerSquareRoot } from '../core/numbers.mjs';
 
 const abs = n => n < 0n ? -n : n;
 const lcm = (left, right) => left / gcd(left, right) * right;

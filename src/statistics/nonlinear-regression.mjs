@@ -1,6 +1,6 @@
 import { leastSquares } from './least-squares.mjs';
-import { approximate, numeric, real } from './numbers.mjs';
-import { combine, list, symbol } from './values.mjs';
+import { approximate, numeric, real } from '../core/numbers.mjs';
+import { combine, list, symbol } from '../core/values.mjs';
 
 export const nonlinearRegressionFields = {
   SinReg: { title: 'Sinusoidal Regression', fields: [['Iterations', '8'], ['Period', '']] },

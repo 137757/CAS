@@ -1,11 +1,12 @@
 """Compile Study CAS's restricted module syntax for WebKit and JavaScriptCore."""
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPORT = re.compile(r"^import \{ ([\w, ]+) \} from './([a-z-]+\.mjs)';$", re.M)
+IMPORT = re.compile(r"^import \{ ([\w, ]+) \} from '([./a-z-]+\.mjs)';$", re.M)
 EXPORT = re.compile(r"^export (const|function) (\w+)", re.M)
 
 
@@ -19,9 +20,10 @@ def bundle(entry, ending):
         source = (ROOT / 'src' / name).read_text()
 
         def resolve(match):
-            names, dependency = match.groups()
+            names, relative = match.groups()
+            dependency = posixpath.normpath(posixpath.join(posixpath.dirname(name), relative))
             compile_module(dependency)
-            if (name, dependency) == ('collections.mjs', 'values.mjs'):
+            if (name, dependency) == ('core/collections.mjs', 'core/values.mjs'):
                 # Both modules share arithmetic. Collections only calls these bindings after initialization.
                 return '\n'.join(f'const {symbol} = (...args) => load("{dependency}").{symbol}(...args);'
                                  for symbol in names.split(', '))
@@ -42,15 +44,15 @@ def bundle(entry, ending):
 
 target = Path(sys.argv[1])
 target.mkdir(parents=True, exist_ok=True)
-html = (ROOT / 'index.html').read_text().replace('<script type="module" src="./src/app.mjs"></script>', '')
+html = (ROOT / 'index.html').read_text().replace('<script type="module" src="./src/ui/app.mjs"></script>', '')
 css = (ROOT / 'workbench.css').read_text()
-workbench = bundle('app.mjs', 'load("app.mjs");')
+workbench = bundle('ui/app.mjs', 'load("ui/app.mjs");')
 html = html.replace('<link rel="stylesheet" href="./workbench.css">', '<style>\n' + css + '\n</style>')
 html = html.replace('</body>', '<script>\n' + workbench + '\n</script>\n</body>')
 (target / 'index.html').write_text(html)
 (target / 'LICENSE').write_bytes((ROOT / 'LICENSE').read_bytes())
-(target / 'calculation.js').write_text(bundle('engine.mjs', """
-const { calculate } = load('engine.mjs');
+(target / 'calculation.js').write_text(bundle('core/engine.mjs', """
+const { calculate } = load('core/engine.mjs');
 globalThis.studyCalculate = (payload) => {
   const request = JSON.parse(payload);
   try { return JSON.stringify({ id: request.id, ...calculate(request) }); }

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { format } from '../src/values.mjs';
-import { real } from '../src/numbers.mjs';
-import { graphFunction, graphRelation, graphParameters, graphScope } from '../src/graph.mjs';
-import { newDocument, encodeDocument, decodeDocument } from '../src/documents.mjs';
-import { emptySheet, evaluateSheets } from '../src/data.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { format } from '../src/core/values.mjs';
+import { real } from '../src/core/numbers.mjs';
+import { graphFunction, graphRelation, graphParameters, graphScope } from '../src/graphs/graph.mjs';
+import { newDocument, encodeDocument, decodeDocument } from '../src/core/documents.mjs';
+import { emptySheet, evaluateSheets } from '../src/spreadsheet/data.mjs';
 
 const result = source => calculate({ source }).result;
 const value = source => format(result(source));

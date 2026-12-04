@@ -1,4 +1,4 @@
-import { numeric, real } from '../../src/numbers.mjs';
+import { numeric, real } from '../../src/core/numbers.mjs';
 
 // Expected values use small textbook examples with independently checkable answers.
 const scalar = {

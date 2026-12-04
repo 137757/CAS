@@ -1,21 +1,21 @@
-import { hasStatCalculation, statCalculationFields } from './stat-calculations.mjs';
-import { hasNonlinearRegression } from './nonlinear-regression.mjs';
-import { hasInference, inferenceFields, inferenceDataFields, multipleRegressionFields } from './inference.mjs';
-import { createPythonWorkspace } from './python-workspace.mjs';
-import { catalog, systemVariableError } from './engine.mjs';
-import { controls } from './controls.mjs';
-import { createSession, pageOf, problemOf, reduce } from './session.mjs';
-import { decodeDocument, encodeDocument, newDocument } from './documents.mjs';
-import { format } from './values.mjs';
+import { hasStatCalculation, statCalculationFields } from '../statistics/stat-calculations.mjs';
+import { hasNonlinearRegression } from '../statistics/nonlinear-regression.mjs';
+import { hasInference, inferenceFields, inferenceDataFields, multipleRegressionFields } from '../statistics/inference.mjs';
+import { createPythonWorkspace } from '../python/python-workspace.mjs';
+import { catalog, systemVariableError } from '../core/engine.mjs';
+import { controls } from '../core/controls.mjs';
+import { createSession, pageOf, problemOf, reduce } from '../core/session.mjs';
+import { decodeDocument, encodeDocument, newDocument } from '../core/documents.mjs';
+import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
 import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
-import { evaluateSheets, plotTypes } from './data.mjs';
-import { createSheet, createDataWorkspace } from './data-workspace.mjs';
-import { createGraphWorkspace } from './graph-workspace.mjs';
+import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
+import { createSheet, createDataWorkspace } from '../spreadsheet/data-workspace.mjs';
+import { createGraphWorkspace } from '../graphs/graph-workspace.mjs';
 import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
-import { graphWindow, validWindow } from './graph.mjs';
+import { graphWindow, validWindow } from '../graphs/graph.mjs';
 
 const $ = id => document.getElementById(id);
 const entry = $('entry'), history = $('history'), mirror = $('entry-mirror');
@@ -345,7 +345,7 @@ function evaluate(forceApproximate = false) {
     const request = { ...pending, ans: pageOf(state).ans, variables: linked.variables, settings: state.document.settings };
     if (native) post('calculate', { payload: JSON.stringify(request) });
     else {
-      worker ??= new Worker(new URL('./src/worker.mjs', document.baseURI), { type: 'module' });
+      worker ??= new Worker(new URL('./src/core/worker.mjs', document.baseURI), { type: 'module' });
       worker.onmessage = ({ data }) => receiveResult(data);
       worker.onerror = () => {
         stopWorker();

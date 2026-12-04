@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, commands } from '../src/engine.mjs';
-import { graphFunction, graphMeasurement, analyzeGraph } from '../src/graph.mjs';
-import { calculatorDisplay, expressionTokens } from '../src/editor.mjs';
-import { numeric, real } from '../src/numbers.mjs';
-import { format } from '../src/values.mjs';
-import { graphAnalysis } from '../src/menus.mjs';
+import { calculate, commands } from '../src/core/engine.mjs';
+import { graphFunction, graphMeasurement, analyzeGraph } from '../src/graphs/graph.mjs';
+import { calculatorDisplay, expressionTokens } from '../src/ui/editor.mjs';
+import { numeric, real } from '../src/core/numbers.mjs';
+import { format } from '../src/core/values.mjs';
+import { graphAnalysis } from '../src/ui/menus.mjs';
 
 import { calculatorCases, graphCases } from './fixtures/command-cases.mjs';
 

@@ -61,3 +61,7 @@ Run `node scripts/browser-smoke.mjs` with Playwright and Chromium installed. Set
 [Methods compatibility and gaps](compatibility/methods.md) · [Known differences](compatibility/known-differences.md) · [Project status](STATUS.md) · [Reference index](references/README.md)
 
 Study CAS is independently developed and unaffiliated with Texas Instruments. Original source code is licensed under [Apache License 2.0](LICENSE). TI documents and screenshots are external research references.
+
+## Project structure
+
+The `src/` directory groups the application into `core`, `algebra`, `calculus`, `statistics`, `graphs`, `spreadsheet`, `python`, and `ui`. The `native/` directory contains the macOS wrapper, `scripts/` contains build and audit tools, and `tests/` contains the existing automated checks. Project references and compatibility records are in `references/` and `compatibility/`.

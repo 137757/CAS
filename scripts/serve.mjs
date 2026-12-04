@@ -6,7 +6,7 @@ const port = Number(process.env.PORT || 4173);
 const types = { html: 'text/html', mjs: 'text/javascript', css: 'text/css', js: 'text/javascript' };
 createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
-  if (!/^\/(?:index\.html|workbench\.css|offline\.js|src\/[a-z-]+\.mjs)?$/.test(path)) {
+  if (!/^\/(?:index\.html|workbench\.css|offline\.js|src\/(?:[a-z-]+\/)*[a-z-]+\.mjs)?$/.test(path)) {
     response.writeHead(404).end();
     return;
   }

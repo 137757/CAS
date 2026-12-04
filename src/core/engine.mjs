@@ -1,19 +1,19 @@
-import { hasStatCalculation, statCalculation } from './stat-calculations.mjs';
-import { trigTransform } from './trig-transforms.mjs';
-import { hasInference, infer } from './inference.mjs';
+import { hasStatCalculation, statCalculation } from '../statistics/stat-calculations.mjs';
+import { trigTransform } from '../calculus/trig-transforms.mjs';
+import { hasInference, infer } from '../statistics/inference.mjs';
 import { parse } from './parser.mjs';
 import { approximate, approximateFraction, basedExact, exact, factorInteger, gcd, integer, numeric, real } from './numbers.mjs';
 import { approximateValue, callableValue, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
-import { polynomialCommand, rationalForm } from './polynomial.mjs';
-import { numericalSolve } from './numerical-solver.mjs';
-import { numericalSystem } from './numerical-system.mjs';
-import { linearSystem, splitEquations } from './linear-system.mjs';
-import { angleScale, trig, trigNames } from './numeric-functions.mjs';
-import { isolateElementary } from './elementary-solver.mjs';
+import { polynomialCommand, rationalForm } from '../algebra/polynomial.mjs';
+import { numericalSolve } from '../algebra/numerical-solver.mjs';
+import { numericalSystem } from '../algebra/numerical-system.mjs';
+import { linearSystem, splitEquations } from '../algebra/linear-system.mjs';
+import { angleScale, trig, trigNames } from '../calculus/numeric-functions.mjs';
+import { isolateElementary } from '../algebra/elementary-solver.mjs';
 import { calculateCollection, collectionCommands, collectionLabels, matrix, transposeMatrix } from './collections.mjs';
 
-import { distribution, distributionCommands } from './distributions.mjs';
-import { antiderivative, diffExpr, limitExpr, numericalExtrema, numericalIntegrate, numericalSlope, seqAggregate, substituteValue, tangentOrNormal, taylorExpr, seriesExpr, dominantTermExpr, impDifExpr, solveOdeSymbolic } from './calculus.mjs';
+import { distribution, distributionCommands } from '../statistics/distributions.mjs';
+import { antiderivative, diffExpr, limitExpr, numericalExtrema, numericalIntegrate, numericalSlope, seqAggregate, substituteValue, tangentOrNormal, taylorExpr, seriesExpr, dominantTermExpr, impDifExpr, solveOdeSymbolic } from '../calculus/calculus.mjs';
 
 const polynomial = {
   expand: [1, 2], factor: [1, 2], zeros: [2], czeros: [2], completesquare: [2],

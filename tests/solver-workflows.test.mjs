@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { format } from '../src/values.mjs';
-import { decodeDocument, encodeDocument } from '../src/documents.mjs';
-import { createSession, pageOf, reduce } from '../src/session.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { format } from '../src/core/values.mjs';
+import { decodeDocument, encodeDocument } from '../src/core/documents.mjs';
+import { createSession, pageOf, reduce } from '../src/core/session.mjs';
 
 const value = (source, options = {}) => calculate({ source, ...options }).result;
 const text = (source, options) => format(value(source, options));

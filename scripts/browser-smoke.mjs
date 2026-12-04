@@ -1,6 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { storageKey } from '../src/documents.mjs';
+import { storageKey } from '../src/core/documents.mjs';
 import { calculatorCases, graphCases } from '../tests/fixtures/command-cases.mjs';
 
 const { chromium } = await import(process.env.STUDY_CAS_PLAYWRIGHT ?? 'playwright');
@@ -25,7 +25,7 @@ try {
       return;
     }
     const file = path === '/' ? '/index.html' : path;
-    assert.match(file, /^\/(index\.html|workbench\.css|src\/[a-z-]+\.mjs)$/);
+    assert.match(file, /^\/(index\.html|workbench\.css|src\/(?:[a-z-]+\/)*[a-z-]+\.mjs)$/);
     const contentType = { html: 'text/html', mjs: 'text/javascript', css: 'text/css' }[file.split('.').pop()];
     await route.fulfill({ body: await readFile(root + file), contentType });
   });
@@ -38,10 +38,10 @@ try {
   };
   const renderingFailures = await page.evaluate(async ({ calculator, graphs }) => {
     const [{ calculate }, { graphFunction }, { spatialExpression }, { mathDisplay }] = await Promise.all([
-      import(new URL('src/engine.mjs', document.baseURI)),
-      import(new URL('src/graph.mjs', document.baseURI)),
-      import(new URL('src/templates.mjs', document.baseURI)),
-      import(new URL('src/math-display.mjs', document.baseURI)),
+      import(new URL('src/core/engine.mjs', document.baseURI)),
+      import(new URL('src/graphs/graph.mjs', document.baseURI)),
+      import(new URL('src/ui/templates.mjs', document.baseURI)),
+      import(new URL('src/ui/math-display.mjs', document.baseURI)),
     ]);
     const surface = document.createElement('div');
     surface.style.cssText = 'position:fixed; left:-2000px; width:1000px; font-size:20px';

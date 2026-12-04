@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compilePython, createPythonSession } from '../src/python.mjs';
-import { createSession, pageOf, reduce } from '../src/session.mjs';
-import { decodeDocument, encodeDocument } from '../src/documents.mjs';
+import { compilePython, createPythonSession } from '../src/python/python.mjs';
+import { createSession, pageOf, reduce } from '../src/core/session.mjs';
+import { decodeDocument, encodeDocument } from '../src/core/documents.mjs';
 
 test('programs run Python loops, functions, math, and list expressions', () => {
   const source = `import math

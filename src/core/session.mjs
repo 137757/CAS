@@ -1,6 +1,6 @@
 import { emptyPage, emptyProblem, newDocument } from './documents.mjs';
-import { emptySheet, emptyData } from './data.mjs';
-import { emptyGraph } from './graph.mjs';
+import { emptySheet, emptyData } from '../spreadsheet/data.mjs';
+import { emptyGraph } from '../graphs/graph.mjs';
 
 export function createSession(document = newDocument()) {
   return { document, scratch: emptyProblem(), inScratch: false, problem: 0, page: 0,

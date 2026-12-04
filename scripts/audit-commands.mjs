@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { commands } from '../src/engine.mjs';
+import { commands } from '../src/core/engine.mjs';
 
 const directory = new URL('../compatibility/', import.meta.url);
 const statuses = new Set(['discovered', 'specified', 'implemented', 'verified', 'blocked', 'incompatible', 'not_applicable']);

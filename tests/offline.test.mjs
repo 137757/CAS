@@ -10,7 +10,7 @@ function serviceWorker(network) {
   const listeners = new Map(), installed = [];
   const context = {
     BUILD_ID: 'test',
-    BUILD_FILES: ['./', './src/app.mjs'],
+    BUILD_FILES: ['./', './src/ui/app.mjs'],
     Request, Response, URL,
     self: {
       registration: { scope: site },
@@ -49,7 +49,7 @@ test('the service worker refreshes the entire precache when a release installs',
     return new Response(url.pathname);
   });
   await instance.install();
-  assert.deepEqual(instance.installed.sort(), [[site, '/CAS/'], [site + 'src/app.mjs', '/CAS/src/app.mjs']]);
+  assert.deepEqual(instance.installed.sort(), [[site, '/CAS/'], [site + 'src/ui/app.mjs', '/CAS/src/ui/app.mjs']]);
 });
 
 test('the service worker prefers the online release and falls back offline', async () => {
@@ -60,7 +60,7 @@ test('the service worker prefers the online release and falls back offline', asy
     return new Response('current release');
   });
   assert.equal(await (await instance.fetch(site)).text(), 'current release');
-  assert.equal(await (await instance.fetch(site + 'src/app.mjs', 'cors')).text(), 'current release');
+  assert.equal(await (await instance.fetch(site + 'src/ui/app.mjs', 'cors')).text(), 'current release');
   online = false;
   assert.equal(await (await instance.fetch(site + '?refresh')).text(), 'installed page');
   assert.equal(instance.fetch('https://study-cas.test/other/'), undefined);

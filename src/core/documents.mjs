@@ -1,6 +1,6 @@
-import { validSheet, validData } from './data.mjs';
+import { validSheet, validData } from '../spreadsheet/data.mjs';
 import { parse } from './parser.mjs';
-import { defaultGraphDecimals, validSlider, validWindow } from './graph.mjs';
+import { defaultGraphDecimals, validSlider, validWindow } from '../graphs/graph.mjs';
 
 export const initialSettings = {
   mode: 'auto', angle: 'radian', complex: 'real', digits: 12, graphDecimals: defaultGraphDecimals,

@@ -1,8 +1,8 @@
 import { multipleRegression } from './multiple-regression.mjs';
-import { approximate, exact, numeric, real } from './numbers.mjs';
-import { combine, constant, list, symbol } from './values.mjs';
+import { approximate, exact, numeric, real } from '../core/numbers.mjs';
+import { combine, constant, list, symbol } from '../core/values.mjs';
 import { distribution } from './distributions.mjs';
-import { matrix } from './collections.mjs';
+import { matrix } from '../core/collections.mjs';
 
 const field = label => [label];
 const mean = field('Sample mean'), sx = field('Sample standard deviation'), size = field('Sample size');

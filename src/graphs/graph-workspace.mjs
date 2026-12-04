@@ -1,8 +1,8 @@
-import { dataModel } from './data.mjs';
+import { dataModel } from '../spreadsheet/data.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphRelation, graphScope, graphSnap, graphWindow, sampleGraph, validSlider, validWindow, zoomWindow } from './graph.mjs';
-import { approximate } from './numbers.mjs';
-import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from './templates.mjs';
-import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from './editor.mjs';
+import { approximate } from '../core/numbers.mjs';
+import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion } from '../ui/templates.mjs';
+import { calculatorSpelling, correctCommandSpelling, editText, spellingReviewMessage } from '../ui/editor.mjs';
 
 const colors = ['#245aa7', '#a33532', '#227065', '#845925', '#755092', '#43547a', '#6b671e', '#89476a'];
 const actions = { zero: 'Zero', minimum: 'Minimum', maximum: 'Maximum', intersection: 'Intersection', inflection: 'Inflection',

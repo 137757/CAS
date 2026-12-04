@@ -1,4 +1,4 @@
-import { approximate, exact, real } from './numbers.mjs';
+import { approximate, exact, real } from '../core/numbers.mjs';
 
 const inverse = { arcsin: 'asin', arccos: 'acos', arctan: 'atan' };
 const inverseHyperbolic = { arcsinh: 'asinh', arccosh: 'acosh', arctanh: 'atanh' };

@@ -1,7 +1,7 @@
-import { approximate, exact, gcd, integer } from './numbers.mjs';
+import { approximate, exact, gcd, integer } from '../core/numbers.mjs';
 import { approximateComplexRoots } from './complex-polynomial.mjs';
 import { clearDenominators, evaluateIntegerPolynomial, isolateRealRoots, polynomialGcd, polynomialQuotient, rationalRoot } from './integer-polynomial.mjs';
-import { approximateValue, combine, constant, list, operation, squareRoot, truth, zero } from './values.mjs';
+import { approximateValue, combine, constant, list, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const z = exact(0n), unit = exact(1n), minus = value => combine('*', exact(-1n), value);
 const trim = coefficients => {

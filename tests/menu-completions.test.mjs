@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { sheetStatistics } from '../src/sheet-stats.mjs';
-import { approximate, real } from '../src/numbers.mjs';
-import { calculatorMenu, sheetMenu, distributionFields } from '../src/menus.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { sheetStatistics } from '../src/spreadsheet/sheet-stats.mjs';
+import { approximate, real } from '../src/core/numbers.mjs';
+import { calculatorMenu, sheetMenu, distributionFields } from '../src/ui/menus.mjs';
 
 const result = source => calculate({ source }).result;
 function near(source, expected, tolerance = 5e-12) {

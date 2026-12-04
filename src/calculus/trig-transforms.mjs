@@ -1,5 +1,5 @@
-import { exact, integer, numeric } from './numbers.mjs';
-import { combine, operation, zero } from './values.mjs';
+import { exact, integer, numeric } from '../core/numbers.mjs';
+import { combine, operation, zero } from '../core/values.mjs';
 
 const one = exact(1n), half = exact(1n, 2n), negativeHalf = exact(-1n, 2n);
 const sincos = node => node.type === 'function' && ['sin', 'cos'].includes(node.name) && node.args.length === 1;

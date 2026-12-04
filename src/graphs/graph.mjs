@@ -1,8 +1,8 @@
-import { numericalIntegrate, numericalSlope } from './calculus.mjs';
-import { calculate, commands } from './engine.mjs';
-import { numericalSolve } from './numerical-solver.mjs';
-import { approximate, numeric, real } from './numbers.mjs';
-import { parse } from './parser.mjs';
+import { numericalIntegrate, numericalSlope } from '../calculus/calculus.mjs';
+import { calculate, commands } from '../core/engine.mjs';
+import { numericalSolve } from '../algebra/numerical-solver.mjs';
+import { approximate, numeric, real } from '../core/numbers.mjs';
+import { parse } from '../core/parser.mjs';
 
 export const graphWindow = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 };
 export const emptyGraph = () => ({ expressions: ['', ''], window: { ...graphWindow } });

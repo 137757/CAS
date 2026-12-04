@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, problemOf, pageOf, reduce } from '../src/session.mjs';
-import { calculate } from '../src/engine.mjs';
-import { decodeDocument, encodeDocument } from '../src/documents.mjs';
-import { format } from '../src/values.mjs';
+import { createSession, problemOf, pageOf, reduce } from '../src/core/session.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { decodeDocument, encodeDocument } from '../src/core/documents.mjs';
+import { format } from '../src/core/values.mjs';
 
 const act = (state, type, fields = {}) => reduce(state, { type, ...fields });
 function enter(state, source, id = 1, forceApproximate = false) {

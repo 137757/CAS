@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { decodeDocument, encodeDocument, newDocument } from '../src/documents.mjs';
-import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens } from '../src/editor.mjs';
-import { contextualTemplate, structuralDeletion, templateRegions } from '../src/templates.mjs';
-import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
-import { createSession, pageOf, problemOf, reduce } from '../src/session.mjs';
-import { format } from '../src/values.mjs';
-import { real } from '../src/numbers.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { decodeDocument, encodeDocument, newDocument } from '../src/core/documents.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens } from '../src/ui/editor.mjs';
+import { contextualTemplate, structuralDeletion, templateRegions } from '../src/ui/templates.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graphs/graph.mjs';
+import { createSession, pageOf, problemOf, reduce } from '../src/core/session.mjs';
+import { format } from '../src/core/values.mjs';
+import { real } from '../src/core/numbers.mjs';
 
 const result = (source, options = {}) => calculate({ source, ...options }).result;
 const show = (source, options) => format(result(source, options));

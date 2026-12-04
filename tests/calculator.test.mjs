@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate } from '../src/engine.mjs';
-import { format } from '../src/values.mjs';
+import { calculate } from '../src/core/engine.mjs';
+import { format } from '../src/core/values.mjs';
 
 const value = (source, options = {}) => calculate({ source, ...options }).result;
 const text = (source, options) => format(value(source, options));

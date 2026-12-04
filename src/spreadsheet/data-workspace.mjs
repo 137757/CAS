@@ -1,8 +1,8 @@
 import { sheetAnalysisTitles } from './sheet-stats.mjs';
-import { numeric, real } from './numbers.mjs';
+import { numeric, real } from '../core/numbers.mjs';
 import { columnLetter, sheetWidth, sheetHeight, validListName, dataModel, statsColumn } from './data.mjs';
-import { format } from './values.mjs';
-import { graphDisplay } from './graph.mjs';
+import { format } from '../core/values.mjs';
+import { graphDisplay } from '../graphs/graph.mjs';
 
 function element(tag, attrs = {}, text) {
   const node = document.createElement(tag);

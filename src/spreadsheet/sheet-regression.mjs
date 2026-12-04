@@ -1,4 +1,4 @@
-import { leastSquares } from './least-squares.mjs';
+import { leastSquares } from '../statistics/least-squares.mjs';
 
 const degrees = { quadratic: 2, cubic: 3, quartic: 4 };
 const sumWeights = rows => rows.reduce((sum, row) => sum + row.weight, 0);

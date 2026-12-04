@@ -1,5 +1,5 @@
-import { exact, numeric, real } from './numbers.mjs';
-import { combine, constant, operation, squareRoot, truth, zero } from './values.mjs';
+import { exact, numeric, real } from '../core/numbers.mjs';
+import { combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);

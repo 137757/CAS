@@ -1,5 +1,5 @@
-import { approximate, exact, numeric, real } from './numbers.mjs';
-import { combine, constant, list, symbol, undefValue } from './values.mjs';
+import { approximate, exact, numeric, real } from '../core/numbers.mjs';
+import { combine, constant, list, symbol, undefValue } from '../core/values.mjs';
 import { dotProduct, leastSquares } from './least-squares.mjs';
 import { distribution } from './distributions.mjs';
 

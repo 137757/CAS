@@ -656,7 +656,7 @@ Errors appear in the status line and mark the entry `aria-invalid`. Common messa
 
 ## 7. Menu reference
 
-Menus are central to the student workflow. The trees below reflect `src/menus.mjs` and the active dispatch in `src/app.mjs`. A route marked **[unavailable]** is present so the menu shape is recognisable, but it cannot be run. A route with no key hint is activated by focus/Enter or pointer selection.
+Menus are central to the student workflow. The trees below reflect `src/ui/menus.mjs` and the active dispatch in `src/ui/app.mjs`. A route marked **[unavailable]** is present so the menu shape is recognisable, but it cannot be run. A route with no key hint is activated by focus/Enter or pointer selection.
 
 ### 7.1 Calculator menu
 
@@ -2094,13 +2094,13 @@ The app separates user-interface state, document data, mathematical parsing/eval
 
 1. `index.html` defines the page shell and accessible controls.
 2. `workbench.css` controls layout and original visual presentation.
-3. `src/app.mjs` connects actions, menus, dialogs, keyboard/keypad input, worker requests, and file operations.
-4. `src/session.mjs` provides the state reducer for active document, problem, page, history, entry, and scratchpad.
-5. `src/worker.mjs` receives calculation requests and returns results.
-6. `src/parser.mjs` tokenizes and parses Calculator syntax.
-7. `src/engine.mjs` applies explicit command dispatch and shared evaluation semantics.
+3. `src/ui/app.mjs` connects actions, menus, dialogs, keyboard/keypad input, worker requests, and file operations.
+4. `src/core/session.mjs` provides the state reducer for active document, problem, page, history, entry, and scratchpad.
+5. `src/core/worker.mjs` receives calculation requests and returns results.
+6. `src/core/parser.mjs` tokenizes and parses Calculator syntax.
+7. `src/core/engine.mjs` applies explicit command dispatch and shared evaluation semantics.
 8. Specialized modules implement algebra, calculus, collections, distributions, numerical methods, graphs, spreadsheet/data, and Python.
-9. `src/documents.mjs` validates and serializes the versioned document.
+9. `src/core/documents.mjs` validates and serializes the versioned document.
 
 ### 23.2 Mathematical modules
 

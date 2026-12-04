@@ -1,8 +1,8 @@
 import { shortIntervalMass } from './distribution-tails.mjs';
-import { approximate, exact, numeric, real } from './numbers.mjs';
-import { matrix } from './collections.mjs';
+import { approximate, exact, numeric, real } from '../core/numbers.mjs';
+import { matrix } from '../core/collections.mjs';
 import { extraDistribution, extraDistributionCommands } from './extra-distributions.mjs';
-import { constant, infinitySign, isInfinity, list } from './values.mjs';
+import { constant, infinitySign, isInfinity, list } from '../core/values.mjs';
 
 export const distributionCommands = {
   ...extraDistributionCommands,

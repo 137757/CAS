@@ -1,4 +1,4 @@
-import { format } from './values.mjs';
+import { format } from '../core/values.mjs';
 import { isBoundSymbol } from './editor.mjs';
 import { mathRadical } from './templates.mjs';
 
