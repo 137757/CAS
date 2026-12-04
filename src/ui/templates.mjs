@@ -1,4 +1,4 @@
-import { calculatorDisplay, expressionBefore, expressionTokens } from './editor.mjs';
+import { bracketDeletion, calculatorDisplay, editText, expressionBefore, expressionTokens } from './editor.mjs';
 
 const namespace = 'http://www.w3.org/1998/Math/MathML';
 const node = (tag, ...contents) => {
@@ -8,25 +8,39 @@ const node = (tag, ...contents) => {
 };
 const op = value => node('mo', value);
 const parenthesized = content => node('mrow', op('('), content, op(')'));
+export function mathCases(fields) {
+  const table = node('mtable');
+  table.classList.add('math-cases');
+  for (let i = 0; i < fields.length; i += 2) {
+    const condition = fields[i + 1] ?? node('mtext', 'otherwise');
+    table.append(node('mtr', node('mtd', fields[i]), node('mtd', condition)));
+  }
+  return node('mrow', op('{'), table);
+}
+
 function padded(content, attributes) {
   const element = node('mpadded', content);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   return element;
 }
 
-const gap = () => {
+const gap = (width = '.15em') => {
   const space = node('mspace');
-  space.setAttribute('width', '.15em');
+  space.setAttribute('width', width);
   return space;
 };
 
 export function mathRadical(content, degree) {
-  const radicand = node('mrow', content, gap());
+  const radicand = node('mrow', content, gap('.12em'));
   radicand.classList.add('math-radicand');
-  const index = degree && padded(node('mrow', degree, gap()), { voffset: '+.12em' });
-  const radical = degree ? node('mroot', radicand, index) : node('msqrt', radicand);
+  const radical = node('mrow', gap('.72em'), radicand);
   radical.classList.add('math-radical');
-  return node('mrow', radical);
+  if (!degree) return radical;
+  const index = node('msup', gap('0em'), padded(degree, { voffset: '-.14em' }));
+  index.classList.add('math-root-index');
+  const root = node('mrow', index, radical);
+  root.classList.add('math-nth-root');
+  return root;
 }
 
 function integralSign(definite) {
@@ -65,8 +79,7 @@ export function templateIcon(kind, field, count = 3) {
     case 'log-base': shape = node('mrow', node('msub', node('mi', 'log'), slot(0)), parenthesized(slot(1))); break;
     case 'matrix': shape = matrix([[0, 1], [2, 3]]); break;
     case 'list': shape = node('mrow', op('{'), slot(0), op('}')); break;
-    case 'piecewise': shape = matrix(Array.from({ length: Math.ceil((field ? count : 4) / 2) },
-      (_, i) => [2 * i, 2 * i + 1].filter(j => j < (field ? count : 4))), '{'); break;
+    case 'piecewise': shape = mathCases(Array.from({ length: field ? count : 4 }, (_, i) => slot(i))); break;
     case 'absolute': shape = node('mrow', op('|'), slot(0), op('|')); break;
     case 'system': shape = matrix(Array.from({ length: count }, (_, index) => [index]), '{'); break;
     case 'derivative': shape = derivative(null, 0, 1); break;
@@ -86,7 +99,7 @@ export function templateIcon(kind, field, count = 3) {
   return node('math', shape);
 }
 
-function group(input, start) {
+function group(input, start, allowIncomplete = false) {
   const stack = [input[start]];
   const fields = [];
   let from = start + 1, quoted = false;
@@ -104,7 +117,7 @@ function group(input, start) {
       from = index + 1;
     }
   }
-  return null;
+  return allowIncomplete ? { fields: [...fields, [from, input.length]], end: input.length } : null;
 }
 
 export function templateRegions(input, from = 0, to = input.length) {
@@ -159,7 +172,7 @@ export function templateRegions(input, from = 0, to = input.length) {
     } else {
       const name = raw.toLowerCase();
       const opening = pattern.lastIndex;
-      const first = group(input, opening);
+      const first = group(name === 'piecewise' ? section : input, opening, name === 'piecewise');
       if (!first) continue;
       const second = input[opening] === '[' && input[first.end] === '(' ? group(input, first.end) : null;
       end = second?.end ?? first.end;
@@ -193,22 +206,31 @@ export function templateRegions(input, from = 0, to = input.length) {
   return regions;
 }
 
-export function activeTemplate(input, cursor) {
-  let active;
+export function templateContext(input, cursor, selectionEnd = cursor) {
+  let active, owner, field;
   let start = 0, end = input.length;
   for (let depth = 0; depth < 28; depth++) {
-    const found = templateRegions(input, start, end).find(region => cursor >= region.start && cursor <= region.end);
+    const found = templateRegions(input, start, end).find(region => cursor >= region.start && selectionEnd <= region.end);
     if (!found) break;
     active = found;
-    const field = found.fields.find(([left, right]) => cursor >= left && cursor <= right && (left > start || right < end));
-    if (!field) break;
+    const range = found.fields.find(([left, right]) => cursor >= left && selectionEnd <= right && (left > start || right < end));
+    if (!range) break;
+    owner = found;
+    field = range;
     [start, end] = field;
   }
-  return active;
+  return { active, owner, field };
+}
+
+export const activeTemplate = (input, cursor) => templateContext(input, cursor).active;
+
+export function editMathText(source, start, end, text, offset) {
+  const boundary = /^[)\]}]$/.test(text) ? templateContext(source, start, end).field?.[0] : undefined;
+  return editText(source, start, end, text, offset, boundary);
 }
 
 export function contextualTemplate(source, start, end, mode) {
-  const range = activeTemplate(source, start)?.fields.find(([left, right]) => start >= left && end <= right);
+  const range = templateContext(source, start, end).field;
   let selection = source.slice(start, end);
   if (start === end) {
     const before = expressionBefore(source, range?.[0] ?? 0, start, mode);
@@ -223,7 +245,7 @@ export function contextualTemplate(source, start, end, mode) {
     text = '(' + content + ')/(□)';
     offset = content === '□' ? 1 : content.length + 4;
   } else {
-    const direct = /^[\p{L}\d_.□]+$/u.test(content);
+    const direct = /^[\p{L}\d_.□]+$/u.test(content) || content.startsWith('(') && group(content, 0)?.end === content.length;
     const base = direct ? content : '(' + content + ')';
     text = base + '^(□)';
     offset = content === '□' ? 0 : base.length + 2;
@@ -235,8 +257,8 @@ export function contextualTemplate(source, start, end, mode) {
 export function structuralDeletion(source, start, end, forward) {
   const template = activeTemplate(source, start);
   if (!template || !['fraction', 'power', 'root', 'log-base', 'sqrt', 'absolute', 'derivative',
-    'second-derivative', 'nth-derivative', 'integral', 'definite', 'limit', 'sum', 'product', 'matrix', 'list', 'piecewise'].includes(template.kind)) return null;
-  if (end > template.end) return null;
+    'second-derivative', 'nth-derivative', 'integral', 'definite', 'limit', 'sum', 'product', 'matrix', 'list', 'piecewise'].includes(template.kind) ||
+      end > template.end) return bracketDeletion(source, start, end, forward);
   const fields = template.fields.map(([left, right]) => source.slice(left, right));
   const blank = value => !value || value === '□';
   const box = template.fields.findIndex(([left, right]) => start >= left && end <= right);
@@ -244,7 +266,11 @@ export function structuralDeletion(source, start, end, forward) {
   const allEmpty = fields.every(blank);
   const atEdge = box < 0 && start === end && (forward ? start === template.start : start === template.end);
   const fullSelection = start === template.start && end === template.end;
-  if (!(atEdge || fullSelection || onEmpty && (allEmpty || ['fraction', 'power'].includes(template.kind) && box === 1))) return null;
+  if (!(atEdge || fullSelection || onEmpty && (allEmpty || ['fraction', 'power'].includes(template.kind) && box === 1))) {
+    const target = forward ? start : start - 1;
+    const visibleBracket = template.fields.some(([left, right]) => target >= left && target < right);
+    return visibleBracket ? bracketDeletion(source, start, end, forward) : null;
+  }
   const numerator = ['fraction', 'power'].includes(template.kind) && blank(fields[1]) && !blank(fields[0]) ? fields[0] : '';
   const text = fullSelection ? '' : numerator;
   return {
@@ -291,7 +317,7 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
       if (tail === undefined) continue;
       const text = source.slice(position, tail);
       const part = text === '□' ? emptyField(position, tail)
-        : sourceRange(node('mtext', displaySource.slice(position, tail)), position, tail, 'data-math-text');
+        : sourceRange(node('mtext', displaySource.slice(position, tail).replaceAll(' ', '\u00a0')), position, tail, 'data-math-text');
       const highlight = highlights.find(token => token.at <= position && tail <= token.at + token.text.length);
       if (highlight?.command) part.classList.add('recognized-command');
       if (highlight?.active) part.classList.add('active-command');
