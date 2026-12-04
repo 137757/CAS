@@ -130,7 +130,12 @@ export function diffExpr(expr, varName, order = 1, settings = {}) {
       let outer;
       switch (fn) {
         case 'sqrt': outer = combine('/', oneVal, combine('*', twoVal, node)); break;
-        case 'ln': outer = combine('/', oneVal, u); break;
+        case 'ln':
+          if (u.type === 'function' && u.name === 'abs' && u.args.length === 1) {
+            return simplifySymbolic(combine('/', d1(u.args[0]), u.args[0]));
+          }
+          outer = combine('/', oneVal, u);
+          break;
         case 'log': {
           const base = node.args[1] ?? exact(10n);
           outer = combine('/', oneVal, combine('*', u, fnNode('ln', base)));
@@ -353,7 +358,8 @@ export function antiderivative(expr, varName, settings = {}) {
       const lin = matchLinear(arg, varName);
       if (!lin || zero(lin.a)) return null;
       const invA = combine('/', oneVal, lin.a);
-      const scaleInv = settings.angle === 'radian' ? invA : combine('/', invA, approximate(radScale));
+      const scaleInv = settings.angle === 'degree' || settings.angle === 'gradian'
+        ? combine('/', invA, approximate(radScale)) : invA;
       switch (node.name) {
         case 'sin': return simplifySymbolic(combine('*', neg(scaleInv), { type: 'function', name: 'cos', args: [arg] }));
         case 'cos': return simplifySymbolic(combine('*', scaleInv, { type: 'function', name: 'sin', args: [arg] }));
@@ -393,28 +399,31 @@ const GK_W7 = [
 ];
 
 function gk15(fn, a, b) {
-  const mid = 0.5 * (a + b), half = 0.5 * (b - a);
+  const mid = a / 2 + b / 2, half = b / 2 - a / 2;
   const f0 = fn(mid);
   if (!Number.isFinite(f0)) return null;
-  let res7 = GK_W7[0] * f0;
-  let res15 = GK_W15[0] * f0;
-  let abs15 = GK_W15[0] * Math.abs(f0);
+  // Accumulate weighted means so a finite integrand near MAX_VALUE cannot
+  // overflow just because we add two samples before applying their weights.
+  let res7 = GK_W7[0] * (f0 / 2);
+  let res15 = GK_W15[0] * (f0 / 2);
   for (let i = 1; i < GK_X.length; i++) {
     const dx = half * GK_X[i];
     const f1 = fn(mid - dx), f2 = fn(mid + dx);
     if (!Number.isFinite(f1) || !Number.isFinite(f2)) return null;
-    const fsum = f1 + f2;
-    res15 += GK_W15[i] * fsum;
-    abs15 += GK_W15[i] * (Math.abs(f1) + Math.abs(f2));
-    if (GK_W7[i] !== 0) res7 += GK_W7[i] * fsum;
+    const mean = f1 / 2 + f2 / 2;
+    res15 += GK_W15[i] * mean;
+    if (GK_W7[i] !== 0) res7 += GK_W7[i] * mean;
   }
-  const result = res15 * half;
-  const err = Math.abs((res15 - res7) * half);
-  return { result, err, abs: abs15 * Math.abs(half) };
+  const result = res15 * half * 2;
+  const err = Math.abs((res15 - res7) * half * 2);
+  return { result, err };
 }
 
 export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16) {
-  if (!Number.isNaN(lower) && !Number.isNaN(upper) && lower === upper) return { value: 0, warning: false };
+  if (Number.isNaN(lower) || Number.isNaN(upper) || !Number.isFinite(tol) || tol <= 0) {
+    throw new RangeError('Use valid integral bounds and a positive tolerance.');
+  }
+  if (lower === upper) return { value: 0, warning: false };
   if (lower > upper) {
     const rev = numericalIntegrate(fn, upper, lower, tol, maxDepth);
     return { value: -rev.value, warning: rev.warning };

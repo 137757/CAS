@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createSession, problemOf, pageOf, reduce } from '../src/session.mjs';
 import { calculate } from '../src/engine.mjs';
 import { decodeDocument, encodeDocument } from '../src/documents.mjs';
+import { format } from '../src/values.mjs';
 
 const act = (state, type, fields = {}) => reduce(state, { type, ...fields });
 function enter(state, source, id = 1, forceApproximate = false) {
@@ -62,6 +63,12 @@ test('open format round-trips typed history and rejects malformed imported value
   assert.throws(() => decodeDocument('{"format":"study-cas","version":2}'), /Invalid or unsupported/);
   malformed.problems[0].variables.a = { type: 'function', name: 'constructor', args: [] };
   assert.throws(() => decodeDocument(JSON.stringify(malformed)), /Invalid or unsupported/);
+});
+
+test('degree and DMS results survive document serialization', () => {
+  const state = enter(enter(createSession(), '30°'), '1°30′0″', 2);
+  const reopened = createSession(decodeDocument(encodeDocument(state.document)));
+  assert.deepEqual(pageOf(reopened).history.map(({ result }) => format(result)), ['30°', '1°30′0″']);
 });
 
 test('shared insertion replaces a selection and selects the first template field', () => {

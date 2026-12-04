@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculate } from '../src/engine.mjs';
-import { decodeDocument, encodeDocument } from '../src/documents.mjs';
+import { decodeDocument, encodeDocument, newDocument } from '../src/documents.mjs';
 import { calculatorDisplay, calculatorSpelling, editText, expressionTokens } from '../src/editor.mjs';
 import { contextualTemplate, structuralDeletion, templateRegions } from '../src/templates.mjs';
-import { analyzeGraph, evaluateGraph, graphFunction, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
+import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graph.mjs';
 import { createSession, pageOf, problemOf, reduce } from '../src/session.mjs';
 import { format } from '../src/values.mjs';
 import { real } from '../src/numbers.mjs';
@@ -47,6 +47,7 @@ test('Methods probability signatures include inclusive integer bounds, lists and
 
 test('Methods calculus uses symbolic and numeric paths and supports constraints', () => {
   assert.equal(show('d(x^3,x)'), '3*x^2');
+  assert.equal(show('d(ln(abs(x)),x)'), '1/x');
   assert.equal(show('d(x^3,x)|x=2'), '12');
   assert.equal(show('d(x^3,x,2)'), '6*x');
   near(real(result('nDerivative(sin(x),x=pi/3)')), 0.5);
@@ -160,6 +161,9 @@ test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
   assert.deepEqual(analyzeGraph('intersection', parabola, line, -0.79, 0.56), { x: 0, y: 0 });
   assert.deepEqual(analyzeGraph('intersection', line, parabola, -0.71, 0.42), { x: 0, y: 0 });
   assert.deepEqual(analyzeGraph('intersection', parabola, line, -4, -2), { x: -3, y: 9 });
+  assert.deepEqual(analyzeGraph('zero', parabola, null, -0.79, 0.56), { x: 0, y: 0 });
+  assert.deepEqual(analyzeGraph('intersection', build('x^4'), () => 0, -1.2, 0.8), { x: 0, y: 0 });
+  assert.throws(() => analyzeGraph('intersection', parabola, () => -1e-20, -0.79, 0.56), /No intersection/);
   const small = analyzeGraph('intersection', build('x'), build('1e-20'), -0.79, 0.56);
   near(small.x, 1e-20, 1e-32);
   near(small.y, 1e-20, 1e-32);
@@ -169,11 +173,19 @@ test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
   near(analyzeGraph('zero', build('(x-0.3)^2'), null, -1, 1).x, 0.3, 1e-6);
   assert.throws(() => analyzeGraph('intersection', f, f, 0, 1), /coincide/);
   assert.throws(() => analyzeGraph('zero', build('1/(x-0.2)'), null, 0, 1), /No zero/);
+  assert.throws(() => analyzeGraph('zero', x => x < 0 ? x : 1, null, -0.7, 0.4), /No zero/);
+  assert.throws(() => analyzeGraph('intersection', x => x < 0 ? x : 1, () => 0, -0.7, 0.4), /No intersection/);
   assert.throws(() => analyzeGraph('maximum', build('x'), null, 0, 1), /No maximum/);
+  near(analyzeGraph('maximum', x => -((x - 0.999) ** 2), null, 0, 1).x, 0.999);
+  near(analyzeGraph('minimum', x => (x - 0.001) ** 2, null, 0, 1).x, 0.001);
   assert.ok(Number.isNaN(evaluateGraph(build('sqrt(x)'), -1)));
   assert.ok(Number.isNaN(evaluateGraph(build('x^2|0≤x≤2'), 3)));
   near(evaluateGraph(build('x^2|0≤x≤2'), 1.5), 2.25);
   near(graphMeasurement('slope', f, null, 2), 4, 1e-8);
+  assert.equal(graphMeasurement('slope', () => 1e308, null, 0), 0);
+  near(graphMeasurement('integral', () => 1e308, null, 0, 0.1) / 1e307, 1);
+  assert.throws(() => graphMeasurement('slope', Math.abs, null, 0), /No finite derivative/);
+  assert.throws(() => graphMeasurement('area', f, null, 0, 1), /Select two functions/);
   near(graphNumber('pi/2', {}, {}), Math.PI / 2);
   assert.throws(() => graphNumber('x^2', {}, {}), /finite real/);
   near(graphMeasurement('integral', build('x^2'), null, 0, 2), 8 / 3);
@@ -181,6 +193,26 @@ test('graph analysis finds roots, crossings, extrema and rejects poles', () => {
   assert.throws(() => graphMeasurement('slope', build('abs(x)'), null, 0), /No finite derivative/);
   const linked = graphScope(['x^2', 'f1(x)+1'], {});
   near(graphFunction('f2(x)', linked, {})(3), 10);
+});
+
+test('graph labels stay decimal while input coordinates keep their full precision', () => {
+  assert.equal(graphDisplay(-3e-57), '0');
+  assert.equal(graphDisplay(1.23456, 3), '1.235');
+  assert.equal(graphDisplay(1.6, 0), '2');
+  assert.equal(graphDisplay(1.08e-9, 13), '0.00000000108');
+  assert.equal(graphDisplay(1e24), '1000000000000000000000000');
+  assert.equal(graphDisplay(NaN), 'undef');
+  for (const value of [-1e-30, 1e30, Number.MIN_VALUE, 0.12345678901234568]) {
+    const input = graphInput(value);
+    assert.doesNotMatch(input, /e/i);
+    assert.equal(Number(input), value);
+  }
+  const doc = newDocument();
+  assert.equal(doc.settings.graphDecimals, 3);
+  doc.settings.graphDecimals = 0;
+  assert.equal(decodeDocument(encodeDocument(doc)).settings.graphDecimals, 0);
+  doc.settings.graphDecimals = 16;
+  assert.throws(() => decodeDocument(encodeDocument(doc)), /Invalid/);
 });
 
 test('graph intersections preserve exact axes, nearby roots and undefined points', () => {

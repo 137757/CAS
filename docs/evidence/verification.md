@@ -39,6 +39,10 @@ The standalone build was regenerated and its packaged HTML was checked for the u
 
 The origin regression checks that `-3x` and `x²` return exactly `(0, 0)` with asymmetric bounds and either function order. It also checks the second intersection at `(-3, 9)` and a separate intersection at `(1e-20, 1e-20)`.
 
+## Graph decimal display and numerical edge cases
+
+The browser checked that the document page bar is above the plot, that key legends fit at desktop and phone widths, and that changing Graph decimal places formats a small trace coordinate as a decimal. Tests cover crossings, tangency at the origin, a one-sided jump, extrema close to interval bounds, a cusp with no derivative, a very large constant with a zero derivative, and a large finite integral. The full Calculator, solver and Methods test suites passed. This supplies regression evidence for those cases and does not certify numerical parity across all commands.
+
 The numerical graph audit verified the intersection of `3x-6x` and `x^2` at `(0, 0)` for asymmetric bounds and both curve orders. Regression checks also cover repeated roots, removed points, very small nonzero coordinates, extrema near the search bounds, horizontal tangents, and area across multiple crossings. A separate 448-case sweep varied the curve order, translations and search windows for intersections, quartic zeros and turning points.
 
 The input audit exercised all 19 template routes, each digit and letter key, and Shift with every letter. It checked square and nth roots in Calculator and Graphs, dotted multiplication, blank field sizing, and the blinking caret. The Graphs slider workflow checked review and selection of multiple parameters, cancellation, graph refresh, and deletion.
@@ -46,3 +50,19 @@ The input audit exercised all 19 template routes, each digit and letter key, and
 The template typography comparison used printed pages 1–2 and 5–7 of the CAS reference guide. Browser checks cover root sizing during caret movement, the radical over a nested fraction, definite integral height relative to its bounds, limits centred over and under sum and product, and tile fit at desktop and narrow widths. [TI expression templates](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/M_RefGuide/RG_Expression_Templates.htm)
 
 The registry audit covers a valid worked example for every Calculator command and every Graphs-safe command. Chrome and WebKit also rendered each sample input and result. The audit verified matrix/vector signatures for `norm` and `unitV`, tested every Graphs analysis operation, and restored the documented CAS menu order beginning with Inflection at `6 → 5`. Root radicands share the surrounding expression baseline, and all four Derivative at a Point fields use the same placeholder styling. The current suite covers representative signatures and targeted edge cases. [TI expression templates](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/M_RefGuide/RG_Expression_Templates.htm) · [TI Graphs shortcuts](https://education.ti.com/html/eguides/nspire/EG_NSPIRE_CAS_OLC/EN/Content/EG_OnlineCalc/M_OnlineCalc/M_Scratchpad/SC_Graphing_with_the_Scratchpad_CAS.HTML)
+
+## Spreadsheet and Data & Statistics
+
+Reviewed the local CAS Reference Guide sections for `invNorm` (printed p. 95), `LinRegMx` (pp. 99–100) and `OneVar` (pp. 128–129), and the official application help for named lists, numeric plot types and normal PDF overlays. These inform the mathematical and document flows. No target-build capture was used to verify the new layout.
+
+`tests/data.test.mjs` checks formula linkage and circular references, save/reopen data, paired rows with omissions, fit and residuals, weighted histogram endpoints, quartiles, outliers, normal quantiles and category aggregation. The browser smoke script exercises named lists, formulas, Quick Graph, histogram selection, a Graphs scatter overlay and list use in Calculator.
+
+The workflow checks also cover keyboard selection of adjacent spreadsheet columns, Data → Quick Graph and Plot Type → Histogram. The data tests check X–Y line order and a vertical dot plot from a single numeric Y list.
+
+## Python page
+
+TI's Python Workspaces and Run Menu describe the Editor to Shell transition, Run and Check Syntax & Save shortcuts. Study CAS stores program source in its document format and uses two views on the same page. Tests exercise indentation, running from the Editor, Shell evaluation, syntax errors, source restoration, and execution and allocation bounds.
+
+Spreadsheet menu review used the official student area overview, the TI classroom screenshot of the Data submenu, and TI solutions 22610 and 23590 for the numbered Statistics routes. Browser smoke checks automatic row growth, the One-Variable Statistics wizard and Quick Graph through the Data menu. Unit tests cover column references, recalculation, optional frequency weights, and regression.
+
+Data & Statistics leaves variable selectors on the axes and places plot type, frequency list, histogram settings and overlays in the application menu. Browser smoke checks that the axes are the only visible selectors, turns on regression through Analyze, then sets the histogram bin count through Plot Properties.

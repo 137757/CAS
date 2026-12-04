@@ -69,6 +69,25 @@ try {
     return failures;
   }, auditCases);
   assert.deepEqual(renderingFailures, []);
+  assert.equal(await page.locator('.app-mark, .window-title, .toolbox-header').count(), 0);
+  assert.ok((await page.locator('.document-tabs').boundingBox()).y < (await page.locator('.paper').boundingBox()).y);
+  async function checkKeycaps() {
+    const issues = await page.locator('#keypad .key').evaluateAll(keys => keys.flatMap(key => {
+      const box = key.getBoundingClientRect();
+      const content = [...key.querySelectorAll('.primary, .secondary:not(:empty), svg')].map(element => {
+        if (element instanceof SVGElement) return element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      });
+      const tolerance = 1; // Font metrics and fractional CSS pixels.
+      return box.height > box.width + tolerance || content.some(label => label.left < box.left - tolerance ||
+        label.right > box.right + tolerance || label.top < box.top - tolerance || label.bottom > box.bottom + tolerance)
+        ? [key.id] : [];
+    }));
+    assert.deepEqual(issues, []);
+  }
+  await checkKeycaps();
   const entry = page.locator('#entry');
   const keypad = id => page.locator('#key-' + id).click();
   const result = (label, selector = '#history') => page.locator(selector).getByRole('button', { name: 'Recall result ' + label, exact: true }).last();
@@ -748,17 +767,18 @@ try {
   assert.match(await page.locator('#graph-output').textContent(), /Intersection · \(2, 0\)/);
   await checkPlotScale();
   if (process.env.STUDY_CAS_GRAPH_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_GRAPH_SCREENSHOT });
-  const label = page.locator('.plot-coordinate').last();
-  const labelId = await label.getAttribute('data-result-id');
+  const labelId = await plot.locator('.plot-coordinate').filter({ hasText: '(2, 0)' }).last().getAttribute('data-result-id');
+  const label = plot.locator(`.plot-coordinate[data-result-id="${labelId}"]`);
   const anchor = plot.locator(`.plot-point[data-result-id="${labelId}"]`);
   const anchoredAt = await anchor.getAttribute('cx');
   const plottedLine = await plot.locator('.plot-curve').first().getAttribute('d');
-  const box = await label.boundingBox();
+  const labelBounds = () => label.evaluate(node => node.getBoundingClientRect().toJSON());
+  const box = await labelBounds();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 64, box.y + box.height / 2 + 30, { steps: 5 });
   await page.mouse.up();
-  assert.ok((await label.boundingBox()).x > box.x + 40);
+  assert.ok((await labelBounds()).x > box.x + 40);
   assert.equal(await anchor.getAttribute('cx'), anchoredAt);
   assert.equal(await plot.locator('.plot-curve').first().getAttribute('d'), plottedLine);
   await plot.press('Delete');
@@ -835,7 +855,7 @@ try {
   await page.locator('.plot-area').waitFor();
   assert.equal(await page.locator('.plot-bound').count(), 0);
   assert.ok(Math.abs(Number((await page.locator('#graph-output').textContent()).split(' · ')[1]) -
-    (expectedUpper ** 3 - lower ** 3) / 3) < 1e-7);
+    (expectedUpper ** 3 - lower ** 3) / 3) <= 0.0005001);
   const before = await page.locator('.plot-curve').first().getAttribute('d');
   await page.mouse.move(...await pointAt(0, 0));
   await page.mouse.wheel(0, -160);
@@ -890,6 +910,12 @@ try {
   await page.keyboard.press('5');
   await page.getByRole('button', { name: 'Trace', exact: true }).first().click();
   assert.match(await page.locator('#graph-output').textContent(), /Graph trace · \(0, -4\)/);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Graph decimal places').fill('5');
+  await page.locator('#settings-form').getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.locator('#graph-tool').getByLabel('x', { exact: true }).fill('0.0000123456');
+  await page.locator('#graph-tool').getByRole('button', { name: 'Trace', exact: true }).click();
+  assert.equal(await page.locator('#graph-output').textContent(), 'Graph trace · (0.00001, -4)');
   await page.getByRole('button', { name: 'Table', exact: true }).click();
   await page.getByRole('table', { name: 'Table of values' }).waitFor();
   await page.getByRole('button', { name: 'Window', exact: true }).click();
@@ -947,6 +973,9 @@ try {
   if (process.env.STUDY_CAS_SCREENSHOT) await page.screenshot({ path: process.env.STUDY_CAS_SCREENSHOT });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await checkKeycaps();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await checkKeycaps();
   if (live) {
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await context.setOffline(true);
@@ -967,6 +996,104 @@ try {
   await alternatePlatform.keyboard.press('1');
   assert.equal(await alternatePlatform.locator('#entry').inputValue(), 'solve()');
   await alternatePlatform.close();
+  const dataPage = await context.newPage();
+  await dataPage.addInitScript(key => localStorage.removeItem(key), storageKey);
+  dataPage.setDefaultTimeout(5000);
+  dataPage.on('pageerror', error => errors.push(error.message));
+  await dataPage.goto(url);
+  async function addDataPage(label) {
+    await dataPage.getByRole('button', { name: 'Insert page' }).click();
+    await dataPage.locator('#menu-panel').getByRole('button', { name: label, exact: true }).click();
+  }
+  async function setCell(label, text) {
+    const input = dataPage.getByRole('textbox', { name: label, exact: true });
+    await input.fill(text);
+    await input.press('Enter');
+  }
+  await addDataPage('Lists & Spreadsheet');
+  assert.equal(await dataPage.locator('#sheet-page').getByRole('button', { name: /Quick Graph|More Rows/ }).count(), 0);
+  const rowsBeforeScroll = await dataPage.locator('.sheet-scroll tbody tr').count();
+  await dataPage.locator('.sheet-scroll').evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await dataPage.getByRole('textbox', { name: 'A' + (rowsBeforeScroll + 1), exact: true }).waitFor();
+  await dataPage.locator('.sheet-scroll').evaluate(node => { node.scrollTop = 0; });
+  await setCell('Column A name', 'distance');
+  await setCell('Column B name', 'time');
+  await setCell('A1', '1');
+  await setCell('A2', '3');
+  await setCell('A3', '=a2+2');
+  await setCell('Column B formula', '=2*distance');
+  assert.equal(await dataPage.getByRole('textbox', { name: 'B3', exact: true }).inputValue(), '10');
+  await dataPage.locator('#key-menu').click();
+  const sheetMenu = dataPage.locator('#menu-panel .menu-active');
+  await sheetMenu.getByRole('button', { name: '4 Statistics', exact: true }).click();
+  await sheetMenu.getByRole('button', { name: '1 Stat Calculations', exact: true }).click();
+  await sheetMenu.getByRole('button', { name: '1 One-Variable Statistics', exact: true }).click();
+  await dataPage.getByLabel('X1 List').fill('a[]');
+  await dataPage.getByLabel('1st Result').fill('c[]');
+  await dataPage.locator('#sheet-page dialog').getByRole('button', { name: 'OK', exact: true }).click();
+  assert.equal(await dataPage.getByRole('textbox', { name: 'D1', exact: true }).inputValue(), '3');
+  const columnA = dataPage.getByRole('button', { name: 'Select column A', exact: true });
+  await columnA.click();
+  await columnA.press('Shift+ArrowRight');
+  assert.equal(await dataPage.getByRole('button', { name: 'Select column B', exact: true }).getAttribute('aria-pressed'), 'true');
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '3 Data', exact: true }).click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '9 Quick Graph', exact: true }).click();
+  await dataPage.locator('#data-page svg circle').first().waitFor();
+  assert.equal(await dataPage.locator('#data-page svg circle').count(), 3);
+  assert.equal(await dataPage.locator('#data-page select:visible').count(), 2);
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: '4 Analyze', exact: true }).click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Regression', exact: true }).click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Show Linear (mx+b)', exact: true }).click();
+  await dataPage.getByText('y = 2x + 0', { exact: true }).waitFor();
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '2 Plot Properties', exact: true }).click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: 'Remove X Variable', exact: true }).click();
+  assert.equal(await dataPage.getByLabel('X variable', { exact: true }).inputValue(), '');
+  assert.equal(await dataPage.locator('#data-page svg circle').count(), 3);
+  await dataPage.getByLabel('X variable', { exact: true }).selectOption('distance');
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: '1 Plot Type', exact: true }).click();
+  await dataPage.locator('#menu-panel').getByRole('button', { name: 'Histogram', exact: true }).click();
+  assert.equal(await dataPage.locator('#data-page svg rect').count(), 8);
+  await dataPage.locator('#key-menu').click();
+  const histogramMenu = dataPage.locator('#menu-panel .menu-active');
+  await histogramMenu.getByRole('button', { name: '2 Plot Properties', exact: true }).click();
+  await histogramMenu.getByRole('button', { name: 'Histogram Properties', exact: true }).click();
+  await histogramMenu.getByRole('button', { name: 'Bin Settings', exact: true }).click();
+  await dataPage.getByLabel('Number of bins', { exact: true }).fill('4');
+  await dataPage.getByRole('dialog', { name: 'Bin Settings' }).getByRole('button', { name: 'OK' }).click();
+  assert.equal(await dataPage.locator('#data-page svg rect').count(), 4);
+  await addDataPage('B Graphs');
+  await dataPage.getByLabel('Scatter X').selectOption('time');
+  await dataPage.getByLabel('Scatter Y').selectOption('distance');
+  assert.equal(await dataPage.locator('[data-scatter-point]').count(), 3);
+  await dataPage.getByRole('button', { name: '1.1 Calculator', exact: true }).click();
+  await dataPage.locator('#entry').fill('sum(distance)');
+  await dataPage.locator('#entry').press('Enter');
+  await dataPage.getByRole('button', { name: 'Recall result 9', exact: true }).waitFor();
+  await addDataPage('Python');
+  const pythonEditor = dataPage.getByRole('textbox', { name: 'Python program' });
+  await pythonEditor.fill('for i in range(3):');
+  await pythonEditor.press('Enter');
+  await pythonEditor.pressSequentially('print(i**2)');
+  await pythonEditor.press('Control+b');
+  await dataPage.getByText('Syntax checked. Program saved in the document.', { exact: true }).waitFor();
+  await pythonEditor.press('Control+r');
+  const pythonOutput = dataPage.locator('#python-page pre');
+  assert.equal(await pythonOutput.textContent(), '0\n1\n4\n');
+  const shell = dataPage.getByRole('textbox', { name: 'Python command' });
+  await shell.fill('i + 10');
+  await shell.press('Enter');
+  assert.match(await pythonOutput.textContent(), />>> i \+ 10\n12\n$/);
+  await dataPage.getByRole('button', { name: 'Python Editor', exact: true }).click();
+  await pythonEditor.fill('while True:\n    pass');
+  await dataPage.locator('#key-menu').click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Run', exact: true }).click();
+  await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Run', exact: true }).click();
+  assert.match(await pythonOutput.textContent(), /execution limit/);
+  await dataPage.close();
   assert.deepEqual(errors, []);
   console.log('Browser workflow checks passed.');
 } finally {

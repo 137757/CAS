@@ -36,6 +36,28 @@ test('exact elementary solving inverts supported exponentials, roots and absolut
   assert.equal(text('solve(cos(x)=x,x)', { settings: { mode: 'exact' } }), 'cos(x)=x');
 });
 
+test('absolute-value equations and constant-bound inequalities produce complete solution sets', () => {
+  assert.equal(text('solve(abs(x)=x,x)'), 'x≥0');
+  assert.equal(text('solve(abs(x)=-x,x)'), 'x≤0');
+  assert.equal(text('solve(abs(x)=x^2,x)'), 'x=-1 or x=0 or x=1');
+  assert.equal(text('solve(abs(x)=x+1,x)'), 'x=-1/2');
+  assert.equal(text('solve(abs(x)=-1,x)'), 'false');
+  assert.equal(text('solve(abs(x)=0,x)'), 'x=0');
+  assert.equal(text('solve(abs(x)<3,x)'), 'x>-3 and x<3');
+  assert.equal(text('solve(abs(x)≤3,x)'), 'x≥-3 and x≤3');
+  assert.equal(text('solve(abs(x)>2,x)'), 'x<-2 or x>2');
+  assert.equal(text('solve(abs(x)≥2,x)'), 'x≤-2 or x≥2');
+  assert.equal(text('solve(3>abs(x),x)'), 'x>-3 and x<3');
+  assert.equal(text('solve(abs(x)<0,x)'), 'false');
+  assert.equal(text('solve(abs(x)≤0,x)'), 'x=0');
+  assert.equal(text('solve(abs(x)≥0,x)'), 'true');
+  assert.equal(text('solve(abs(x)+1=3,x)'), 'x=-2 or x=2');
+  assert.equal(text('solve(abs(x)^2=4,x)'), 'x=-2 or x=2');
+  assert.equal(text('solve(abs(x)^2=x^2,x)'), 'true');
+  assert.equal(text('solve(abs(x)^3=8,x)'), 'x=-2 or x=2');
+  assert.equal(text('solve(abs(x)^3=-8,x)'), 'false');
+});
+
 test('linear systems support equation lists, conjunctions, and the system template syntax', () => {
   assert.equal(text('solve(x+y=3 and x-y=1,x,y)'), 'x=2 and y=1');
   assert.equal(text('linSolve({y+z=7,x+y=5,z=4},{x,y,z})'), '{2, 3, 4}');
@@ -91,4 +113,17 @@ test('inverse circular and hyperbolic calls respect their separate angle convent
   close(value('sinh(1.)', degree).value, Math.sinh(1));
   close(value('arctanh(0.5)').value, Math.atanh(0.5));
   assert.throws(() => text('arccosh(0.5)'), /real domain/);
+});
+
+test('integer powers of a single term isolate both signs', () => {
+  assert.equal(text('solve(x^2=4,x)'), 'x=-2 or x=2');
+  assert.equal(text('solve(x^2=-4,x)'), 'false');
+  assert.equal(text('solve(x^3=-8,x)'), 'x=-2');
+  assert.equal(text('solve(x^4=16,x)'), 'x=-2 or x=2');
+  assert.equal(text('solve((x+1)^2=9,x)'), 'x=-4 or x=2');
+  const squared = text('solve(sin(x)^2=1/4,x)');
+  for (const branch of ['x=(-1/6)*pi+2*pi*n1', 'x=(1/6)*pi+2*pi*n1', 'x=(5/6)*pi+2*pi*n1', 'x=(7/6)*pi+2*pi*n1']) {
+    assert.ok(squared.includes(branch), squared);
+  }
+  assert.ok(!squared.includes('(x='), squared);
 });

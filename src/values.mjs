@@ -219,6 +219,53 @@ export function combine(op, left, right) {
     }
   }
 
+  // Collect like terms so p-p/6 becomes 5*p/6 and 2*x+3*x becomes 5*x.
+  if (['+', '-'].includes(actualOp)) {
+    const leftIsProduct = left.type === 'operation' && left.op === '*' && numeric(left.left);
+    const leftIsQuotient = !leftIsProduct && left.type === 'operation' && left.op === '/' &&
+      numeric(left.right) && !zero(left.right);
+    const leftBase = leftIsProduct ? left.right : leftIsQuotient ? left.left : left;
+    const leftCoefficient = leftIsProduct ? left.left
+      : leftIsQuotient ? combine('/', exact(1n), left.right) : exact(1n);
+    let rightBase = null, rightCoefficient = null;
+    if (right.type === 'operation' && right.op === '*' && numeric(right.left)) {
+      rightBase = right.right;
+      rightCoefficient = right.left;
+    } else if (right.type === 'operation' && right.op === '/' && numeric(right.right) && !zero(right.right)) {
+      rightBase = right.left;
+      rightCoefficient = combine('/', exact(1n), right.right);
+    }
+    if (rightBase && JSON.stringify(leftBase) === JSON.stringify(rightBase)) {
+      return combine('*', combine(actualOp, leftCoefficient, rightCoefficient), leftBase);
+    }
+    if ((leftIsProduct || leftIsQuotient) && JSON.stringify(leftBase) === JSON.stringify(right)) {
+      return combine('*', combine(actualOp, leftCoefficient, exact(1n)), leftBase);
+    }
+    if (JSON.stringify(left) === JSON.stringify(right)) {
+      return actualOp === '+' ? combine('*', exact(2n), left) : zeroVal;
+    }
+  }
+  // Multiply a numeric factor into a fraction so 3*(x^3/3) becomes x^3.
+  if (actualOp === '*' && numeric(left) && right.type === 'operation' && right.op === '/' &&
+      numeric(right.right) && !zero(right.right)) {
+    return combine('*', combine('/', left, right.right), right.left);
+  }
+  // Normalize signed operands so results print as x-2 and -2*x, never x+-2 or 2/-1.
+  const negativeNumber = value => value.type === 'exact' ? BigInt(value.n) < 0n
+    : value.type === 'approximate' && value.value < 0;
+  const absoluteNumber = value => value.type === 'exact'
+    ? exact(BigInt(value.n) < 0n ? -BigInt(value.n) : BigInt(value.n), BigInt(value.d))
+    : approximate(Math.abs(value.value));
+  if (actualOp === '+' && negativeNumber(right)) return combine('-', left, absoluteNumber(right));
+  if (actualOp === '-' && negativeNumber(right)) return combine('+', left, absoluteNumber(right));
+  if (actualOp === '+' && negativeNumber(left)) return combine('-', right, absoluteNumber(left));
+  if (actualOp === '/' && negativeNumber(right)) {
+    return combine('*', minusOne, combine('/', left, absoluteNumber(right)));
+  }
+  if (actualOp === '*' && right.type === 'operation' && right.op === '*' &&
+      numeric(right.left) && negativeNumber(right.left)) {
+    return combine('*', minusOne, combine('*', left, combine('*', absoluteNumber(right.left), right.right)));
+  }
   if (actualOp === '-' && zero(left)) return combine('*', minusOne, right);
   if (actualOp === '+' && zero(left)) return right;
   if (['+', '-'].includes(actualOp) && zero(right)) return left;
@@ -259,7 +306,10 @@ export function squareRoot(value, complex = false) {
 }
 
 export function approximateValue(value, evaluateFunction) {
-  if (numeric(value)) return approximate(real(value));
+  if (numeric(value)) {
+    const converted = approximate(real(value));
+    return value.display ? { ...converted, display: value.display } : converted;
+  }
   if (value.type === 'constant') {
     if (value.name === 'pi') return approximate(Math.PI);
     if (value.name === 'e') return approximate(Math.E);
@@ -306,12 +356,14 @@ function formatFloat(num, digits, settings) {
 function formatDms(degValue, digits) {
   const sign = degValue < 0 ? '-' : '';
   const abs = Math.abs(degValue);
-  const d = Math.floor(abs + 1e-12);
+  let d = Math.floor(abs + 1e-12);
   const remMin = Math.max(0, (abs - d) * 60);
   let m = Math.floor(remMin + 1e-10);
   let s = Math.max(0, (remMin - m) * 60);
   if (Math.abs(s - 60) < 1e-7) { s = 0; m += 1; }
-  const secStr = Number(s.toFixed(Math.min(6, Math.max(0, digits - 4)))).toString();
+  let secStr = Number(s.toFixed(Math.min(6, Math.max(0, digits - 4)))).toString();
+  if (Number(secStr) >= 60) { secStr = '0'; m += 1; }
+  if (m >= 60) { m -= 60; d += 1; }
   return `${sign}${d}°${m}′${secStr}″`;
 }
 
@@ -341,12 +393,14 @@ export function format(value, digits = 12, min = 0, preserveType = false, settin
       }
       if (value.display === 'dms') return formatDms(real(value), digits);
       const text = value.d === '1' ? value.n : value.n + '/' + value.d;
+      if (value.display === 'deg') return text + '°';
       return (value.d !== '1' && min >= 20) || (value.n.startsWith('-') && min >= 30) ? '(' + text + ')' : text;
     }
     case 'approximate': {
       if (value.display === 'dms') return formatDms(value.value, digits);
       let text = formatFloat(value.value, digits, settings);
       if (preserveType && !/[.e]/.test(text)) text += '.';
+      if (value.display === 'deg') return text + '°';
       return value.value < 0 && min >= 30 ? '(' + text + ')' : text;
     }
     case 'symbol': return value.name;

@@ -22,6 +22,10 @@ const scalar = {
   normpdf: ['normPdf(0)', 1 / Math.sqrt(2 * Math.PI)], normcdf: ['normCdf(-∞,0)', 0.5],
   invnorm: ['invNorm(0.5,3,2)', 3], invbinom: ['invBinom(0.7,2,0.5)', '1'],
   invbinomn: ['invBinomN(0.01,0.7,49)', '86'],
+  sign: ['sign(-3)', '-1'], ipart: ['iPart(-2.5)', '-2'], fpart: ['fPart(-2.5)', '-0.5'],
+  int: ['int(-2.5)', '-3'], mod: ['mod(-7,3)', '2'],
+  real: ['real(3+4i)', '3'], imag: ['imag(3+4i)', '4'], conj: ['conj(3+4i)', '3-4*i'],
+  angle: ['angle(1+i)', '(1/4)*pi'],
   rand: ['rand()', result => numeric(result) && real(result) >= 0 && real(result) < 1],
   randint: ['randInt(3,3)', '3'], randnorm: ['randNorm(0,1,2)', result =>
     result.type === 'list' && result.items.length === 2 && result.items.every(item => numeric(item) && Number.isFinite(real(item)))],
