@@ -10,11 +10,11 @@ import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
-import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
+import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
 import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
 import { createSheet, createDataWorkspace } from '../spreadsheet/data-workspace.mjs';
 import { createGraphWorkspace } from '../graphs/graph-workspace.mjs';
-import { activeTemplate, contextualTemplate, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateIcon, templateRegions } from './templates.mjs';
+import { activeTemplate, contextualTemplate, editMathText, mathClickSelection, paintMathEntry, spatialExpression, structuralDeletion, templateContext, templateIcon, templateRegions } from './templates.mjs';
 import { graphWindow, validWindow } from '../graphs/graph.mjs';
 
 const $ = id => document.getElementById(id);
@@ -153,7 +153,7 @@ function drawTemplatePreview(variables) {
 
 function moveSpatial(key) {
   if (templatePreview.hidden) return false;
-  const template = activeTemplate(state.input, state.start);
+  const { active, owner } = templateContext(state.input, state.start, state.end);
   const slots = [...templatePreview.querySelectorAll('[data-math-slot]')];
   const current = slots.findLast(slot => {
     const [start, end] = mathRange(slot);
@@ -163,24 +163,25 @@ function moveSpatial(key) {
   const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
   if (horizontal) {
     if (!current) {
-      if (!template || (direction < 0 ? state.start !== template.end : state.end !== template.start)) return false;
-      const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+      if (!active || (direction < 0 ? state.start !== active.end : state.end !== active.start)) return false;
+      const ordered = active.fields.toSorted((a, b) => a[0] - b[0]);
       const [start, end] = direction < 0 ? ordered.at(-1) : ordered[0];
       if (state.input.slice(start, end) === '□') selectMath(start, end);
       else selectMath(direction < 0 ? end : start);
       return true;
     }
-    if (!template) return false;
+    if (!owner) return false;
     const [start, end] = mathRange(current);
     if (state.start !== state.end && state.input.slice(state.start, state.end) !== '□') {
       selectMath(direction < 0 ? state.start : state.end);
       return true;
     }
     if (direction < 0 ? state.start > start : state.end < end) return false;
-    const ordered = template.fields.toSorted((a, b) => a[0] - b[0]);
+    const ordered = owner.fields.toSorted((a, b) => a[0] - b[0]);
     const i = ordered.findIndex(([left, right]) => left === start && right === end);
+    if (i < 0) return false;
     const next = ordered[i + direction];
-    if (!next) selectMath(direction < 0 ? template.start : template.end);
+    if (!next) selectMath(direction < 0 ? owner.start : owner.end);
     else if (state.input.slice(...next) === '□') selectMath(...next);
     else selectMath(direction < 0 ? next[1] : next[0]);
     return true;
@@ -372,7 +373,7 @@ function insert(text, offset = text.length) {
   if (onSheet()) { sheet.insert(text, offset ?? text.length); return; }
   if (onData() || onPython()) return;
   if (onGraph()) { graph.insert(text, offset); return; }
-  const edit = editText(state.input, state.start, state.end, text, offset);
+  const edit = editMathText(state.input, state.start, state.end, text, offset);
   if (edit.skip) dispatch({ type: 'move', direction: 1 });
   else dispatch({ type: 'insert', ...edit });
   focusEntry();
@@ -573,7 +574,7 @@ function templateField(backward) {
       return true;
     }
   }
-  const template = activeTemplate(state.input, state.start);
+  const { owner: template } = templateContext(state.input, state.start, state.end);
   if (template) {
     const fields = template.fields.toSorted((a, b) => a[0] - b[0]);
     const index = fields.findIndex(([start, end]) => state.start >= start && state.end <= end);
@@ -603,9 +604,11 @@ function moveSystemRow(direction) {
 }
 
 function deleteEntry(forward = false) {
-  if (state.picked < 0 && !templatePreview.hidden) {
+  if (state.picked < 0) {
     const removed = structuralDeletion(state.input, state.start, state.end, forward);
     if (removed) { dispatch({ type: 'input', ...removed }); focusEntry(); return; }
+  }
+  if (state.picked < 0 && !templatePreview.hidden) {
     const template = activeTemplate(state.input, state.start);
     const field = template?.fields.find(([start, end]) => state.start >= start && state.end <= end);
     const horizontal = forward ? 'ArrowRight' : 'ArrowLeft';

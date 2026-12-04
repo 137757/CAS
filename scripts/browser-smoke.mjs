@@ -104,6 +104,22 @@ try {
     await select(option);
   };
 
+  await entry.fill('x+2');
+  await keypad('right-paren');
+  assert.equal(await entry.inputValue(), '(x+2)');
+  await entry.press('^');
+  assert.equal(await entry.inputValue(), '(x+2)^(□)');
+  await entry.press('3');
+  assert.equal(await entry.inputValue(), '(x+2)^(3)');
+  await entry.fill('(x+2)');
+  await entry.press('Backspace');
+  assert.equal(await entry.inputValue(), '(x+2');
+  await entry.press(')');
+  assert.equal(await entry.inputValue(), '(x+2)');
+  await entry.evaluate(input => input.setSelectionRange(0, 0));
+  await entry.press('Delete');
+  assert.equal(await entry.inputValue(), '');
+
   const alphabet = 'abcdefghijklmnopqrstuvwxyz';
   await entry.fill('');
   for (const letter of alphabet) await keypad(letter);
@@ -212,10 +228,15 @@ try {
   await keypad('ctrl');
   await keypad('square');
   assert.equal(await entry.inputValue(), 'sqrt(□)');
-  const radicalBox = page.locator('#template-preview msqrt mspace.math-empty');
+  const radicalBox = page.locator('#template-preview .math-radicand mspace.math-empty');
   await radicalBox.waitFor();
   assert.equal(await radicalBox.evaluate(box => getComputedStyle(box).outlineStyle), 'dashed');
   assert.ok((await radicalBox.boundingBox()).width > 8);
+  assert.ok(await radicalBox.evaluate(box => {
+    const radical = box.closest('.math-radical').getBoundingClientRect();
+    const field = box.getBoundingClientRect();
+    return radical.bottom - field.bottom < 2 && field.top - radical.top < 4;
+  }));
   await page.waitForFunction(() => document.querySelector('.math-edit-caret')?.getAnimations().some(
     animation => animation.animationName === 'math-caret-blink' && animation.playState === 'running'));
   await entry.press('8');
@@ -389,7 +410,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await select('Nth Root');
   assert.equal(await entry.inputValue(), 'root[□](□)');
-  const rootTemplate = page.locator('#template-preview mroot');
+  const rootTemplate = page.locator('#template-preview .math-nth-root');
   await rootTemplate.waitFor();
   assert.ok(await rootTemplate.evaluate(node => {
     const bounds = node.getBoundingClientRect();
@@ -403,7 +424,7 @@ try {
   await page.getByRole('button', { name: 'Recall expression root[3](27)', exact: true }).waitFor();
   await entry.fill('root[□](□)');
   await rootTemplate.waitFor();
-  const measureRootHeight = () => page.evaluate(() => document.querySelector('#template-preview mroot').getBoundingClientRect().height);
+  const measureRootHeight = () => rootTemplate.evaluate(root => root.getBoundingClientRect().height);
   const rootHeight = await measureRootHeight();
   for (const [start, end] of [[5, 6], [8, 9]]) {
     await entry.evaluate((field, range) => field.setSelectionRange(...range), [start, end]);
@@ -412,9 +433,9 @@ try {
     assert.ok(Math.abs((await measureRootHeight()) - rootHeight) < 1);
   }
   await entry.fill('sqrt((1)/(2)+root[3](8))');
-  assert.ok(await page.locator('#template-preview msqrt').evaluate(root => {
+  assert.ok(await page.locator('#template-preview .math-radical').first().evaluate(root => {
     const outline = root.getBoundingClientRect();
-    return [...root.querySelectorAll('mfrac, mroot')].every(part => {
+    return [...root.querySelectorAll('mfrac, .math-nth-root')].every(part => {
       const bounds = part.getBoundingClientRect();
       return bounds.top >= outline.top - 1 && bounds.bottom <= outline.bottom + 1;
     });
@@ -422,7 +443,7 @@ try {
   for (const [source, letter] of [['sqrt(S)+S', 'S'], ['root[3](g)+g', 'g'], ['sqrt(8)+8', '8']]) {
     await entry.fill(source);
     const geometry = await page.locator('#template-preview math').evaluate((math, letter) => {
-      const root = math.querySelector('mroot, msqrt');
+      const root = math.querySelector('.math-radical');
       const inner = root.querySelector('mtext');
       const outer = [...math.querySelectorAll('mtext')].find(node => node.textContent === '+' + letter);
       return { fontSizeDifference: Math.abs(parseFloat(getComputedStyle(inner).fontSize) - parseFloat(getComputedStyle(outer).fontSize)),
@@ -433,6 +454,46 @@ try {
     assert.ok(geometry.baselineDifference < 1, JSON.stringify({ source, ...geometry }));
     assert.ok(geometry.hookDepth < 4.5, JSON.stringify({ source, ...geometry }));
   }
+  const radicalSource = 'sqrt(5x^2+2x)';
+  await entry.fill(radicalSource);
+  await entry.press('Enter');
+  const radicalRow = page.getByRole('button', { name: 'Recall expression ' + radicalSource, exact: true }).locator('..');
+  await radicalRow.locator('.math-radical').last().waitFor();
+  assert.equal(await radicalRow.locator('.math-radical').count(), 2);
+  for (const hook of await radicalRow.locator('.math-radical').all()) {
+    assert.ok(await hook.evaluate(root => root.getBoundingClientRect().bottom -
+      root.querySelector('.math-radicand').getBoundingClientRect().bottom < 2));
+  }
+  await entry.fill('define');
+  await entry.press('Space');
+  assert.equal(await entry.inputValue(), 'define ');
+  await page.keyboard.insertText('piececheck(x)=');
+  await keypad('templates');
+  await select('Piecewise');
+  await entry.press('2');
+  await entry.press('^');
+  await entry.press('x');
+  await entry.press('ArrowRight');
+  await entry.press('ArrowRight');
+  assert.equal(await entry.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), '□');
+  await page.keyboard.insertText('x<0');
+  await entry.press('ArrowRight');
+  await page.keyboard.insertText('x+1');
+  await keypad('right-paren');
+  assert.equal(await entry.inputValue(), 'define piececheck(x)=piecewise(2^(x),x<0,(x+1),□)');
+  await entry.press('ArrowRight');
+  await page.keyboard.insertText('x≥0');
+  const piecewisePreview = page.locator('#template-preview .math-cases');
+  assert.equal(await piecewisePreview.locator('mtr').count(), 2);
+  assert.match(await page.locator('#template-preview math').textContent(), /^define\u00a0piececheck/);
+  await entry.press('Enter');
+  await page.getByRole('button', { name: /^Recall expression define piececheck/ }).waitFor();
+  await entry.fill('piececheck(x)');
+  await entry.press('Enter');
+  const piecewiseResult = page.getByRole('button', { name: 'Recall expression piececheck(x)', exact: true }).locator('..')
+    .locator('button').last().locator('.math-cases');
+  await piecewiseResult.waitFor();
+  assert.equal(await piecewiseResult.locator('mtr').count(), 2);
   await entry.fill('∫[□,□](□,□)');
   assert.ok(await page.locator('#template-preview msubsup').evaluate(bounds => {
     const [sign, lower, upper] = [...bounds.children].map(node => node.getBoundingClientRect());
@@ -663,10 +724,18 @@ try {
   await page.locator('.plot-curve').waitFor();
   await (await showFunction(1)).fill('');
   await f1.press('Enter');
+  await f1.fill('x+2');
+  await f1.press(')');
+  await f1.press('^');
+  assert.equal(await f1.inputValue(), '(x+2)^(□)');
+  await f1.fill('(x+2)');
+  await f1.press('Backspace');
+  assert.equal(await f1.inputValue(), '(x+2');
+  await f1.fill('');
   await f1.focus();
   await keypad('ctrl');
   await keypad('square');
-  await page.locator('#graph-expressions form:visible msqrt .math-empty').waitFor();
+  await page.locator('#graph-expressions form:visible .math-radicand .math-empty').waitFor();
   await f1.press('Enter');
   assert.match(await page.locator('#graph-output').textContent(), /Fill each template field/);
   await f1.press('x');
@@ -675,7 +744,7 @@ try {
   await (await showFunction(1)).fill('');
   await keypad('ctrl');
   await keypad('power');
-  await page.locator('#graph-expressions form:visible mroot .math-empty').first().waitFor();
+  await page.locator('#graph-expressions form:visible .math-nth-root .math-empty').first().waitFor();
   await f1.press('3');
   await f1.press('Tab');
   await f1.press('x');

@@ -25,8 +25,9 @@ export function reduce(state, action) {
     case 'input': return applyInput(state, action.input.slice(0, 2048), action.start, action.end);
     case 'selection': return { ...state, start: action.start, end: action.end, picked: -1 };
     case 'insert': {
-      const start = state.start + action.offset;
-      const input = state.input.slice(0, state.start) + action.text + state.input.slice(state.end);
+      const left = action.start ?? state.start;
+      const start = left + action.offset;
+      const input = state.input.slice(0, left) + action.text + state.input.slice(state.end);
       if (input.length > 2048) return { ...state, error: 'Entry exceeds 2048 characters.' };
       const end = input[start] === '□' ? start + 1 : start;
       return applyInput({ ...state, latch: '' }, input, start, end);

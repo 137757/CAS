@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { calculate } from '../src/core/engine.mjs';
 import { decodeDocument, encodeDocument, newDocument } from '../src/core/documents.mjs';
 import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, editText, expressionTokens } from '../src/ui/editor.mjs';
-import { contextualTemplate, structuralDeletion, templateRegions } from '../src/ui/templates.mjs';
+import { contextualTemplate, editMathText, structuralDeletion, templateContext, templateRegions } from '../src/ui/templates.mjs';
 import { analyzeGraph, evaluateGraph, graphDisplay, graphFunction, graphInput, graphMeasurement, graphNumber, graphParameters, graphScope, graphSnap, sampleGraph, validSlider, validWindow, zoomWindow } from '../src/graphs/graph.mjs';
 import { createSession, pageOf, problemOf, reduce } from '../src/core/session.mjs';
 import { format } from '../src/core/values.mjs';
@@ -103,6 +103,12 @@ test('left and right deletion use the active caret and preserve surrounding brac
   assert.equal(reduce(state, { type: 'delete' }).input, '[()]');
   const atEnd = reduce(state, { type: 'selection', start: 5, end: 5 });
   assert.equal(reduce(atEnd, { type: 'delete' }).input, '[(x)');
+  assert.deepEqual(structuralDeletion('1+(2+(3))+4', 2, 2, true), { input: '1++4', start: 2, end: 2 });
+  assert.deepEqual(structuralDeletion('[(x)]', 2, 2, false), { input: '[]', start: 1, end: 1 });
+  assert.deepEqual(structuralDeletion('[(x)]', 1, 2, false), { input: '[]', start: 1, end: 1 });
+  assert.deepEqual(structuralDeletion('[(x)]', 4, 4, false), { input: '[(x]', start: 3, end: 3 });
+  assert.deepEqual(structuralDeletion('[(x)]', 3, 3, true), { input: '[(x]', start: 3, end: 3 });
+  assert.equal(structuralDeletion('"a(b)"', 2, 2, true), null);
 });
 
 test('Methods command audit adds domains, numerical calculus and sequence notation', () => {
@@ -329,6 +335,10 @@ test('editor pairs each bracket, skips existing closers and recognises only whol
     assert.deepEqual(editText(open + close, 1, 1, close), { skip: true });
   }
   assert.deepEqual(editText('x+2', 0, 3, '('), { text: '(x+2)', offset: 4 });
+  assert.deepEqual(editText('x+2', 3, 3, ')'), { text: '(x+2)', offset: 5, start: 0 });
+  assert.deepEqual(editText('2*(1+x', 6, 6, ')'), { text: ')', offset: 1 });
+  assert.deepEqual(editText('2*(1+x),a+b', 11, 11, ')'), { text: '(a+b)', offset: 5, start: 8 });
+  assert.deepEqual(editText('"hello"', 6, 6, ')'), { text: ')', offset: 1 });
   const source = 'solve(x^2-5x+6=0,x)+nSolve(a=0,a)+binomCdf(10,0.5,1)+y1+solve2+"solve"';
   const tokens = expressionTokens(source, 6);
   assert.deepEqual(tokens.filter(token => token.command).map(token => token.text), ['solve', 'nSolve', 'binomCdf']);
@@ -359,9 +369,27 @@ test('fractions and powers wrap the local expression and support structural dele
   assert.deepEqual(structuralDeletion('(x+2)/(□)', 7, 8, true), { input: 'x+2', start: 3, end: 3 });
   assert.deepEqual(structuralDeletion('(□)/(□)', 1, 2, false), { input: '', start: 0, end: 0 });
   assert.deepEqual(contextualTemplate('x+2', 3, 3, 'power'), { input: 'x+2^(□)', start: 5, end: 6 });
+  assert.deepEqual(contextualTemplate('(x+2)', 5, 5, 'power'), { input: '(x+2)^(□)', start: 7, end: 8 });
+  assert.deepEqual(contextualTemplate('2+(x*(x+1))', 11, 11, 'power'), { input: '2+(x*(x+1))^(□)', start: 13, end: 14 });
+  assert.deepEqual(contextualTemplate('(x)+(y)', 0, 7, 'power'), { input: '((x)+(y))^(□)', start: 11, end: 12 });
   const source = 'log[2](1+x)';
   assert.equal(contextualTemplate(source, 10, 10, 'fraction').input, 'log[2]((1+x)/(□))');
   assert.equal(templateRegions('"log[2](8) and (1)/(2)"').length, 0);
   assert.equal(show('solve((x^(2)-9)/(x-3)=0,x)'), 'x=-3');
   assert.equal(show('d[x,2]((x^(4))/(2))'), '6*x^2');
+});
+
+test('piecewise slots survive incomplete input and own the caret after a nested power', () => {
+  const input = 'define f(x)=piecewise(2^(x),x<0,x+1,□)';
+  const endOfPower = input.indexOf(',x<0');
+  const endOfRule = input.indexOf(',□');
+  assert.equal(templateContext(input, endOfPower).owner.kind, 'piecewise');
+  assert.equal(templateContext(input, endOfPower - 1).owner.kind, 'power');
+  assert.deepEqual(editMathText(input, endOfRule, endOfRule, ')'), {
+    text: '(x+1)', offset: 5, start: input.indexOf('x+1'),
+  });
+  const incomplete = input.slice(0, -1);
+  const [piecewise] = templateRegions(incomplete);
+  assert.equal(piecewise.kind, 'piecewise');
+  assert.deepEqual(piecewise.fields.map(([start, end]) => incomplete.slice(start, end)), ['2^(x)', 'x<0', 'x+1', '□']);
 });
