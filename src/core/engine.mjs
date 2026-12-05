@@ -836,9 +836,31 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     const rawVariables = args.length === 2 && args[1].type === 'list' ? args[1].items : args.slice(1);
     const specs = rawVariables.map(node => variableSpec(node, name !== 'linsolve'));
     const singleCondition = name === 'solve' && specs.length === 1 && args[0].type === 'binary' && args[0].op === 'and';
-    const equations = singleCondition ? [args[0]] : splitEquations(args[0]);
+    let equations = singleCondition ? [args[0]] : splitEquations(args[0]);
     const names = new Set(specs.map(spec => spec.name));
     if (names.size !== specs.length || !names.size) throw new TypeError('Use distinct solution variables.');
+    if (specs.length > 1) {
+      // In a system, a short coefficient such as ax means a*x when x is an
+      // unknown and ax has no definition of its own.
+      function coefficientProducts(node) {
+        if (node.type === 'name' && /^[a-z]{2}$/.test(node.name) && names.has(node.name[1]) &&
+            !names.has(node.name) && !own(scope, node.name) && !parameters.has(node.name) &&
+            !constraints.has(node.name) && !ignored.has(node.name)) {
+          const [a, x] = node.name;
+          return { type: 'binary', op: '*', left: { ...node, name: a }, right: { ...node, name: x, at: node.at + 1 }, at: node.at };
+        }
+        if (node.type === 'binary') {
+          const left = coefficientProducts(node.left), right = coefficientProducts(node.right);
+          if (node.op === '^' && node.left.type === 'name' && left.type === 'binary') {
+            return { ...left, right: { ...node, left: left.right, right } };
+          }
+          return { ...node, left, right };
+        }
+        if (node.type === 'prefix') return { ...node, arg: coefficientProducts(node.arg) };
+        return node;
+      }
+      equations = equations.map(coefficientProducts);
+    }
     if (name === 'solve' && specs.length > 1 && specs.some(spec => spec.guess)) {
       if (specs.length > 8 || equations.length !== specs.length) {
         throw new RangeError('Numerical systems require equally many equations and variables, up to eight.');
@@ -887,6 +909,10 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       result = polynomialCommand(name, values[0], variable, [], solverSettings);
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
+      if (name === 'solve' && values[0].op === '=') {
+        try { return restrictSolutions(linearSystem(values, [variable.name], false), variable, requirements); }
+        catch (failure) { if (!(failure instanceof TypeError)) throw failure; }
+      }
       if (!specs[0].guess && settings.mode === 'exact' && values[0].type === 'operation') return values[0];
       if (name !== 'solve' || values[0].type !== 'operation' || values[0].op !== '=') throw error;
       let root;

@@ -392,6 +392,14 @@ try {
   await entry.press('Enter');
   await result('{2, 2}').waitFor();
 
+  const symbolic = await systemWizard('2', 'Solve a System of Linear Equations');
+  await symbolic.getByRole('button', { name: 'OK' }).click();
+  await page.keyboard.type('ax+by=t');
+  await entry.press('Tab');
+  await page.keyboard.type('ax-by=s');
+  await entry.press('Enter');
+  await result('{(t+s)/(2*a), (t-s)/(2*b)}|a≠0 and b≠0').waitFor();
+
   await keypad('templates');
   async function paletteGeometry() {
     return page.locator('.template-palette .menu-items button').evaluateAll(buttons => buttons.map(button => {
