@@ -860,6 +860,21 @@ try {
   await graphSearch('5', '-0.4', '1.4', 'Inflection', [0, 0]);
   await f1.fill('x^2-4');
   await f1.press('Enter');
+  await (await showFunction(1)).focus();
+  await page.keyboard.press(chord);
+  for (const part of ['8', '1', '8']) await page.keyboard.press(part);
+  await page.locator('#graph-tool').getByLabel('x', { exact: true }).fill('2');
+  await page.locator('#graph-tool').getByRole('button', { name: 'Find', exact: true }).click();
+  await page.locator('#plot .plot-tangent').waitFor();
+  assert.equal(await page.locator('#graph-output').textContent(), 'Tangent · (2, 0) · dy/dx = 4');
+  await page.waitForFunction(() => {
+    const surface = document.querySelector('#plot');
+    const line = surface.querySelector('.plot-tangent');
+    return line?.y2.baseVal.value === 0 &&
+      Math.abs(line.y1.baseVal.value - surface.getBoundingClientRect().height) < 0.01;
+  });
+  await page.locator('#plot').press('Delete');
+  assert.equal(await page.locator('#plot .plot-tangent').count(), 0);
   const plot = page.locator('#plot');
   async function checkPlotScale() {
     await page.waitForFunction(() => {
