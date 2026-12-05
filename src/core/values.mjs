@@ -292,6 +292,13 @@ export function combine(op, left, right) {
   if (actualOp === '^' && one(right)) return left;
   if (actualOp === '^' && right.type === 'exact' && right.n === '2' && right.d === '1') {
     if (left.type === 'function' && left.name === 'sqrt' && numeric(left.args[0])) return left.args[0];
+    const radical = left.op === '/' ? left.left : left.right;
+    const coefficient = left.op === '/' ? left.right : left.left;
+    if (['*', '/'].includes(left.op) && coefficient.type === 'exact' &&
+        radical.type === 'function' && radical.name === 'sqrt' && radical.args[0].type === 'exact') {
+      const square = combine('^', coefficient, right);
+      return left.op === '/' ? combine('/', radical.args[0], square) : combine('*', square, radical.args[0]);
+    }
     if (left.op === '*' && left.right.type === 'constant' && left.right.name === 'i' &&
         left.left.type === 'function' && left.left.name === 'sqrt' && numeric(left.left.args[0])) {
       return combine('*', minusOne, left.left.args[0]);

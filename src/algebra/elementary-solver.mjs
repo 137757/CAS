@@ -169,21 +169,42 @@ export function isolateElementary(equation, variable, settings, integerParameter
       }
       if (trig) {
         const y = real(evaluated);
-        if (value.name !== 'tan' && Math.abs(y) > 1) return truth(false);
+        const boundary = numeric(target) ? target : evaluated;
+        const atPositiveEnd = combine('=', boundary, one).value;
+        const atNegativeEnd = combine('=', boundary, minusOne).value;
+        const endpoint = atPositiveEnd || atNegativeEnd;
+        if (value.name !== 'tan' && (combine('>', boundary, one).value || combine('<', boundary, minusOne).value)) return truth(false);
         const halfTurn = settings.angle === 'degree' ? exact(180n) : settings.angle === 'gradian' ? exact(200n) : constant('pi');
         const quarterTurn = settings.angle === 'degree' ? exact(90n) : combine('/', halfTurn, exact(2n));
-        const offset = combine('*', value.name === 'tan' ? halfTurn : combine('*', exact(2n), halfTurn), integerParameter);
+        const isVariable = node => node.type === 'symbol' && node.name === variable.name;
+        let coefficient;
+        if (arg.op === '*' && (isVariable(arg.left) || isVariable(arg.right))) {
+          const fixed = isVariable(arg.left) ? arg.right : arg.left;
+          if (!contains(fixed, variable) && !numeric(approximateScalar(fixed))) coefficient = fixed;
+        }
+        const compactSine = coefficient && value.name === 'sin' && y === 0;
+        const offset = combine('*', value.name === 'tan' || compactSine ? halfTurn : combine('*', exact(2n), halfTurn), integerParameter);
+        const isolatePhase = phase => coefficient ? operation('=', variable, combine('/', phase, coefficient))
+          : isolate(arg, phase, true);
         let principal = specialInverseAngle(value.name, target, y, halfTurn) ??
           { type: 'function', name: 'arc' + value.name, args: [numeric(target) ? target : evaluated] };
         if (zero(target)) principal = value.name === 'cos' ? quarterTurn : exact(0n);
-        else if (value.name === 'cos' && y === 1) principal = exact(0n);
-        else if (value.name === 'cos' && y === -1) principal = halfTurn;
-        else if (value.name === 'sin' && Math.abs(y) === 1) principal = y > 0 ? quarterTurn : negate(quarterTurn);
-        const base = isolate(arg, combine('+', principal, offset), true);
-        if (value.name === 'tan' || Math.abs(y) === 1) return base;
-        const mirror = value.name === 'sin' ? combine('-', halfTurn, principal) : negate(principal);
-        const other = isolate(arg, combine('+', mirror, offset), true);
-        return base && other ? operation('or', base, other) : null;
+        else if (value.name === 'cos' && atPositiveEnd) principal = exact(0n);
+        else if (value.name === 'cos' && atNegativeEnd) principal = halfTurn;
+        else if (value.name === 'sin' && endpoint) principal = y > 0 ? quarterTurn : negate(quarterTurn);
+        const base = isolatePhase(combine('+', principal, offset));
+        if (!base) return null;
+        let solutions = base;
+        if (value.name !== 'tan' && !endpoint && !compactSine) {
+          const mirror = value.name === 'sin' ? combine('-', halfTurn, principal) : negate(principal);
+          const other = isolatePhase(combine('+', mirror, offset));
+          if (!other) return null;
+          solutions = operation('or', base, other);
+        }
+        if (!coefficient) return solutions;
+        const nonzero = operation('and', combine('≠', coefficient, exact(0n)), solutions);
+        const zeroIsSolution = value.name === 'cos' ? atPositiveEnd : zero(target);
+        return zeroIsSolution ? operation('or', nonzero, combine('=', coefficient, exact(0n))) : nonzero;
       }
     }
     if (value.type !== 'operation') return null;

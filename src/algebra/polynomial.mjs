@@ -21,7 +21,8 @@ function multiply(left, right) {
 function coefficients(value, variable, complex = false, symbolic = false) {
   if (value.type === 'exact' || complex && complexParts(value)) return [value];
   if (value.type === 'symbol' && value.name === variable.name) return [z, unit];
-  if (symbolic && (value.type === 'symbol' || value.type === 'constant' && ['pi', 'e'].includes(value.name))) return [value];
+  if (symbolic && (value.type === 'symbol' || value.type === 'constant' && ['pi', 'e'].includes(value.name) ||
+      value.type === 'function' && value.name === 'sqrt' && numeric(value.args[0]))) return [value];
   if (value.type !== 'operation') throw new TypeError('Expected a polynomial with exact rational coefficients.');
   const { op } = value;
   const a = coefficients(value.left, variable, complex, symbolic);
@@ -154,17 +155,50 @@ function smallDegreeRoots(p, complex) {
 function symbolicQuadratic(value, variable) {
   if (value.op !== '=') return null;
   const p = coefficients(combine('-', value.left, value.right), variable, false, true);
-  if (p.length !== 3 || p[2].type !== 'exact' || zero(p[2])) return null;
+  if (p.length !== 3 || zero(p[2])) return null;
   const [c, b, a] = p;
   const center = combine('/', minus(b), combine('*', exact(2n), a));
-  const radicand = combine('-', combine('^', center, exact(2n)), combine('/', c, a));
+  const radicand = zero(center) ? combine('/', minus(c), a)
+    : combine('-', combine('^', center, exact(2n)), combine('/', c, a));
   const nonnegative = combine('≥', radicand, z);
-  if (nonnegative.type === 'boolean' && !nonnegative.value) return nonnegative;
-  const root = squareRoot(radicand);
-  const branches = zero(root) ? operation('=', variable, center) : operation('or',
-    operation('=', variable, combine('-', center, root)),
-    operation('=', variable, combine('+', center, root)));
-  return nonnegative.type === 'boolean' ? branches : operation('and', nonnegative, branches);
+  const join = (op, left, right) => {
+    if (left.type === 'boolean') return left.value === (op === 'and') ? right : left;
+    if (right.type === 'boolean') return right.value === (op === 'and') ? left : right;
+    return operation(op, left, right);
+  };
+  let quadratic = truth(false);
+  if (nonnegative.type !== 'boolean' || nonnegative.value) {
+    const root = squareRoot(radicand);
+    const branches = zero(root) ? operation('=', variable, center) : operation('or',
+      operation('=', variable, combine('-', center, root)),
+      operation('=', variable, combine('+', center, root)));
+    quadratic = join('and', nonnegative, branches);
+  }
+  if (numeric(a)) return quadratic;
+  let linear = truth(false);
+  if (!zero(b)) linear = join('and', combine('≠', b, z), operation('=', variable, combine('/', minus(c), b)));
+  const identity = join('and', combine('=', b, z), combine('=', c, z));
+  return join('or', join('and', combine('≠', a, z), quadratic),
+    join('and', combine('=', a, z), join('or', linear, identity)));
+}
+
+export function eliminatePolynomialPair(equations, variable) {
+  if (equations.some(eq => eq.op !== '=')) return null;
+  const polys = equations.map(eq => coefficients(combine('-', eq.left, eq.right), variable, false, true));
+  if (polys.some(p => p.length > 3)) return null;
+  const [p, q] = polys.sort((a, b) => b.length - a.length);
+  if (q.length === 1) return q[0];
+  const [c, b, a] = p, [f, e, d] = q;
+  const product = (u, v) => combine('*', u, v);
+  const difference = (u, v) => combine('-', u, v);
+  const square = u => combine('^', u, exact(2n));
+  if (!a) return difference(product(b, f), product(c, e));
+  if (!d) return combine('+', difference(product(a, square(f)), product(b, product(e, f))), product(c, square(e)));
+  const constantDifference = difference(product(a, f), product(c, d));
+  const linearDifference = difference(product(a, e), product(b, d));
+  const remainingDifference = difference(product(b, f), product(c, e));
+  if (zero(linearDifference) || zero(remainingDifference)) return constantDifference;
+  return difference(square(constantDifference), product(linearDifference, remainingDifference));
 }
 
 function getRationalRoots(input) {

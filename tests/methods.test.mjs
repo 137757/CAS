@@ -70,6 +70,54 @@ test('Methods calculus uses symbolic and numeric paths and supports constraints'
   assert.equal(show('limit((x^2-1)/(x-1),x,1)'), '2');
 });
 
+test('exponential-trigonometric antiderivatives preserve exact forms and respect angle modes', () => {
+  assert.equal(show('integral(20*e^(-t)*sin(4*t),t)'),
+    '(20/17)*e^(-t)*(-sin(4*t)-4*cos(4*t))');
+  assert.equal(show('integral(20*e^(-t)*sin(4*t),t,0,pi/4)'),
+    '(20/17)*e^((-1/4)*pi)*4+80/17');
+
+  for (const [angle, scale] of [['radian', 1], ['degree', Math.PI / 180], ['gradian', Math.PI / 200]]) {
+    for (const trig of ['sin', 'cos']) {
+      for (const base of ['e', '3']) {
+        const source = 'integral(2*' + trig + '(3*t-1)*' + base + '^(2*t+1),t,-1/4,3/4)';
+        const settings = { angle };
+        assert.equal(result(source, { settings }).type, 'operation');
+        const samples = 2048;
+        let weighted = 0;
+        for (let i = 0; i <= samples; i++) {
+          const t = -.25 + i / samples;
+          const weight = i === 0 || i === samples ? 1 : i % 2 === 0 ? 2 : 4;
+          const multiplier = base === 'e' ? Math.exp(2*t + 1) : 3**(2*t + 1);
+          weighted += weight * 2 * Math[trig]((3*t - 1) * scale) * multiplier;
+        }
+        near(real(result(source, { settings, forceApproximate: true })), weighted / (3 * samples), 1e-9);
+      }
+    }
+  }
+});
+
+test('affine square-root substitutions integrate trigonometric densities exactly', () => {
+  const mean = 'integral(v*sin(sqrt((v-30)/3))/(6*pi),v,30,3*pi^2+30)';
+  const exactMean = result(mean);
+  assert.equal(exactMean.type, 'operation');
+  assert.doesNotMatch(JSON.stringify(exactMean), /"type":"approximate"|"name":"integral"/);
+  near(real(result(mean, { forceApproximate: true })), 3 * Math.PI**2 + 12, 1e-9);
+
+  const degrees = Math.PI / 180;
+  const cases = [
+    ['integral(cos(sqrt(3-x)),x,3-pi^2,3)', 'radian', -4],
+    ['integral((x+1)*sin(sqrt(x-3)),x,3,3+pi^2)', 'radian', 2*Math.PI**3 - 4*Math.PI],
+    ['integral(sqrt(2)*cos(sqrt(x+2)),x,-2,34)', 'degree',
+      2*Math.sqrt(2)*(6*Math.sin(6*degrees)/degrees + (Math.cos(6*degrees)-1)/degrees**2)],
+  ];
+  for (const [source, angle, expected] of cases) {
+    const settings = { angle };
+    assert.equal(result(source, { settings }).type, 'operation');
+    near(real(result(source, { settings, forceApproximate: true })), expected, 1e-9);
+  }
+  assert.throws(() => result('integral(sin(sqrt(x-3)),x,2,4)'), /undefined|singular/);
+});
+
 test('completed squares, piecewise expressions, and exact angle workflows', () => {
   assert.equal(show('expand(completeSquare(x^2+6x+1,x),x)'), 'x^2+6*x+1');
   assert.equal(show('solve(completeSquare(x^2-4x+3=0,x),x)'), 'x=1 or x=3');
