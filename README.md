@@ -46,7 +46,7 @@ Open [Study CAS on localhost](http://127.0.0.1:4173/). The server binds to loopb
 - Use `d` as a variable, for example `4→d`. Derivative calls still use `d(expr,var)` or the derivative template.
 - In Calculator and Graphs, Enter offers a spelling correction when a command has one clear match. Review the corrected input and press Enter again, or click **Undo** to restore your draft.
 - Enter `ax+b` on a Graphs page to create sliders for any undefined coefficients. Choose which parameters to add in **Create Sliders**. Use **Ctrl**, then **x²**, to open the square-root template, or type **√** directly. Multiplication displays as a centred dot in Calculator and Graphs.
-- Each launch or reload starts with a blank Calculator page. **Document → Save Document…** and **Open Document…** are available for manual export and import.
+- The browser automatically saves the active document, settings and Calculator draft on this device. Refresh or reopen the site to recover them. **Document → Save Document…** and **Open Document…** export or import a separate copy. The installed browser build can reload and calculate offline after its first online load.
 - Hover over a document tab and click **×** in its upper-right corner to remove the page. Closing the last page of a problem opens a blank Calculator page and keeps the problem’s shared variables.
 
 The existing optional macOS wrapper can still be built with `./native/build.sh` using Python 3 and the Apple Command Line Tools. It uses the same workspace and starts with a blank document.

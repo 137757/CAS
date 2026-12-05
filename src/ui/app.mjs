@@ -5,7 +5,7 @@ import { createPythonWorkspace } from '../python/python-workspace.mjs';
 import { catalog, systemVariableError } from '../core/engine.mjs';
 import { controls } from '../core/controls.mjs';
 import { createSession, pageOf, problemOf, reduce } from '../core/session.mjs';
-import { decodeDocument, encodeDocument, newDocument } from '../core/documents.mjs';
+import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery, newDocument, storageKey } from '../core/documents.mjs';
 import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
@@ -108,7 +108,9 @@ if (native) {
   nativeReady = true;
   native.updateMenus({});
 }
-let state = createSession();
+let recoveryRevision = null, recoveryMessage = '', recoveryTimer, pendingRecovery;
+const recovered = native ? {} : loadRecovery();
+let state = { ...createSession(recovered.document), ...recovered };
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
 let workspacePageId = 0;
@@ -117,6 +119,44 @@ let menuName = '';
 let menuStack = [];
 let reviewingSpelling = false;
 const editUndo = [], editRedo = [];
+
+function loadRecovery() {
+  try {
+    recoveryRevision = localStorage.getItem(storageKey);
+    return recoveryRevision === null ? {} : decodeRecovery(recoveryRevision);
+  } catch {
+    recoveryMessage = 'Could not recover the browser document. Open a saved file to restore it.';
+    return {};
+  }
+}
+
+function flushRecovery() {
+  clearTimeout(recoveryTimer);
+  if (!pendingRecovery) return;
+  const snapshot = pendingRecovery;
+  pendingRecovery = null;
+  try {
+    if (localStorage.getItem(storageKey) !== recoveryRevision) {
+      recoveryMessage = 'Another tab saved a browser document. Save a file to keep this tab’s work.';
+    } else {
+      const saved = encodeRecovery(snapshot);
+      if (saved !== recoveryRevision) localStorage.setItem(storageKey, saved);
+      recoveryRevision = saved;
+      recoveryMessage = '';
+    }
+  } catch {
+    recoveryMessage = 'Could not save in this browser. Save a document file to keep your work.';
+  }
+  renderMessage();
+}
+
+function scheduleRecovery(previous) {
+  if (native || (previous.document === state.document &&
+      (state.inScratch || ['problem', 'page', 'input', 'start', 'end'].every(key => previous[key] === state[key])))) return;
+  pendingRecovery = state.inScratch ? { ...state, input: '', start: 0, end: 0 } : state;
+  clearTimeout(recoveryTimer);
+  recoveryTimer = setTimeout(flushRecovery, 350);
+}
 
 function dispatch(action) {
   const previous = state;
@@ -134,6 +174,7 @@ function dispatch(action) {
     if (editUndo.length > 100) editUndo.shift();
     editRedo.length = 0;
   }
+  scheduleRecovery(previous);
   render();
   if (native) native.updateMenus({ graph: pageOf(state).graph, sheet: pageOf(state).sheet, data: pageOf(state).data, python: pageOf(state).python });
 }
@@ -334,6 +375,11 @@ function drawTabs() {
   }
 }
 
+function renderMessage() {
+  $('message').textContent = reviewingSpelling ? spellingReviewMessage
+    : state.error || (state.pending ? 'Calculating… Esc cancels.' : recoveryMessage || state.notice);
+}
+
 function render() {
   const page = pageOf(state), settings = state.document.settings;
   const calculator = !page.graph && !page.sheet && !page.data && !page.python;
@@ -343,8 +389,7 @@ function render() {
   $('calc-mode').textContent = { auto: 'Auto', exact: 'Exact', approximate: 'Approx' }[settings.mode];
   $('angle-mode').textContent = angle;
   $('settings-status').textContent = state.inScratch ? 'Scratchpad' : 'Problem ' + (state.problem + 1) + ' · Page ' + (state.page + 1);
-  $('message').textContent = reviewingSpelling ? spellingReviewMessage
-    : state.error || (state.pending ? 'Calculating… Esc cancels.' : state.notice);
+  renderMessage();
   $('undo-spelling').hidden = !reviewingSpelling;
   $('entry-form').hidden = history.hidden = !calculator;
   if (entry.value !== state.input) entry.value = state.input;
@@ -1265,7 +1310,12 @@ function clearPhysicalKeys() {
   for (const key of ['ctrl', 'shift']) $('key-' + key).setAttribute('aria-pressed', String(state.latch === key));
 }
 window.addEventListener('blur', clearPhysicalKeys);
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearPhysicalKeys(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  clearPhysicalKeys();
+  flushRecovery();
+});
+window.addEventListener('pagehide', flushRecovery);
 document.querySelector('.paper').addEventListener('contextmenu', event => {
   event.preventDefault();
   named('calc-menu');

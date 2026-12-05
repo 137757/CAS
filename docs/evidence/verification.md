@@ -78,3 +78,9 @@ Multiple-regression checks use a design with independently derived coefficients 
 Sinusoidal and logistic regression checks recover coefficients from independently sampled curves. Fixtures cover unequally spaced inputs with an initial period, category and frequency filters, residuals, and saved sinusoidal equations evaluated in degree mode. The browser workflow opens the logistic regression wizard from the spreadsheet Statistics menu and checks its result columns.
 
 The rebuilt macOS app's JavaScriptCore calculator returned a logistic rate within 7×10⁻¹⁰ of the reference value and the exact roots 1, 2 and 3 for a cubic test equation.
+
+### Browser document recovery
+
+On deployed revision `71017e8`, an offline reload reset a document from DEG to RAD and lost its history and unfinished `2+` entry. The updated distribution restores all three and can calculate while offline. The full Chromium and WebKit workflows also verify active Graphs page recovery, stored graph equations, a Calculator template cursor position, legacy local document recovery, and protection against an older tab overwriting a newer save. The browser keeps one recovery copy for its current origin and profile. [Document tests](../../tests/session.test.mjs) · [Browser smoke test](../../scripts/browser-smoke.mjs)
+
+On Apple silicon with Node 24.11.1 and headless Chromium, a loopback test of the old build and the recovery build measured median/95th-percentile warm calculator response of 1.4/2.7 ms and 1.3/2.3 ms, respectively, across 105 operations per build. The median/95th-percentile input handler time was 0.2/0.3 ms in both builds across 300 edits per build. The browser grouped the edits into one 10.1 KB write per run, with each measured storage write taking 0.2–0.4 ms. These timings describe the tested short expressions and document size.

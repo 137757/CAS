@@ -1086,11 +1086,8 @@ try {
   const legacy = JSON.stringify(JSON.parse(payload));
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, legacy]);
   await page.reload();
-  assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), legacy);
-  assert.equal(await page.locator('#history button').count(), 0);
-  assert.equal(await page.locator('#pages [data-page]').count(), 1);
-  await page.locator('#open-file').setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/json', buffer: payload });
   await result('-1').waitFor();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), legacy);
   await result('[1, 2; 3, 4]').locator('math mtable').waitFor();
 
   await options('Calculator', 'Clear History');
@@ -1099,6 +1096,11 @@ try {
   await result('-1').waitFor();
   await page.getByRole('button', { name: '1.3 Graphs', exact: true }).click();
   assert.equal(await f1.inputValue(), 'x^2-4');
+  await page.reload();
+  await f1.waitFor();
+  assert.equal(await page.locator('#page-indicator').textContent(), '1.3');
+  assert.equal(await f1.inputValue(), 'x^2-4');
+  assert.equal(await page.locator('.plot-curve').count(), 2);
   await page.getByRole('button', { name: '1.1 Calculator', exact: true }).click();
   await page.getByRole('button', { name: 'Switch angle mode' }).click();
   assert.equal(await page.locator('#angle-mode').textContent(), 'DEG');
@@ -1117,16 +1119,36 @@ try {
   await checkKeycaps();
   await page.setViewportSize({ width: 320, height: 700 });
   await checkKeycaps();
+  await page.getByRole('button', { name: 'Switch angle mode' }).click();
+  await entry.fill('sqrt(12)+');
+  await entry.press('ArrowLeft');
+  const caret = await entry.evaluate(input => input.selectionStart);
   if (live) {
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await context.setOffline(true);
-    await page.reload();
-    assert.equal(await page.locator('#history button').count(), 0);
-    await entry.fill('2+3');
-    await entry.press('Enter');
-    await page.locator('#history .calculation').last().getByRole('button', { name: 'Recall result 5', exact: true }).waitFor();
-    await context.setOffline(false);
   }
+  await page.reload();
+  await result('-1').waitFor();
+  assert.equal(await page.locator('#angle-mode').textContent(), 'DEG');
+  assert.equal(await entry.inputValue(), 'sqrt(12)+');
+  assert.equal(await entry.evaluate(input => input.selectionStart), caret);
+  await entry.fill('314+159');
+  await entry.press('Enter');
+  await page.locator('#history .calculation').last().getByRole('button', { name: 'Recall result 473', exact: true }).waitFor();
+  if (live) await context.setOffline(false);
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.document.problems[0].pages[0].ans.n === '473', storageKey);
+  const recoveryTab = await context.newPage();
+  await recoveryTab.goto(url);
+  await recoveryTab.getByRole('button', { name: 'Recall result 473', exact: true }).waitFor();
+  const recoveryTabEntry = recoveryTab.getByRole('textbox', { name: 'Expression', exact: true });
+  await entry.fill('22+33');
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.input === '22+33', storageKey);
+  await recoveryTabEntry.fill('123+456');
+  await recoveryTab.getByText('Another tab saved a browser document.', { exact: false }).waitFor();
+  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).input, storageKey), '22+33');
+  await recoveryTab.close();
+  await entry.fill('');
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.input === '', storageKey);
 
   const alternatePlatform = await context.newPage();
   const otherOs = chord === 'Meta+m' ? 'Linux x86_64' : 'MacIntel';
@@ -1138,6 +1160,7 @@ try {
   assert.equal(await alternatePlatform.locator('#entry').inputValue(), 'solve()');
   await alternatePlatform.close();
   const closePages = await context.newPage();
+  await closePages.addInitScript(key => localStorage.removeItem(key), storageKey);
   await closePages.goto(url);
   const closeEntry = closePages.getByRole('textbox', { name: 'Expression', exact: true });
   await closeEntry.fill('4→d');

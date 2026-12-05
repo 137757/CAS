@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession, problemOf, pageOf, reduce } from '../src/core/session.mjs';
 import { calculate } from '../src/core/engine.mjs';
-import { decodeDocument, encodeDocument } from '../src/core/documents.mjs';
+import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery } from '../src/core/documents.mjs';
 import { format } from '../src/core/values.mjs';
 
 const act = (state, type, fields = {}) => reduce(state, { type, ...fields });
@@ -101,6 +101,39 @@ test('degree and DMS results survive document serialization', () => {
   const state = enter(enter(createSession(), '30°'), '1°30′0″', 2);
   const reopened = createSession(decodeDocument(encodeDocument(state.document)));
   assert.deepEqual(pageOf(reopened).history.map(({ result }) => format(result)), ['30°', '1°30′0″']);
+});
+
+test('browser recovery retains active document state without restarting a calculation', () => {
+  let state = act(createSession(), 'addProblem');
+  state = act(state, 'settings', { settings: { ...state.document.settings, angle: 'degree', mode: 'exact' } });
+  state = enter(state, '7/3→a');
+  state = act(state, 'addPage', { graph: true });
+  const graph = { ...pageOf(state).graph, expressions: ['a*x', ''] };
+  state = act(state, 'graph', { graph });
+  state = act(state, 'addPage');
+  state = act(state, 'input', { input: 'a^□+2', start: 2, end: 3 });
+  state = act(state, 'start', { pending: { id: 12, source: 'a^□+2' } });
+  const recovered = decodeRecovery(encodeRecovery(state));
+  const restored = { ...createSession(recovered.document), ...recovered };
+  assert.equal(restored.problem, 1);
+  assert.equal(restored.page, 2);
+  assert.equal(restored.input, 'a^□+2');
+  assert.equal(restored.input.slice(restored.start, restored.end), '□');
+  assert.equal(restored.pending, null);
+  assert.deepEqual(restored.document, state.document);
+  assert.deepEqual(decodeRecovery(encodeDocument(state.document)), { document: state.document });
+});
+
+test('browser recovery validates documents and can discard invalid editor metadata', () => {
+  const state = enter(createSession(), '12/5→a');
+  const bad = JSON.parse(encodeRecovery(state));
+  bad.end = 1;
+  assert.deepEqual(decodeRecovery(JSON.stringify(bad)), { document: state.document, problem: 0, page: 0 });
+  bad.page = 4;
+  assert.deepEqual(decodeRecovery(JSON.stringify(bad)), { document: state.document });
+  bad.document.problems[0].variables.a.d = '0';
+  assert.throws(() => decodeRecovery(JSON.stringify(bad)), /Invalid or unsupported/);
+  assert.throws(() => decodeRecovery('{"format":"study-cas-recovery","version":2}'), /Invalid or unsupported/);
 });
 
 test('shared insertion replaces a selection and selects the first template field', () => {
