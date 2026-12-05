@@ -1080,7 +1080,7 @@ try {
   await page.reload();
   assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), legacy);
   assert.equal(await page.locator('#history button').count(), 0);
-  assert.equal(await page.locator('#pages button').count(), 1);
+  assert.equal(await page.locator('#pages [data-page]').count(), 1);
   await page.locator('#open-file').setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/json', buffer: payload });
   await result('-1').waitFor();
   await result('[1, 2; 3, 4]').locator('math mtable').waitFor();
@@ -1129,6 +1129,37 @@ try {
   await alternatePlatform.keyboard.press('1');
   assert.equal(await alternatePlatform.locator('#entry').inputValue(), 'solve()');
   await alternatePlatform.close();
+  const closePages = await context.newPage();
+  await closePages.goto(url);
+  const closeEntry = closePages.getByRole('textbox', { name: 'Expression', exact: true });
+  await closeEntry.fill('4→d');
+  await closeEntry.press('Enter');
+  await closePages.getByRole('button', { name: 'Recall result 4', exact: true }).waitFor();
+  async function addClosablePage(label) {
+    await closePages.getByRole('button', { name: 'Insert page' }).click();
+    await closePages.locator('#menu-panel').getByRole('button', { name: label, exact: true }).click();
+  }
+  async function closeTab(label) {
+    const button = closePages.getByRole('button', { name: label, exact: true });
+    const close = closePages.getByRole('button', { name: 'Close page ' + label, exact: true });
+    await button.hover();
+    assert.equal(await close.evaluate(button => getComputedStyle(button).opacity), '1');
+    await close.click();
+  }
+  await addClosablePage('Python');
+  await addClosablePage('B Graphs');
+  const closeGraph = closePages.getByRole('textbox', { name: 'f1(x)', exact: true });
+  await closeGraph.fill('d*x+1');
+  await closeTab('1.2 Python');
+  assert.equal(await closeGraph.inputValue(), 'd*x+1');
+  await closeTab('1.2 Graphs');
+  await closeTab('1.1 Calculator');
+  assert.equal(await closePages.locator('#pages [data-page]').count(), 1);
+  assert.equal(await closePages.locator('#history button').count(), 0);
+  await closeEntry.fill('d[d](d^2)');
+  await closeEntry.press('Enter');
+  await closePages.getByRole('button', { name: 'Recall result 8', exact: true }).waitFor();
+  await closePages.close();
   const dataPage = await context.newPage();
   await dataPage.addInitScript(key => localStorage.removeItem(key), storageKey);
   dataPage.setDefaultTimeout(5000);

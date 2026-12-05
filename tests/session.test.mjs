@@ -30,6 +30,38 @@ test('page history snapshots share variables within a problem only', () => {
   assert.equal(problemOf(state).variables.a.n, '4');
 });
 
+test('closing pages keeps the adjacent page, shared variables and at least one page per problem', () => {
+  let state = enter(createSession(), '4→d');
+  state = act(state, 'addPage', { graph: true });
+  const graph = pageOf(state);
+  state = act(state, 'addPage', { python: true });
+  state = act(state, 'closePage', { problem: 0, page: 2 });
+  assert.equal(pageOf(state), graph);
+  state = act(state, 'closePage', { problem: 0, page: 0 });
+  assert.equal(state.page, 0);
+  assert.equal(pageOf(state), graph);
+  state = act(state, 'closePage', { problem: 0, page: 0 });
+  assert.deepEqual(pageOf(state).history, []);
+  assert.equal(pageOf(state).graph, undefined);
+  assert.equal(problemOf(state).variables.d.n, '4');
+  assert.doesNotThrow(() => decodeDocument(encodeDocument(state.document)));
+});
+
+test('closing an inactive page preserves an active draft and pending calculation', () => {
+  let state = act(createSession(), 'addPage', { python: true });
+  state = act(state, 'addPage');
+  const active = pageOf(state);
+  state = act(state, 'input', { input: '2+3', start: 3, end: 3 });
+  state = act(state, 'start', { pending: { id: 12, source: '2+3' } });
+  state = act(state, 'closePage', { problem: 0, page: 1 });
+  assert.equal(pageOf(state), active);
+  assert.equal(state.input, '2+3');
+  assert.equal(state.pending.id, 12);
+  state = act(state, 'closePage', { problem: 0, page: 1 });
+  assert.equal(state.pending, null);
+  assert.equal(state.input, '');
+});
+
 test('worker response IDs prevent stale writes and cancellation leaves entry intact', () => {
   const base = createSession();
   const started = act(act(base, 'input', { input: '1', start: 1, end: 1 }), 'start', { pending: { id: 3, source: '1' } });

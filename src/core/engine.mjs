@@ -33,10 +33,11 @@ export const commands = {
   ...distributionCommands, ...polynomial, ...collectionCommands, solve: null, csolve: null, linsolve: null,
 };
 const constants = { e: constant('e'), infinity: constant('infinity'), i: constant('i'), pi: constant('pi'), true: truth(true), false: truth(false) };
+const reservedVariable = name => Object.hasOwn(constants, name) || name === 'ans' || (name !== 'd' && Object.hasOwn(commands, name));
 export function systemVariableError(names, count, command) {
   if (names.length < 1 || names.length > 12 ||
-      names.some(name => !/^\p{L}[\p{L}\d_]*$/u.test(name) || Object.hasOwn(constants, name) ||
-        Object.hasOwn(commands, name) || ['ans', 'and', 'or', 'define', 'constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty'].includes(name))) {
+      names.some(name => !/^\p{L}[\p{L}\d_]*$/u.test(name) || reservedVariable(name) ||
+        ['and', 'or', 'define', 'constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty'].includes(name))) {
     return 'Enter valid calculator variable names separated by commas.';
   }
   if (new Set(names).size !== names.length) return 'Enter distinct variable names.';
@@ -435,7 +436,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
   let notice = '';
   let parameters = new Map();
   const constraints = new Map();
-  const validVariable = node => node?.type === 'name' && !own(constants, node.name) && !own(commands, node.name) && node.name !== 'ans';
+  const validVariable = node => node?.type === 'name' && !reservedVariable(node.name);
   const variableSpec = (node, withGuess) => {
     const hinted = withGuess && node?.type === 'binary' && node.op === '=';
     const variable = hinted ? node.left : node;
@@ -1476,7 +1477,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       const target = node.target ?? { kind: 'var', name: node.name };
       const { name } = target;
       if (node.lib || !['var', 'call'].includes(target.kind)) throw new TypeError('Expected a variable or an expression function.');
-      if (own(constants, name) || own(commands, name) || name === 'ans') throw new TypeError('Reserved variable name.');
+      if (reservedVariable(name) || target.kind === 'call' && own(commands, name)) throw new TypeError('Reserved variable name.');
       if (Object.keys(scope).length >= 128 && !own(scope, name)) throw new RangeError('Variable limit reached.');
       if (target.kind === 'call') {
         if (new Set(target.params).size !== target.params.length || target.params.some(param => !validVariable({ type: 'name', name: param }))) {

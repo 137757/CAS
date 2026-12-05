@@ -42,9 +42,11 @@ Open [Study CAS on localhost](http://127.0.0.1:4173/). The server binds to loopb
 - Use **Cmd+/** on macOS or **Ctrl+/** on Windows and Linux for a fraction. With an expression already entered, the shortcut puts it in the numerator and moves to the denominator. Typing **^** opens a superscript, and **Right Arrow** leaves it. Recognised commands display with their catalog spelling, such as `nCr`.
 - Use **+ → Graphs**. Enter `x^2-4` for `f1(x)` and press Enter, then enter `x-2` for `f2(x)`. The arrows beside the entry navigate between functions. Use **Menu → 6 Analyze Graph** to find a zero, intersection, or turning point. Choose a curve or pair of curves, then click two bounds or type them. Completed analysis leaves the result on the plot and exits the tool. Drag to pan, scroll to zoom both axes, pinch to adjust the x scale, or press **Menu → 4 → A** for Zoom Fit. Click a curve, result, or slider and press Delete to remove it. **Trace**, **Table**, and **Window** are also available.
 - Calculator definitions such as `define g(x)=x^2-4` can be called from a Graphs page in the same problem. Use `g(x)` in the graph entry. Within a Graphs page, expressions can refer to its numbered functions.
+- Use `d` as a variable, for example `4→d`. Derivative calls still use `d(expr,var)` or the derivative template.
 - In Calculator and Graphs, Enter offers a spelling correction when a command has one clear match. Review the corrected input and press Enter again, or click **Undo** to restore your draft.
 - Enter `ax+b` on a Graphs page to create sliders for any undefined coefficients. Choose which parameters to add in **Create Sliders**. Use **Ctrl**, then **x²**, to open the square-root template, or type **√** directly. Multiplication displays as a centred dot in Calculator and Graphs.
 - Each launch or reload starts with a blank Calculator page. **Document → Save Document…** and **Open Document…** are available for manual export and import.
+- Hover over a document tab and click **×** in its upper-right corner to remove the page. Closing the last page of a problem opens a blank Calculator page and keeps the problem’s shared variables.
 
 The existing optional macOS wrapper can still be built with `./native/build.sh` using Python 3 and the Apple Command Line Tools. It uses the same workspace and starts with a blank document.
 

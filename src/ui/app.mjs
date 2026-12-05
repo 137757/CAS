@@ -111,6 +111,7 @@ if (native) {
 let state = createSession();
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
+let workspacePageId = 0;
 let paletteMode = 'catalog';
 let menuName = '';
 let menuStack = [];
@@ -120,9 +121,11 @@ const editUndo = [], editRedo = [];
 function dispatch(action) {
   const previous = state;
   state = reduce(state, action);
+  const switchedPage = ['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
+    action.type === 'closePage' && pageOf(previous) !== pageOf(state);
+  if (switchedPage && (action.type === 'document' || pageOf(previous) !== pageOf(state))) workspacePageId++;
   if (action.type === 'start' || previous.input !== state.input) reviewingSpelling = Boolean(action.spellingReview);
-  if (['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
-      (action.type === 'resolve' && previous.input !== state.input)) {
+  if (switchedPage || (action.type === 'resolve' && previous.input !== state.input)) {
     reviewingSpelling = false;
     editUndo.length = editRedo.length = 0;
   } else if (!action.fromUndo && previous.input !== state.input &&
@@ -303,12 +306,23 @@ function drawTabs() {
   tabs.replaceChildren();
   for (const [problem, item] of state.document.problems.entries()) {
     for (const [page, content] of item.pages.entries()) {
+      const tab = document.createElement('div');
+      tab.className = 'page-tab';
       const button = document.createElement('button');
+      button.type = 'button';
       button.dataset.page = problem + ',' + page;
       button.textContent = (problem + 1) + '.' + (page + 1) + ' ' + pageTitle(content);
       const selected = !state.inScratch && problem === state.problem && page === state.page;
       button.setAttribute('aria-pressed', String(selected));
-      tabs.append(button);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'close-page';
+      close.dataset.closePage = button.dataset.page;
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close page ' + button.textContent);
+      close.title = 'Close page';
+      tab.append(button, close);
+      tabs.append(tab);
     }
   }
   if (state.inScratch) {
@@ -352,10 +366,10 @@ function render() {
       if (next) next.scrollIntoView({ block: 'nearest', container: 'nearest' });
     }
   }
-  graph.render(page.graph, variables, settings, state.problem + '.' + state.page);
+  graph.render(page.graph, variables, settings, workspacePageId);
   sheet.render(page.sheet, linked, settings, state.page);
   dataPage.render(page.data, variables, settings);
-  python.render(page.python, state.problem + '.' + state.page);
+  python.render(page.python, workspacePageId);
   const tabs = state.document.problems.map(item => item.pages.map(pageTitle).join('|')).join(',') +
     ';' + state.problem + '.' + state.page + ';' + state.inScratch;
   if (tabs !== shownTabs) {
@@ -1081,7 +1095,15 @@ document.addEventListener('click', event => {
     if (menuName && !menuPanel.contains(event.target)) closeMenu();
     return;
   }
-  const { action, secondary, pick, page, command } = button.dataset;
+  const { action, secondary, pick, page, command, closePage } = button.dataset;
+  if (closePage) {
+    const [problem, index] = closePage.split(',').map(Number);
+    if (!state.inScratch && problem === state.problem && index === state.page) stopWorker();
+    closeMenu();
+    dispatch({ type: 'closePage', problem, page: index });
+    focusEntry();
+    return;
+  }
   if (action) {
     const menuKey = { 'history:-1': 'ArrowUp', 'history:1': 'ArrowDown', 'move:-1': 'ArrowLeft', 'move:1': 'ArrowRight', enter: 'Enter', tab: 'Tab', delete: 'Backspace' };
     if (menuName && useMenuKey(menuKey[action] ?? action)) return;

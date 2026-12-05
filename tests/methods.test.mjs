@@ -353,6 +353,18 @@ test('calculator spelling corrects complete command tokens in the editor and sub
   assert.equal(calculatorDisplay('Define f(x)=x'), 'define f(x)=x');
 });
 
+test('d works as a variable without overriding derivative calls', () => {
+  assert.equal(show('4→d:d+1'), '5');
+  assert.equal(show('4→d:d[d](d^2)'), '8');
+  assert.equal(show('4→d:d(x^2,x)+d'), '2*x+4');
+  assert.equal(show('4→d:solve(2d+1=9,d)'), 'd=4');
+  assert.equal(show('define f(d)=d^2:f(3)'), '9');
+  assert.equal(show('4→d:DelVar d:d'), 'd');
+  assert.equal(show('solve(system(d+x=5,d-x=1),{d,x})'), 'd=3 and x=2');
+  assert.deepEqual(expressionTokens('d + d(x^2,x)', -1, { d: true }).filter(token => token.text === 'd')
+    .map(({ command, bound }) => [command, bound]), [[false, true], [true, false]]);
+});
+
 test('command spelling offers unique corrections and preserves mathematical names', () => {
   assert.equal(correctCommandSpelling('sovle(x=2,x)+nrc(10,3)+normdcf(0,1)'), 'solve(x=2,x)+nCr(10,3)+normCdf(0,1)');
   assert.equal(correctCommandSpelling('defnie sovle(x)=sqtr(x):sovle(2)'), 'define sovle(x)=sqrt(x):sovle(2)');
