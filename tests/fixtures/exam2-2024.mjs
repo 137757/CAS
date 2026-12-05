@@ -67,8 +67,9 @@ check('B1di', 'Translate one quartic maximum onto another', '81/16-4', '17/16',
 check('B1dii', 'Align two quartic minimum locations', '((3/sqrt(10))*sqrt(5/2)+1/2)', 2,
   'Move the other minimum to −1 by symmetry. The vertical translation is 9/4.');
 record('B2a', 'Derivative of a piecewise temperature model', [
-  expression('d(12+30*t,t)', '30'), expression('d(22,t)', '0'),
-], 'Differentiate each piece and exclude the corner. A direct symbolic derivative of the full piecewise expression is unresolved.');
+  expression('d(piecewise(12+30*t,t<1/3,22),t)', 'piecewise(30, t<1/3, undef, t=1/3, 0)'),
+  expression('d(piecewise(12+30*t,t<1/3,22),t)|t=1/3', 'undef'),
+]);
 check('B2b', 'Average temperature change per hour', '(22-12)/(1/2)', '20');
 record('B2ci', 'Derivative of an exponential temperature model', [
   expression('d(22-10*e^(-6*t),t)|t=0', '60'),

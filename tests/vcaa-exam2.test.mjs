@@ -10,13 +10,24 @@ const fixtureDir = new URL('./fixtures/', import.meta.url);
 const modules = (await readdir(fixtureDir)).filter(name => /^exam2-.*\.mjs$/.test(name)).sort();
 const rows = (await Promise.all(modules.map(name => import(new URL(name, fixtureDir)))))
   .flatMap(module => module.default);
-const labels = new Set(inventory.flatMap(({ year, questions }) => questions.map(question => year + ' ' + question)));
+const paperLabel = ({ year, edition }) => edition ? year + ' ' + edition : String(year);
+const locator = (paper, question) => paperLabel(paper) + ' ' + question;
+const labels = new Set(inventory.flatMap(paper => paper.questions.map(question => locator(paper, question))));
+const statuses = new Set(['full', 'alternative', 'partial', 'unsupported', 'independent']);
 
 test('VCAA Exam 2 fixtures account for every source locator', () => {
   const covered = new Set();
-  for (const { year, question, topic, checks, notes } of rows) {
-    const label = year + ' ' + question;
+  for (const row of rows) {
+    const { year, question, topic, checks, notes, status, workflow } = row;
+    const label = locator(row, question);
     assert.ok(labels.has(label), 'Unknown question: ' + label);
+    if (year >= 2026) {
+      assert.ok(!covered.has(label), 'Duplicate classification: ' + label);
+      assert.ok(statuses.has(status) && workflow, 'Missing workflow classification: ' + label);
+      if (status === 'full' || status === 'alternative') assert.ok(checks.length, 'Missing workflow check: ' + label);
+      if (status !== 'full') assert.ok(notes, 'Missing manual steps or limitations: ' + label);
+      if (status === 'independent' || status === 'unsupported') assert.equal(checks.length, 0, 'Unexpected calculator check: ' + label);
+    }
     covered.add(label);
     assert.ok(topic && (checks.length || notes), 'Missing calculation or audit note: ' + label);
     for (const check of checks) {
@@ -26,9 +37,10 @@ test('VCAA Exam 2 fixtures account for every source locator', () => {
   assert.deepEqual(covered, labels);
 });
 
-for (const { year, question, topic, checks } of rows) {
+for (const row of rows) {
+  const { question, topic, checks } = row;
   if (!checks.length) continue;
-  test('VCAA ' + year + ' Exam 2 ' + question + ' · ' + topic, () => {
+  test('VCAA ' + paperLabel(row) + ' Exam 2 ' + question + ' · ' + topic, () => {
     for (const { source, expected, settings, approximate, tolerance } of checks) {
       const numerical = typeof expected === 'number';
       const { result } = calculate({ source, settings, forceApproximate: approximate ?? numerical });

@@ -55,8 +55,8 @@ check('B4f','Normal spread for a central 99% probability','0.16/invNorm(0.995)',
 check('B4g','Infer confidence level from proportion interval','2*normCdf(-infinity,(0.9493-0.7382)/2/sqrt((27/32)*(5/32)/32))-1',0.899913314098546);
 const density = 'sin(sqrt((v-30)/3))/(6*pi)';
 check('B4h','Tail of trigonometric serving-speed density','round(nInt('+density+',v,50,3*pi^2+30),4)',.1345);
-check('B4i','Mean of trigonometric serving-speed density','nInt(v*'+density+',v,30,3*pi^2+30)',3*Math.PI**2+12,
-  'The numeric result checks the exact mean. Derive 3π²+12 by substituting u=√((v−30)/3) and integrating by parts.');
+check('B4i','Mean of trigonometric serving-speed density','integral(v*'+density+',v,30,3*pi^2+30)',3*Math.PI**2+12,
+  'The exact result is independently equivalent to 3π²+12. The Methods suite separately asserts that the direct integral retains a fully symbolic result.');
 check('B4j','Normalize and scale a transformed density','linSolve(system(2*a/3=1,b=2/3),{a,b})','{3/2, 2/3}',
   'Take the exact ratio of means to obtain b=2/3. Normalization gives a·b=1.');
 reasoning('B5a','Sequence of exponential transformations','Read the symbolic graph transformations from the rule.');
