@@ -54,31 +54,38 @@ export function numericalSolve(residualAt, { guess, lower = -Infinity, upper = I
   }
   const start = guess ?? Math.max(lower, Math.min(0, upper));
   const points = new Map();
+  const searchPoints = new Map();
   const sample = x => {
     if (!Number.isFinite(x) || x < lower || x > upper) return NaN;
     if (!points.has(x)) points.set(x, residualAt(x));
     return points.get(x);
   };
   const initial = sample(start);
+  searchPoints.set(start, initial);
   if (Number.isFinite(initial)) {
     const nearGuess = improve(sample, { x: start, y: initial }, lower, upper);
     if (nearGuess !== null) return nearGuess;
   }
-  for (const bound of [lower, upper]) sample(bound);
+  const scan = x => {
+    if (Number.isFinite(x) && x >= lower && x <= upper) searchPoints.set(x, sample(x));
+  };
+  for (const bound of [lower, upper]) scan(bound);
   if (Number.isFinite(lower) && Number.isFinite(upper)) {
     for (let i = 1; i < 128; i++) {
       const weight = i / 128;
-      sample(lower * (1 - weight) + upper * weight);
+      scan(lower * (1 - weight) + upper * weight);
     }
   } else {
     const base = Math.max(1, Math.abs(start)) / 32;
     for (let step = 0; step < 120; step++) {
       const delta = base * 1.6 ** (step - 24);
-      sample(start - delta);
-      sample(start + delta);
+      scan(start - delta);
+      scan(start + delta);
     }
   }
-  const ordered = Array.from(points, ([x, y]) => ({ x, y })).sort((a, b) => a.x - b.x);
+  // Newton's derivative probes are memoized, but must not replace the
+  // wider search brackets that establish convergence at machine precision.
+  const ordered = Array.from(searchPoints, ([x, y]) => ({ x, y })).sort((a, b) => a.x - b.x);
   const brackets = [];
   const refinements = [];
   for (const [index, point] of ordered.entries()) {

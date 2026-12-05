@@ -431,13 +431,13 @@ export function numericalSlope(fn, point) {
   return Number.isFinite(centered) ? centered : left / 2 + right / 2;
 }
 
-export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16) {
+export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16, smoothEndpoints = true) {
   if (Number.isNaN(lower) || Number.isNaN(upper) || !Number.isFinite(tol) || tol <= 0) {
     throw new RangeError('Use valid integral bounds and a positive tolerance.');
   }
   if (lower === upper) return { value: 0, warning: false };
   if (lower > upper) {
-    const rev = numericalIntegrate(fn, upper, lower, tol, maxDepth);
+    const rev = numericalIntegrate(fn, upper, lower, tol, maxDepth, smoothEndpoints);
     return { value: -rev.value, warning: rev.warning };
   }
   // Transform improper integrals onto [-1, 1] or [0, 1]
@@ -487,7 +487,19 @@ export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16) 
     }
   }
   if (!Number.isFinite(total)) throw new RangeError('Integral diverges or exceeds numeric range.');
-  return { value: total, warning: warning || totalErr > 1e-4 * Math.max(1, Math.abs(total)) };
+  warning ||= totalErr > 1e-4 * Math.max(1, Math.abs(total));
+  const width = upper - lower;
+  if (warning && smoothEndpoints && Number.isFinite(width)) {
+    // A zero Jacobian at both endpoints smooths integrable root cusps.
+    const retry = numericalIntegrate(t => {
+      const offset = t <= 0.5 ? t : 1 - t;
+      const displacement = width * offset * offset * (3 - 2 * offset);
+      const x = t <= 0.5 ? lower + displacement : upper - displacement;
+      return fn(x) * (6 * width * t * (1 - t));
+    }, 0, 1, tol, maxDepth, false);
+    if (!retry.warning) return retry;
+  }
+  return { value: total, warning };
 }
 
 export function limitExpr(expr, varName, point, dir = 0, evalFn, settings = {}) {
@@ -546,6 +558,32 @@ export function limitExpr(expr, varName, point, dir = 0, evalFn, settings = {}) 
   // Finite point
   const direct = evalAt(point);
   if (direct && direct.type !== 'undef') return direct;
+
+  if (dir && settings.complex !== 'rectangular') {
+    const valueAtPoint = term => {
+      try { return evalFn(substituteValue(term, varName, point)); }
+      catch { return null; }
+    };
+    const logDivergence = term => {
+      if (term.type === 'operation' && ['+', '-'].includes(term.op)) {
+        const left = valueAtPoint(term.left), right = valueAtPoint(term.right);
+        if (numeric(left)) return (term.op === '-' ? -1 : 1) * logDivergence(term.right);
+        if (numeric(right)) return logDivergence(term.left);
+      }
+      if (term.type !== 'function' || !['ln', 'log'].includes(term.name)) return 0;
+      const [argument, base] = term.args;
+      const argumentAt = valueAtPoint(argument);
+      if (!numeric(argumentAt) || !zero(argumentAt)) return 0;
+      const slope = valueAtPoint(diffExpr(argument, varName, 1, settings));
+      if (!numeric(slope) || real(slope) * dir <= 0) return 0;
+      if (!base) return -1;
+      const baseAt = valueAtPoint(base);
+      if (!numeric(baseAt) || real(baseAt) <= 0 || real(baseAt) === 1) return 0;
+      return real(baseAt) > 1 ? -1 : 1;
+    };
+    const sign = logDivergence(expr);
+    if (sign) return sign > 0 ? constant('infinity') : operation('*', minusOne, constant('infinity'));
+  }
 
   // Indeterminate 0/0: try L'Hopital on rational / differentiable quotients
   let cur = expr;
@@ -765,6 +803,14 @@ export function numericalExtrema(findMax, fn, lower = -Infinity, upper = Infinit
     if (ys[i] <= ys[i - 1] && ys[i] <= ys[i + 1]) {
       const cand = golden(grid[i - 1], grid[i + 1]);
       if (cand.y < bestY) { bestY = cand.y; bestX = cand.x; }
+    }
+  }
+  // A turning point can lie between an endpoint and the first interior sample
+  // even when the endpoint wins the coarse scan.
+  for (const [edge, inner] of [[0, 1], [grid.length - 1, grid.length - 2]]) {
+    if (ys[edge] < ys[inner]) {
+      const cand = golden(Math.min(grid[edge], grid[inner]), Math.max(grid[edge], grid[inner]));
+      if (cand.y < bestY) { bestX = cand.x; bestY = cand.y; }
     }
   }
   if (!Number.isFinite(bestY)) throw new RangeError('No finite extremum found.');

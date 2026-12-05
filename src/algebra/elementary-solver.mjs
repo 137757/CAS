@@ -3,6 +3,26 @@ import { approximateValue, combine, constant, operation, squareRoot, truth, zero
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);
+const approximateScalar = value => approximateValue(value, (name, args) =>
+  name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args });
+
+function specialInverseAngle(name, target, magnitude, halfTurn) {
+  let coefficient = one, radical = target;
+  if (target.op === '*') [coefficient, radical] = [target.left, target.right];
+  if (target.op === '/' && target.right.type === 'exact' && !zero(target.right)) {
+    [coefficient, radical] = [combine('/', one, target.right), target.left];
+  }
+  if (coefficient.type !== 'exact' || radical.type !== 'function' || radical.name !== 'sqrt' ||
+      radical.args[0].type !== 'exact') return null;
+  const squared = combine('*', combine('^', coefficient, exact(2n)), radical.args[0]);
+  const key = squared.n + '/' + squared.d;
+  const angles = name === 'tan' ? { '1/3': 30, '1/1': 45, '3/1': 60 }
+    : name === 'sin' ? { '1/4': 30, '1/2': 45, '3/4': 60 }
+      : { '1/4': 60, '1/2': 45, '3/4': 30 };
+  if (!Object.hasOwn(angles, key)) return null;
+  const angle = magnitude >= 0 ? angles[key] : name === 'cos' ? 180 - angles[key] : -angles[key];
+  return combine('*', exact(BigInt(angle), 180n), halfTurn);
+}
 const disjoin = (left, right) => {
   const branches = value => value.type === 'operation' && value.op === 'or'
     ? [...branches(value.left), ...branches(value.right)] : [value];
@@ -42,6 +62,61 @@ function logarithm(target, base) {
     : { type: 'function', name: 'log', args: [target, base] };
 }
 
+export function reduceTrigZero(equation) {
+  if (equation.op !== '=') return equation;
+  let argument;
+  const coefficients = { sin: exact(0n), cos: exact(0n) };
+  function collect(value, scale) {
+    if (zero(value)) return true;
+    if (value.op === '+' || value.op === '-') {
+      return collect(value.left, scale) && collect(value.right, value.op === '-' ? negate(scale) : scale);
+    }
+    if (value.op === '*') {
+      if (numeric(value.left)) return collect(value.right, combine('*', scale, value.left));
+      if (numeric(value.right)) return collect(value.left, combine('*', scale, value.right));
+    }
+    if (value.op === '/' && numeric(value.right) && !zero(value.right)) return collect(value.left, combine('/', scale, value.right));
+    if (value.type !== 'function' || !Object.hasOwn(coefficients, value.name) || value.args.length !== 1) return false;
+    if (argument && JSON.stringify(argument) !== JSON.stringify(value.args[0])) return false;
+    argument = value.args[0];
+    coefficients[value.name] = combine('+', coefficients[value.name], scale);
+    return true;
+  }
+  if (!collect(equation.left, one) || !collect(equation.right, minusOne) ||
+      zero(coefficients.sin) || zero(coefficients.cos)) return equation;
+  // At a zero of this combination cos(argument) cannot be zero.
+  return operation('=', { type: 'function', name: 'tan', args: [argument] },
+    combine('/', negate(coefficients.cos), coefficients.sin));
+}
+
+export function removeNonzeroFactors(equation) {
+  if (equation.op !== '=') return equation;
+  const residual = combine('-', equation.left, equation.right);
+  const firstTerm = value => ['+', '-'].includes(value.op) ? firstTerm(value.left) : value;
+  const factors = value => value.op === '*' ? [...factors(value.left), ...factors(value.right)] : [value];
+  function strip(value, key) {
+    if (JSON.stringify(value) === key) return one;
+    if (value.op === '*') {
+      const left = strip(value.left, key);
+      if (left) return combine('*', left, value.right);
+      const right = strip(value.right, key);
+      return right ? combine('*', value.left, right) : null;
+    }
+    if (value.op === '+' || value.op === '-') {
+      const left = strip(value.left, key), right = strip(value.right, key);
+      return left && right ? combine(value.op, left, right) : null;
+    }
+    return null;
+  }
+  let result = residual;
+  for (const factor of factors(firstTerm(residual))) {
+    if (factor.op !== '^' || !(factor.left.name === 'e' && factor.left.type === 'constant' ||
+        numeric(factor.left) && real(factor.left) > 0)) continue;
+    result = strip(result, JSON.stringify(factor)) ?? result;
+  }
+  return result === residual ? equation : operation('=', result, exact(0n));
+}
+
 // Invert only single-branch operations with enough information to check their real domain.
 export function isolateElementary(equation, variable, settings, integerParameter) {
   if (equation.type !== 'operation' || equation.op !== '=') return null;
@@ -56,8 +131,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
         !contains(value.right, variable) && numeric(value.right) &&
         Number.isInteger(real(value.right)) && real(value.right) >= 2 && real(value.right) <= 8) {
       const exponent = real(value.right);
-      const evaluated = approximateValue(target, (name, args) =>
-        name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args });
+      const evaluated = approximateScalar(target);
       if (!numeric(evaluated)) return null;
       const y = real(evaluated);
       if (y < 0) {
@@ -71,7 +145,10 @@ export function isolateElementary(equation, variable, settings, integerParameter
       const negative = isolate(value.left, negate(root), true);
       return positive && negative ? disjoin(negative, positive) : null;
     }
-    if (value.type === 'function' && value.args.length >= 1 && numeric(target)) {
+    if (value.type === 'function' && value.args.length >= 1) {
+      const trig = ['sin', 'cos', 'tan'].includes(value.name);
+      const evaluated = trig ? approximateScalar(target) : target;
+      if (!numeric(evaluated)) return null;
       const arg = value.args[0];
       if (!contains(arg, variable)) return null;
       if (value.name === 'ln' || value.name === 'log') {
@@ -90,13 +167,14 @@ export function isolateElementary(equation, variable, settings, integerParameter
         const negative = isolate(arg, negate(target), true);
         return positive && negative ? operation('or', negative, positive) : null;
       }
-      if (['sin', 'cos', 'tan'].includes(value.name)) {
-        const y = real(target);
+      if (trig) {
+        const y = real(evaluated);
         if (value.name !== 'tan' && Math.abs(y) > 1) return truth(false);
         const halfTurn = settings.angle === 'degree' ? exact(180n) : settings.angle === 'gradian' ? exact(200n) : constant('pi');
         const quarterTurn = settings.angle === 'degree' ? exact(90n) : combine('/', halfTurn, exact(2n));
         const offset = combine('*', value.name === 'tan' ? halfTurn : combine('*', exact(2n), halfTurn), integerParameter);
-        let principal = { type: 'function', name: 'arc' + value.name, args: [target] };
+        let principal = specialInverseAngle(value.name, target, y, halfTurn) ??
+          { type: 'function', name: 'arc' + value.name, args: [numeric(target) ? target : evaluated] };
         if (zero(target)) principal = value.name === 'cos' ? quarterTurn : exact(0n);
         else if (value.name === 'cos' && y === 1) principal = exact(0n);
         else if (value.name === 'cos' && y === -1) principal = halfTurn;
@@ -121,10 +199,10 @@ export function isolateElementary(equation, variable, settings, integerParameter
     const variableSide = leftHas ? left : right;
     if (op === '+') return isolate(variableSide, combine('-', target, fixed), transformed);
     if (op === '-') return isolate(variableSide, leftHas ? combine('+', target, fixed) : combine('-', fixed, target), transformed);
-    if (!numeric(fixed)) return null;
-    if (op === '*' && !zero(fixed)) return isolate(variableSide, combine('/', target, fixed), transformed);
-    if (op === '/' && leftHas && !zero(fixed)) return isolate(variableSide, combine('*', target, fixed), transformed);
-    return null;
+    if (op !== '*' && !(op === '/' && leftHas)) return null;
+    const magnitude = approximateScalar(fixed);
+    if (!numeric(magnitude) || zero(magnitude)) return null;
+    return isolate(variableSide, op === '*' ? combine('/', target, fixed) : combine('*', target, fixed), transformed);
   }
   if (contains(equation.left, variable) && !contains(equation.right, variable)) return isolate(equation.left, equation.right);
   if (contains(equation.right, variable) && !contains(equation.left, variable)) return isolate(equation.right, equation.left);
