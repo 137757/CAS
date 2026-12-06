@@ -45,6 +45,16 @@ test('piecewise derivatives respect continuous joins, kinks, isolated values and
   near('nDerivative(sin(10000000*x),x=0)', 1e7, 1e-7);
 });
 
+test('limit templates accept one-sided signs after the full approach point', () => {
+  assert.equal(text('limit[x,0-](1/x)'), '-∞');
+  assert.equal(text('limit[x,0+](1/x)'), '∞');
+  assert.equal(text('limit[x,0](1/x)'), 'undef');
+  assert.equal(text('limit[x,1-1/2-](1/(x-1/2))'), '-∞');
+  assert.equal(text('limit[x,-1+](1/(x+1))'), '∞');
+  assert.equal(text('limit[x,0,-1](1/x)'), '-∞');
+  assert.equal(text('limit(1/x,x,0,1)'), '∞');
+});
+
 test('piecewise limits and integrals use the active interval, ignoring isolated values', () => {
   const jump = 'piecewise(1,x<0,3)';
   assert.equal(text('limit(' + jump + ',x,0)'), 'undef');

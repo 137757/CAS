@@ -567,6 +567,21 @@ try {
     await page.locator('#history .calculation').nth(before)
       .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
   }
+  for (const [sign, expected] of [['-', '-∞'], ['+', '∞']]) {
+    await entry.fill('');
+    await page.keyboard.press(chord);
+    for (const key of ['4', '4']) await page.keyboard.press(key);
+    await page.keyboard.type('x');
+    await entry.press('Tab');
+    await page.keyboard.type('0' + sign);
+    assert.equal(await page.locator('#template-preview munder msup').count(), 1);
+    await entry.press('Tab');
+    await page.keyboard.type('1/x');
+    const before = await page.locator('#history .calculation').count();
+    await entry.press('Enter');
+    await page.locator('#history .calculation').nth(before)
+      .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
+  }
   await entry.fill('');
   await page.keyboard.press(chord);
   for (const key of ['4', '2']) await page.keyboard.press(key);

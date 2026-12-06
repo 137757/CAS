@@ -93,7 +93,11 @@ export function templateIcon(kind, field, count = 3) {
       shape = node('mrow', node('munderover', sign, node('mrow', slot(0), op('='), slot(1)), slot(2)), gap(), parenthesized(slot(3)));
       break;
     }
-    case 'limit': shape = node('mrow', node('munder', node('mi', 'lim'), node('mrow', slot(0), op('→'), slot(1))), gap(), parenthesized(slot(2))); break;
+    case 'limit': {
+      const point = count === 4 ? node('msup', slot(1), slot(3)) : slot(1);
+      shape = node('mrow', node('munder', node('mi', 'lim'), node('mrow', slot(0), op('→'), point)), gap(), parenthesized(slot(2)));
+      break;
+    }
     default: shape = node('mrow', slot(0), op(','), slot(1));
   }
   return node('math', shape);
@@ -179,7 +183,8 @@ export function templateRegions(input, from = 0, to = input.length) {
       kind = ({ '√': 'sqrt', '∫': 'integral', '∑': 'sum', '∏': 'product', d: 'derivative', abs: 'absolute' })[name] ?? name;
       fields = first.fields;
       if (second) {
-        fields = [...fields, ...second.fields];
+        fields = name === 'limit' && first.fields.length === 3
+          ? [...fields.slice(0, 2), ...second.fields, fields[2]] : [...fields, ...second.fields];
         if (name === '∫') kind = 'definite';
         if (name === 'log') kind = 'log-base';
         if (name === 'd' && first.fields.length === 2) {
@@ -338,7 +343,12 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
         const field = region.fields[index];
         if (!field) return node('mtext', ' ');
         const [left, right] = field;
-        const pieces = render(left, right, depth + 1);
+        const suffix = region.kind === 'limit' && region.fields.length === 3 && index === 1
+          ? /[+−-]\s*$/.exec(source.slice(left, right)) : null;
+        const pieces = suffix?.index > 0
+          ? [node('msup', node('mrow', ...render(left, left + suffix.index, depth + 1)),
+            node('mrow', ...plain(left + suffix.index, right)))]
+          : render(left, right, depth + 1);
         if (left === right) pieces.push(emptyField(left, right));
         const slot = sourceRange(node('mrow', ...pieces), left, right, 'data-math-slot');
         return slot;

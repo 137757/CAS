@@ -86,7 +86,7 @@ export const calculatorMenu = [
   ], '3'),
   group('Calculus', [
     action('Derivative', 'template:derivative', '1'), action('Derivative at a Point', 'template:point-derivative', '2'),
-    action('Integral', 'template:definite', '3'), command('Limit', 'limit', '4'), action('Sum', 'template:sum', '5'), action('Product', 'template:product', '6'),
+    action('Integral', 'template:definite', '3'), action('Limit', 'template:limit', '4'), action('Sum', 'template:sum', '5'), action('Product', 'template:product', '6'),
     command('Function Minimum', 'fMin', '7'), command('Function Maximum', 'fMax', '8'), command('Tangent Line', 'tangentLine', '9'),
     command('Normal Line', 'normalLine', 'A'), command('Arc Length', 'arcLen', 'B'), group('Series', [
       command('Taylor Polynomial', 'taylor'), command('Series', 'series'), command('Dominant Term', 'dominantTerm'),
