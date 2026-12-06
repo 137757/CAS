@@ -435,6 +435,14 @@ test('fractions and powers wrap the local expression and support structural dele
   const source = 'log[2](1+x)';
   assert.equal(contextualTemplate(source, 10, 10, 'fraction').input, 'log[2]((1+x)/(□))');
   assert.equal(templateRegions('"log[2](8) and (1)/(2)"').length, 0);
+  const power = templateRegions('2x^2')[0];
+  assert.deepEqual(power.fields, [[1, 2], [3, 4]]);
+  assert.deepEqual(templateRegions('2e3^2')[0].fields, [[0, 3], [4, 5]]);
+  assert.equal(templateRegions('2sqrt(x)')[0].kind, 'sqrt');
+  assert.equal(templateRegions('αsqrt(x)').length, 0);
+  assert.equal(templateRegions('sin(x)/(2)').length, 0);
+  assert.equal(templateRegions('sin((x)/(2))')[0].kind, 'fraction');
+  assert.equal(templateRegions('x_2abc').length, 0);
   assert.equal(show('solve((x^(2)-9)/(x-3)=0,x)'), 'x=-3');
   assert.equal(show('d[x,2]((x^(4))/(2))'), '6*x^2');
 });

@@ -112,6 +112,7 @@ if (native) {
 let recoveryRevision = null, recoveryMessage = '', recoveryTimer, pendingRecovery;
 const recovered = native ? {} : loadRecovery();
 let state = { ...createSession(recovered.document), ...recovered };
+state.input = calculatorSpelling(state.input);
 let worker, timer, sequence = 0;
 let visibleHistory, visibleDigits, shownTabs;
 let workspacePageId = 0;
@@ -162,6 +163,12 @@ function scheduleRecovery(previous) {
 function dispatch(action) {
   const previous = state;
   state = reduce(state, action);
+  if (!action.composing && previous.input !== state.input) {
+    // The native input supplies caret and selection geometry for the mirror.
+    // Canonical command names use the same source offsets in both layers.
+    const input = calculatorSpelling(state.input);
+    if (input !== state.input) state = { ...state, input };
+  }
   const switchedPage = ['document', 'addPage', 'addProblem', 'scratch', 'page'].includes(action.type) ||
     action.type === 'closePage' && pageOf(previous) !== pageOf(state);
   if (switchedPage && (action.type === 'document' || pageOf(previous) !== pageOf(state))) workspacePageId++;
@@ -223,7 +230,7 @@ function drawHistory(rows, digits, variables) {
             symbol.textContent = token.display;
             button.append(symbol);
           }
-        } else button.textContent = side ? value : calculatorDisplay(value);
+        } else button.textContent = calculatorDisplay(value);
       }
       line.append(button);
     }
@@ -255,6 +262,7 @@ function drawTemplatePreview(variables) {
   rootOfEntry.classList.toggle('structured-entry', structured);
   templatePreview.hidden = !structured;
   if (structured) paintMathEntry(templatePreview, entry, variables);
+  else if (templatePreview.firstChild) templatePreview.replaceChildren();
 }
 
 function moveSpatial(key) {
@@ -1195,7 +1203,12 @@ document.addEventListener('click', event => {
   }
 });
 
-entry.addEventListener('input', () => dispatch({ type: 'input', input: entry.value, start: entry.selectionStart, end: entry.selectionEnd }));
+entry.addEventListener('input', event => dispatch({ type: 'input', input: entry.value,
+  start: entry.selectionStart, end: entry.selectionEnd, composing: event.isComposing }));
+entry.addEventListener('compositionend', () => {
+  const input = calculatorSpelling(entry.value);
+  if (entry.value !== input) dispatch({ type: 'input', input, start: entry.selectionStart, end: entry.selectionEnd });
+});
 entry.addEventListener('scroll', () => { mirror.scrollLeft = entry.scrollLeft; });
 function syncEntrySelection() {
   if (document.activeElement === entry && (state.start !== entry.selectionStart || state.end !== entry.selectionEnd)) {

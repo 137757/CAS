@@ -255,6 +255,20 @@ try {
   await page.getByRole('button', { name: 'Recall expression 4→x', exact: true }).waitFor();
   await entry.fill('x+e');
   assert.deepEqual(await page.locator('#entry-mirror .bound-symbol').allTextContents(), ['x', 'e']);
+  const emphasisWidth = await page.locator('#entry-mirror').evaluate(mirror => {
+    const range = document.createRange();
+    range.selectNodeContents(mirror);
+    const styledWidth = range.getBoundingClientRect().width;
+    const plain = mirror.cloneNode(false);
+    plain.textContent = mirror.textContent;
+    plain.style.visibility = 'hidden';
+    mirror.after(plain);
+    range.selectNodeContents(plain);
+    const width = range.getBoundingClientRect().width;
+    plain.remove();
+    return styledWidth - width;
+  });
+  assert.ok(Math.abs(emphasisWidth) < .1, 'Symbol emphasis must preserve the input caret position');
   await entry.fill('DelVar x');
   await entry.press('Enter');
   await page.getByRole('button', { name: 'Recall expression DelVar x', exact: true }).waitFor();
@@ -639,6 +653,32 @@ try {
   assert.equal(await entry.inputValue(), 'invBinomN(0.01,0.7,49)');
   await entry.press('Enter');
   await result('86').waitFor();
+  for (const [source, name] of [
+    ['tangentline(f(x),x,-1)', 'tangentLine'],
+    ['TANGENTLINE(f(x),x,-1)', 'tangentLine'],
+    ['ncr(10,2)', 'nCr'],
+    ['binomcdf(10,.5,2)', 'binomCdf'],
+    ['invnorm(.975)', 'invNorm'],
+    ['tangentline(f(x^2),x,-1)', 'tangentLine'],
+  ]) {
+    await entry.fill(source);
+    await entry.evaluate((input, position) => {
+      input.setSelectionRange(position, position);
+      input.dispatchEvent(new Event('select'));
+    }, name.length + 1);
+    assert.equal(await entry.inputValue(), name + source.slice(name.length));
+    assert.deepEqual(await cursor(), [name.length + 1, name.length + 1]);
+    const visible = page.locator('#template-preview:visible, #entry-mirror:visible');
+    const geometry = await visible.evaluate(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node.querySelector('.recognized-command'));
+      const commandEnd = range.getBoundingClientRect().right;
+      range.selectNodeContents(node.querySelector('.matching-bracket'));
+      return range.getBoundingClientRect().left - commandEnd;
+    });
+    assert.ok(geometry >= -.1 && geometry <= 2, source + ' command/bracket gap: ' + geometry);
+  }
+  await entry.fill('');
   await page.keyboard.type('ncr');
   assert.equal(await page.locator('.recognized-command').textContent(), 'nCr');
   await page.keyboard.type('(10,3)');

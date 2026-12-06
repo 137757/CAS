@@ -115,7 +115,7 @@ math { font-family: var(--math-font); }
 .entry-line { border-top: 1px solid var(--border); display: flex; align-items: center; padding: 5px 12px; gap: 6px; min-height: 48px; background: #fcfdfe; }
 .entry-prompt { color: #42758a; font-size: 25px; line-height: 1; }
 .editor { position: relative; flex: 1; min-width: 0; }
-.entry { display: block; width: 100%; min-width: 0; border: 0; margin: 0; padding: 5px 3px; background: transparent; font: 400 20px/1.35 var(--math-font); letter-spacing: 0; }
+.entry { display: block; width: 100%; min-width: 0; border: 0; margin: 0; padding: 5px 3px; background: transparent; font: 400 20px/1.35 var(--math-font); letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; }
 #entry { color: transparent; caret-color: #192f3a; position: relative; }
 #entry::selection { background: #87b7ca55; color: transparent; }
 #entry:focus { outline: 0; }
@@ -126,6 +126,7 @@ math { font-family: var(--math-font); }
 .recognized-command { color: #135d8d; text-decoration: underline; text-decoration-color: #94b5cb; text-underline-offset: 3px; }
 .active-command { text-decoration-color: #135d8d; }
 .bound-symbol { font-weight: 700; }
+.entry-mirror .bound-symbol { font-weight: inherit; -webkit-text-stroke: .35px currentColor; }
 .matching-bracket { color: #14576d; background: #d8edf2; border-radius: 2px; }
 .entry-line:focus-within { box-shadow: inset 0 -2px #518ba0; }
 .document-tabs { display: flex; align-items: stretch; background: #e8edef; min-height: 35px; border-bottom: 1px solid var(--border); }
