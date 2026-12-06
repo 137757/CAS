@@ -269,6 +269,31 @@ export function structuralDeletion(source, start, end, forward) {
   if (!template || !['fraction', 'power', 'root', 'log-base', 'sqrt', 'absolute', 'derivative',
     'second-derivative', 'nth-derivative', 'integral', 'definite', 'limit', 'sum', 'product', 'matrix', 'list', 'piecewise'].includes(template.kind) ||
       end > template.end) return bracketDeletion(source, start, end, forward);
+  if (['integral', 'definite'].includes(template.kind)) {
+    // The closing delimiter is hidden in MathML, so the outer caret and the
+    // end of dx look adjacent. Delete the visible variable at either position.
+    const differential = template.fields.at(-1);
+    if (!forward && start === template.end && start === end) [start, end] = [differential[1], differential[1]];
+    if (!forward && end === template.end && start >= differential[0]) end = differential[1];
+    const field = template.fields.find(([from, to]) => start >= from && end <= to);
+    if (field) {
+      const [from, to] = field;
+      const collapsed = start === end;
+      const left = collapsed && !forward ? start - 1 : start;
+      const right = collapsed && forward ? end + 1 : end;
+      if (left >= from && right <= to && left < right && (collapsed || source.slice(left, right) !== '□')) {
+        const blank = left === from && right === to;
+        return {
+          input: source.slice(0, left) + (blank ? '□' : '') + source.slice(right),
+          start: left,
+          end: left + Number(blank),
+        };
+      }
+      if (field === differential && source.slice(from, to) === '□' && (!forward && left < from || forward && right > to)) {
+        return { input: source, start: from, end: to };
+      }
+    }
+  }
   const fields = template.fields.map(([left, right]) => source.slice(left, right));
   const blank = value => !value || value === '□';
   const box = template.fields.findIndex(([left, right]) => start >= left && end <= right);

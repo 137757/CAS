@@ -1368,6 +1368,26 @@ $('catalog-dialog').addEventListener('submit', event => {
   event.preventDefault();
   $('commands').querySelector('button')?.click();
 });
+function navigateWizardFields(event) {
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const field = event.target;
+  if (!field.matches('input[type="text"], input:not([type])')) return;
+  const previous = event.key === 'ArrowUp' || (event.key === 'ArrowLeft' && field.selectionEnd === 0);
+  const next = event.key === 'ArrowDown' || (event.key === 'ArrowRight' && field.selectionStart === field.value.length);
+  if (!previous && !next) return;
+  const fields = Array.from(event.currentTarget.querySelectorAll('input:not([type="hidden"]), select'))
+    .filter(input => !input.matches(':disabled, [readonly]') && input.getClientRects().length > 0);
+  const target = fields[fields.indexOf(field) + (previous ? -1 : 1)];
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+  if (target.matches('input[type="text"], input:not([type])')) target.select();
+}
+
+for (const form of [limitForm, $('system-form'), $('distribution-form')]) {
+  form.addEventListener('keydown', navigateWizardFields);
+}
+
 limitDialog.addEventListener('close', focusEntry);
 limitForm.elements.variable.addEventListener('input', event => event.target.setCustomValidity(''));
 limitForm.addEventListener('submit', event => {

@@ -423,6 +423,20 @@ test('command spelling offers unique corrections and preserves mathematical name
   assert.equal(correctCommandSpelling('nm(1)+nrr(10,3)'), null);
 });
 
+test('integral deletion preserves the template and exposes the empty differential slot', () => {
+  for (const [source, edge, expected, placeholder] of [
+    ['∫(x,x)', 6, '∫(x,□)', 4],
+    ['∫[0,1](x,x)', 11, '∫[0,1](x,□)', 9],
+    ['solve(∫[0,m](g(x),x)=1,m)', 20, 'solve(∫[0,m](g(x),□)=1,m)', 18],
+  ]) {
+    const expectedEdit = { input: expected, start: placeholder, end: placeholder + 1 };
+    assert.deepEqual(structuralDeletion(source, edge, edge, false), expectedEdit);
+    assert.deepEqual(structuralDeletion(source, edge - 1, edge - 1, false), expectedEdit);
+    assert.deepEqual(structuralDeletion(source, placeholder, placeholder, true), expectedEdit);
+    assert.ok(templateRegions(expected).some(region => ['integral', 'definite'].includes(region.kind)));
+  }
+});
+
 test('fractions and powers wrap the local expression and support structural deletion', () => {
   assert.deepEqual(contextualTemplate('', 0, 0, 'fraction'), { input: '(□)/(□)', start: 1, end: 2 });
   assert.deepEqual(contextualTemplate('x+2', 3, 3, 'fraction'), { input: '(x+2)/(□)', start: 7, end: 8 });

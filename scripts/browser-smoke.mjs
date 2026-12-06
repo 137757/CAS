@@ -611,6 +611,16 @@ try {
   await entry.press('Enter');
   await page.locator('#history .calculation').nth(beforeLimit)
     .getByRole('button', { name: 'Recall result ∞', exact: true }).waitFor();
+  await entry.fill('∫[0,2](x,x)');
+  await entry.press('Backspace');
+  assert.equal(await entry.inputValue(), '∫[0,2](x,□)');
+  assert.equal(await page.locator('#template-preview msubsup .integral-bounded').count(), 1);
+  assert.equal(await page.locator('#template-preview .math-empty').count(), 1);
+  await page.keyboard.type('x');
+  const beforeIntegral = await page.locator('#history .calculation').count();
+  await entry.press('Enter');
+  await page.locator('#history .calculation').nth(beforeIntegral)
+    .getByRole('button', { name: 'Recall result 2', exact: true }).waitFor();
   await entry.fill('');
   await page.keyboard.press(chord);
   for (const key of ['4', '2']) await page.keyboard.press(key);
@@ -634,9 +644,31 @@ try {
   assert.equal(await menu.isVisible(), false);
   assert.equal(await entry.evaluate(input => input === document.activeElement), true);
 
+  const distribution = page.locator('#distribution-dialog');
+  await page.keyboard.press(chord);
+  for (const key of ['6', '5', '2']) await page.keyboard.press(key);
+  const normalLower = distribution.getByLabel('Lower bound');
+  const normalUpper = distribution.getByLabel('Upper bound');
+  const normalMean = distribution.getByLabel('μ');
+  const normalSigma = distribution.getByLabel('σ');
+  await normalLower.press('ArrowDown');
+  assert.equal(await normalUpper.evaluate(input => document.activeElement === input), true);
+  await normalUpper.fill('0');
+  await normalUpper.press('ArrowDown');
+  assert.equal(await normalMean.evaluate(input => document.activeElement === input), true);
+  await normalMean.press('ArrowDown');
+  assert.equal(await normalSigma.evaluate(input => document.activeElement === input), true);
+  await normalSigma.press('ArrowUp');
+  assert.equal(await normalMean.evaluate(input => document.activeElement === input), true);
+  await normalMean.press('ArrowLeft');
+  assert.equal(await normalMean.evaluate(input => document.activeElement === input), true);
+  await normalMean.press('ArrowLeft');
+  assert.equal(await normalUpper.evaluate(input => document.activeElement === input), true);
+  await distribution.getByRole('button', { name: 'OK' }).click();
+  assert.equal(await entry.inputValue(), 'normCdf(-∞,0,0,1)');
+  await entry.fill('');
   await page.keyboard.press(chord);
   for (const key of ['5', '5', 'b']) await page.keyboard.press(key);
-  const distribution = page.locator('#distribution-dialog');
   await distribution.getByRole('heading', { name: 'binomCdf' }).waitFor();
   await distribution.getByLabel('Number of trials').fill('10');
   await distribution.getByLabel('Probability of success').fill('0.5');
