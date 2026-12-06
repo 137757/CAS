@@ -21,6 +21,7 @@ const $ = id => document.getElementById(id);
 const entry = $('entry'), history = $('history'), mirror = $('entry-mirror');
 const distributionDialog = $('distribution-dialog');
 const systemDialog = $('system-dialog');
+const limitDialog = $('limit-dialog'), limitForm = $('limit-form');
 const sheet = createSheet($('sheet-page'), value => dispatch({ type: 'sheet', sheet: value }),
   axes => replaceContext('addPage', { data: axes }));
 const dataPage = createDataWorkspace($('data-page'), data => dispatch({ type: 'data', data }));
@@ -451,7 +452,19 @@ function evaluate(forceApproximate = false) {
     focusEntry();
     return;
   }
-  const slot = state.input.replace(/∫\[□,□\]/g, '∫     ').indexOf('□');
+  const ignoredSlots = new Set();
+  function findOptionalSlots(start, end) {
+    for (const { kind, fields } of templateRegions(state.input, start, end)) {
+      if (kind === 'limit' && fields.length === 4 && state.input.slice(...fields[3]).trim() === '□') {
+        ignoredSlots.add(state.input.indexOf('□', fields[3][0]));
+      }
+      for (const [left, right] of fields) if (left < right) findOptionalSlots(left, right);
+    }
+  }
+  if (state.input.includes('□')) findOptionalSlots(0, state.input.length);
+  const required = state.input.replace(/∫\[□,□\]/g, '∫     ');
+  let slot = required.indexOf('□');
+  while (ignoredSlots.has(slot)) slot = required.indexOf('□', slot + 1);
   if (slot >= 0) {
     dispatch({ type: 'cancel', message: 'Fill each template field before calculating.' });
     dispatch({ type: 'selection', start: slot, end: slot + 1 });
@@ -1009,6 +1022,15 @@ function named(action) {
       }
       return;
     }
+    case 'limit-wizard': {
+      closeMenu();
+      limitForm.reset();
+      limitForm.elements.expression.value = state.input.slice(state.start, state.end).replaceAll('□', '');
+      limitForm.elements.variable.setCustomValidity('');
+      limitDialog.showModal();
+      limitForm.elements.expression.select();
+      return;
+    }
     case 'settings': {
       closeMenu();
       const form = $('settings-form');
@@ -1059,7 +1081,7 @@ function named(action) {
         root: ['root[□](' + content + ')', 5],
         'log-base': ['log[□](' + content + ')', 4],
         absolute: ['abs(' + content + ')', 4],
-        limit: ['limit[□,□](' + content + ')', 6],
+        limit: ['limit[□,□,□](' + content + ')', 6],
         exponential: ['e^(' + content + ')', content === '□' ? 3 : content.length + 4],
         'ten-power': ['10^(' + content + ')', content === '□' ? 4 : content.length + 5],
         derivative: ['d[□](' + content + ')', 2],
@@ -1333,6 +1355,25 @@ $('catalog-dialog').addEventListener('submit', event => {
   event.preventDefault();
   $('commands').querySelector('button')?.click();
 });
+limitDialog.addEventListener('close', focusEntry);
+limitForm.elements.variable.addEventListener('input', event => event.target.setCustomValidity(''));
+limitForm.addEventListener('submit', event => {
+  if (event.submitter?.value === 'cancel') return;
+  event.preventDefault();
+  const fields = limitForm.elements;
+  const variable = fields.variable.value.trim().toLowerCase();
+  if (systemVariableError([variable], 1, 'solve')) {
+    fields.variable.setCustomValidity('Enter one calculator variable, such as x.');
+    fields.variable.reportValidity();
+    return;
+  }
+  const point = fields.point.value.trim();
+  const expression = fields.expression.value.trim();
+  const direction = fields.direction.value;
+  limitDialog.close();
+  insert('limit[' + variable + ',' + point + (direction ? ',' + direction : '') + '](' + expression + ')');
+});
+
 const systemForm = $('system-form');
 let previousEquationCount = 2;
 systemDialog.addEventListener('close', focusEntry);

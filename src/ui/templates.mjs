@@ -94,7 +94,7 @@ export function templateIcon(kind, field, count = 3) {
       break;
     }
     case 'limit': {
-      const point = count === 4 ? node('msup', slot(1), slot(3)) : slot(1);
+      const point = count === 4 || !field ? node('msup', slot(1), slot(3)) : slot(1);
       shape = node('mrow', node('munder', node('mi', 'lim'), node('mrow', slot(0), op('→'), point)), gap(), parenthesized(slot(2)));
       break;
     }
@@ -339,6 +339,8 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
     let at = start;
     for (const region of depth < 24 ? templateRegions(source, start, end) : []) {
       items.push(...plain(at, region.start));
+      const count = cursor < 0 && region.kind === 'limit' && region.fields.length === 4 &&
+        ['', '□'].includes(source.slice(...region.fields[3]).trim()) ? 3 : region.fields.length;
       const shape = templateIcon(region.kind, index => {
         const field = region.fields[index];
         if (!field) return node('mtext', ' ');
@@ -352,7 +354,7 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
         if (left === right) pieces.push(emptyField(left, right));
         const slot = sourceRange(node('mrow', ...pieces), left, right, 'data-math-slot');
         return slot;
-      }, region.fields.length).firstChild;
+      }, count).firstChild;
       if (region.kind === 'subscript' && highlights.some(token => token.bound && token.at === region.start)) {
         shape.classList.add('bound-symbol');
       }

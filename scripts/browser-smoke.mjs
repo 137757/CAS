@@ -549,7 +549,7 @@ try {
     ['Nth Derivative', ['x', '3', 'x*x*x'], '6'],
     ['Definite Integral', ['0', '3', 'x', 'x'], '9/2'],
     ['Indefinite Integral', ['x', 'x'], 'x^2/2'],
-    ['Limit', ['x', '2', 'x+3'], '5'],
+    ['Limit', ['x', '2', '', 'x+3'], '5'],
   ];
   assert.deepEqual([...templateCases.map(([name]) => name), 'System of Equations'].sort(),
     tiles.map(tile => tile.name).sort());
@@ -561,27 +561,42 @@ try {
     for (const [i, value] of fields.entries()) {
       if (i) await entry.press('Tab');
       assert.equal(await entry.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), '□', name);
-      await page.keyboard.type(value);
+      if (value) await page.keyboard.type(value);
     }
     await entry.press('Enter');
     await page.locator('#history .calculation').nth(before)
       .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
   }
-  for (const [sign, expected] of [['-', '-∞'], ['+', '∞']]) {
+  for (const [sign, expected] of [['-', '-∞'], ['+', '∞'], ['', 'undef']]) {
     await entry.fill('');
     await page.keyboard.press(chord);
     for (const key of ['4', '4']) await page.keyboard.press(key);
-    await page.keyboard.type('x');
-    await entry.press('Tab');
-    await page.keyboard.type('0' + sign);
-    assert.equal(await page.locator('#template-preview munder msup').count(), 1);
-    await entry.press('Tab');
-    await page.keyboard.type('1/x');
+    const limit = page.getByRole('dialog', { name: 'Limit', exact: true });
+    await limit.getByLabel('Expression').fill('1/x');
+    await limit.getByLabel('Approach point').fill('0');
+    await limit.getByLabel('Direction').selectOption(sign);
+    await limit.getByRole('button', { name: 'OK' }).click();
+    assert.equal(await page.locator('#template-preview munder msup').count(), Number(Boolean(sign)));
     const before = await page.locator('#history .calculation').count();
     await entry.press('Enter');
     await page.locator('#history .calculation').nth(before)
       .getByRole('button', { name: 'Recall result ' + expected, exact: true }).waitFor();
   }
+  await entry.fill('');
+  await keypad('templates');
+  await select('Limit');
+  await page.keyboard.type('x');
+  await entry.press('Tab');
+  await page.keyboard.type('0');
+  await entry.press('Tab');
+  assert.equal(await page.locator('#template-preview munder msup .math-empty').count(), 1);
+  await page.keyboard.type('+');
+  await entry.press('Tab');
+  await page.keyboard.type('1/x');
+  const beforeLimit = await page.locator('#history .calculation').count();
+  await entry.press('Enter');
+  await page.locator('#history .calculation').nth(beforeLimit)
+    .getByRole('button', { name: 'Recall result ∞', exact: true }).waitFor();
   await entry.fill('');
   await page.keyboard.press(chord);
   for (const key of ['4', '2']) await page.keyboard.press(key);

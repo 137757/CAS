@@ -303,7 +303,11 @@ export function parse(source) {
     const elements = [];
     if (accept(close)) return elements;
     for (;;) {
-      if (boundSlots && peek().value === '□') {
+      const limitDirection = limitFields && elements.length === 2;
+      if (limitDirection && ['+', '-'].includes(peek().value) && peek(1).value === close) {
+        const direction = take();
+        elements.push({ type: 'number', value: direction.value === '+' ? '1' : '-1', at: direction.at });
+      } else if ((boundSlots || limitDirection) && peek().value === '□') {
         elements.push({ type: 'omitted', at: take().at });
       } else if (peek().value === ',' || peek().value === close) {
         elements.push({ type: 'omitted', at: peek().at });
@@ -345,6 +349,7 @@ export function parse(source) {
         left = { type: 'call', name: value, args, at };
       } else if (['root', 'd', 'log', 'limit', 'sumseq', 'prodseq'].includes(value) && accept('[')) {
         const fields = argGroup(']', false, value === 'limit');
+        if (value === 'limit' && fields.length === 3 && fields[2].type === 'omitted') fields.pop();
         expect('(');
         const [expression, ...extra] = argGroup(')');
         const length = value === 'limit' ? [2, 3] : value === 'd' ? [1, 2]

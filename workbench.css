@@ -278,7 +278,7 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
   .template-palette .menu-items { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 .template-palette .menu-items button:focus { border-color: #3f7f99; }
-#system-dialog { width: min(calc(100vw - 24px), 445px); }
+#system-dialog, #limit-dialog { width: min(calc(100vw - 24px), 445px); }
 .system-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-top: 7px; }
 .system-fields label { justify-self: end; }
 #system-hint { margin: 3px 0; color: var(--muted); font-size: 12px; }

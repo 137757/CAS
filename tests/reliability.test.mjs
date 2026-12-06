@@ -52,6 +52,11 @@ test('limit templates accept one-sided signs after the full approach point', () 
   assert.equal(text('limit[x,1-1/2-](1/(x-1/2))'), '-∞');
   assert.equal(text('limit[x,-1+](1/(x+1))'), '∞');
   assert.equal(text('limit[x,0,-1](1/x)'), '-∞');
+  assert.equal(text('limit[x,0,-](1/x)'), '-∞');
+  assert.equal(text('limit[x,0,+](1/x)'), '∞');
+  assert.equal(text('limit[x,0,□](1/x)'), 'undef');
+  assert.equal(text('limit[x,0,](1/x)'), 'undef');
+  assert.throws(() => text('limit[x,□,□](1/x)'), /expression|template/i);
   assert.equal(text('limit(1/x,x,0,1)'), '∞');
 });
 
