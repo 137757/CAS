@@ -62,7 +62,7 @@ function logarithm(target, base) {
     : { type: 'function', name: 'log', args: [target, base] };
 }
 
-export function reduceTrigZero(equation) {
+export function reduceTrigZero(equation, variable) {
   if (equation.op !== '=') return equation;
   let argument;
   const coefficients = { sin: exact(0n), cos: exact(0n) };
@@ -72,8 +72,8 @@ export function reduceTrigZero(equation) {
       return collect(value.left, scale) && collect(value.right, value.op === '-' ? negate(scale) : scale);
     }
     if (value.op === '*') {
-      if (numeric(value.left)) return collect(value.right, combine('*', scale, value.left));
-      if (numeric(value.right)) return collect(value.left, combine('*', scale, value.right));
+      if (!contains(value.left, variable)) return collect(value.right, combine('*', scale, value.left));
+      if (!contains(value.right, variable)) return collect(value.left, combine('*', scale, value.right));
     }
     if (value.op === '/' && numeric(value.right) && !zero(value.right)) return collect(value.left, combine('/', scale, value.right));
     if (value.type !== 'function' || !Object.hasOwn(coefficients, value.name) || value.args.length !== 1) return false;
@@ -83,7 +83,9 @@ export function reduceTrigZero(equation) {
     return true;
   }
   if (!collect(equation.left, one) || !collect(equation.right, minusOne) ||
-      zero(coefficients.sin) || zero(coefficients.cos)) return equation;
+      zero(coefficients.cos)) return equation;
+  const sineScale = approximateScalar(coefficients.sin);
+  if (!numeric(sineScale) || zero(sineScale)) return equation;
   // At a zero of this combination cos(argument) cannot be zero.
   return operation('=', { type: 'function', name: 'tan', args: [argument] },
     combine('/', negate(coefficients.cos), coefficients.sin));
@@ -148,7 +150,8 @@ export function isolateElementary(equation, variable, settings, integerParameter
     if (value.type === 'function' && value.args.length >= 1) {
       const trig = ['sin', 'cos', 'tan'].includes(value.name);
       const evaluated = trig ? approximateScalar(target) : target;
-      if (!numeric(evaluated)) return null;
+      const symbolicTangent = value.name === 'tan' && !numeric(evaluated) && !contains(target, variable);
+      if (!numeric(evaluated) && !symbolicTangent) return null;
       const arg = value.args[0];
       if (!contains(arg, variable)) return null;
       if (value.name === 'ln' || value.name === 'log') {
@@ -168,7 +171,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
         return positive && negative ? operation('or', negative, positive) : null;
       }
       if (trig) {
-        const y = real(evaluated);
+        const y = symbolicTangent ? NaN : real(evaluated);
         const boundary = numeric(target) ? target : evaluated;
         const atPositiveEnd = combine('=', boundary, one).value;
         const atNegativeEnd = combine('=', boundary, minusOne).value;
@@ -187,7 +190,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
         const isolatePhase = phase => coefficient ? operation('=', variable, combine('/', phase, coefficient))
           : isolate(arg, phase, true);
         let principal = specialInverseAngle(value.name, target, y, halfTurn) ??
-          { type: 'function', name: 'arc' + value.name, args: [numeric(target) ? target : evaluated] };
+          { type: 'function', name: 'arc' + value.name, args: [numeric(target) || symbolicTangent ? target : evaluated] };
         if (zero(target)) principal = value.name === 'cos' ? quarterTurn : exact(0n);
         else if (value.name === 'cos' && atPositiveEnd) principal = exact(0n);
         else if (value.name === 'cos' && atNegativeEnd) principal = halfTurn;
@@ -203,8 +206,15 @@ export function isolateElementary(equation, variable, settings, integerParameter
         }
         if (!coefficient) return solutions;
         const nonzero = operation('and', combine('≠', coefficient, exact(0n)), solutions);
+        const zeroScale = combine('=', coefficient, exact(0n));
+        if (symbolicTangent) {
+          const zeroTarget = combine('=', target, exact(0n));
+          const degenerate = JSON.stringify(zeroTarget) === JSON.stringify(zeroScale)
+            ? zeroScale : operation('and', zeroScale, zeroTarget);
+          return operation('or', nonzero, degenerate);
+        }
         const zeroIsSolution = value.name === 'cos' ? atPositiveEnd : zero(target);
-        return zeroIsSolution ? operation('or', nonzero, combine('=', coefficient, exact(0n))) : nonzero;
+        return zeroIsSolution ? operation('or', nonzero, zeroScale) : nonzero;
       }
     }
     if (value.type !== 'operation') return null;

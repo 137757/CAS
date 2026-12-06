@@ -519,7 +519,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       const original = visit(equation, free);
       const relation = removeNonzeroFactors(equation.type === 'binary' && equation.op === '=' ? original : combine('=', original, exact(0n)));
       resolved = solveRestrictedReal(relation, equation, variable, free)
-        ?? isolateElementary(reduceTrigZero(relation), variable, settings, symbol('n1'))
+        ?? isolateElementary(reduceTrigZero(relation, variable), variable, settings, symbol('n1'))
         ?? polynomialCommand('solve', relation, variable, [], { mode: 'auto' });
     } catch (error) {
       // Numeric-only functions can still be evaluated once the search variable is bound.
@@ -982,7 +982,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       if (restricted) return restricted;
       let suffix = 1;
       while (own(scope, 'n' + suffix) || new RegExp('\\bn' + suffix + '\\b', 'i').test(source)) suffix++;
-      const elementary = isolateElementary(reduceTrigZero(relation), variable, settings, symbol('n' + suffix));
+      const elementary = isolateElementary(reduceTrigZero(relation, variable), variable, settings, symbol('n' + suffix));
       if (elementary) return resolveFunctions(elementary);
       const absolute = solveAbsolute(values[0], variable, solverSettings);
       if (absolute) return absolute;

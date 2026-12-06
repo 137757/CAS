@@ -12,6 +12,18 @@ const near = (source, expected, relative = 1e-9) => {
     source + ' returned ' + actual + ', expected ' + expected);
 };
 
+test('nSolve accepts a touching zero and rejects a near miss and a sign-changing pole', () => {
+  const settings = { angle: 'radian' };
+  const root = run('nSolve((sin(x)-0.3)^2=0,x,0,1)', { settings }).result;
+  const x = real(root);
+  assert.ok(Math.abs(x - 0.3046926540153975) < 1e-12);
+  assert.ok(Math.abs(Math.sin(x) - 0.3) < 1e-14);
+  for (const source of [
+    'nSolve((sin(x)-0.3)^2+1e-12=0,x,0,1)',
+    'nSolve(1/(x-0.3046926540)=0,x,0,1)',
+  ]) assert.equal(format(run(source, { settings }).result), '"no solution found"');
+});
+
 test('piecewise derivatives respect continuous joins, kinks, isolated values and holes', () => {
   const source = 'd(piecewise(12+30*t,t<=1/3,22),t)';
   assert.equal(text(source + '|t=1/6'), '30');

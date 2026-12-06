@@ -89,11 +89,13 @@ full('B2aiv', 'Mean displacement', 'Compute the definite integral divided by dur
 alternative('B2bi', 'First equilibrium time as a parameter expression', 'Solve the exact trigonometric equation and identify the first positive root.',
   'Use the sine family after cancelling the positive exponential factor. The given k>0 assumption excludes the k=0 branch and gives the first positive member at n1=1.',
   check('solve(sin(k*t)=0,t)', 'k≠0 and t=pi*n1/k or k=0'));
-partial('B2bii', 'First stationary time in terms of k', 'Solve the differentiated damped sine model symbolically.',
-  'The symbolic coefficient equation reduces to tan(kt)=k. General symbolic phase isolation remains open.',
-  check('nSolve(d(-10*e^(-t)*sin(4*t),t)=0,t,0,.5)', Math.atan(4)/4));
-partial('B2biii', 'Adjacent stationary times as a function of k', 'Compare the adjacent members of the stationary-point family.',
-  'The symbolic period follows from the π-periodicity of tangent. The fixed-k example checks two consecutive roots.',
+const stationaryFamily = 'solve(d(-10*e^(-t)*sin(k*t),t)=0,t)';
+alternative('B2bii', 'First stationary time in terms of k', 'Solve the differentiated damped sine model symbolically.',
+  'Select n1=0 in the exact family because k is positive and arctan(k) lies between 0 and π/2.',
+  check(stationaryFamily, 'k≠0 and t=(arctan(k)+pi*n1)/k or k=0'));
+alternative('B2biii', 'Adjacent stationary times as a function of k', 'Compare adjacent members of the stationary-point family.',
+  'Use a common denominator k and cancel u=arctan(k)+π·n1 from the two numerators.',
+  check('expand(u+pi-u,u)/k', 'pi/k'),
   check('nSolve(d(-10*e^(-t)*sin(4*t),t)=0,t,1,1.4)-nSolve(d(-10*e^(-t)*sin(4*t),t)=0,t,0,.5)', Math.PI/4));
 const regionA = 'integral(20*e^(-t)*sin(4*t),t,0,pi/4)';
 const regionB = 'integral(-20*e^(-t)*sin(4*t),t,pi/4,pi/2)';

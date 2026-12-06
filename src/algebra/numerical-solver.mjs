@@ -94,18 +94,24 @@ export function numericalSolve(residualAt, { guess, lower = -Infinity, upper = I
   // wider search brackets that establish convergence at machine precision.
   const ordered = Array.from(searchPoints, ([x, y]) => ({ x, y })).sort((a, b) => a.x - b.x);
   const brackets = [];
+  const valleys = [];
   const refinements = [];
   for (const [index, point] of ordered.entries()) {
-    const next = ordered[index + 1];
+    const previous = ordered[index - 1], next = ordered[index + 1];
     if (!Number.isFinite(point.y)) continue;
     if (next && Number.isFinite(next.y) && opposite(point.y, next.y)) {
       brackets.push({ distance: Math.abs(midpoint(point.x, next.x) - start), run: () => bisect(sample, point, next) });
     }
-    refinements.push({ distance: Math.abs(point.x - start), run: () => improve(sample, point, lower, upper) });
+    const distance = Math.abs(point.x - start);
+    if (previous && next && Number.isFinite(previous.y) && Number.isFinite(next.y) &&
+        Math.abs(point.y) < Math.min(Math.abs(previous.y), Math.abs(next.y))) {
+      valleys.push({ distance, run: () => minimizeResidual(sample, previous.x, next.x) });
+    }
+    refinements.push({ distance, run: () => improve(sample, point, lower, upper) });
   }
   // Reserve trials for sign brackets even when the search samples densely around a flat starting point.
   const distance = (a, b) => a.distance - b.distance;
-  const attempts = [...brackets.sort(distance).slice(0, 24), ...refinements.sort(distance).slice(0, 24)].sort(distance);
+  const attempts = [brackets, valleys, refinements].flatMap(group => group.sort(distance).slice(0, 24)).sort(distance);
   for (const { run } of attempts) {
     const solution = run();
     if (verified(solution)) return solution;
