@@ -12,6 +12,16 @@ const near = (source, expected, relative = 1e-9) => {
     source + ' returned ' + actual + ', expected ' + expected);
 };
 
+test('function substitution combines scattered exact coefficients and repeated variables', () => {
+  assert.equal(text('define f(x)=(-1/3)*x*(-3)*a:f(2a)'), '2*a^2');
+  assert.equal(text('(-2/3)*a*(-3)*a'), '2*a^2');
+  assert.equal(text('(2*a^2)*(3*a^3)'), '6*a^5');
+  assert.equal(text('(2/3)*a*(-3/4)*a'), '(-1/2)*a^2');
+  assert.equal(text('define f(x)=-x/3-3*a:f(2a)'), '(-11/3)*a');
+  assert.equal(text('domain(a^(-1)*a,a)'), 'a≠0');
+  assert.throws(() => run('a^(-1)*a|a=0'), /zero/i);
+});
+
 test('nSolve accepts a touching zero and rejects a near miss and a sign-changing pole', () => {
   const settings = { angle: 'radian' };
   const root = run('nSolve((sin(x)-0.3)^2=0,x,0,1)', { settings }).result;

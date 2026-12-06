@@ -123,6 +123,36 @@ export function complexParts(value) {
   }
 }
 
+// Collect scalar monomial factors without changing the order of distinct
+// symbolic factors or cancelling factors that restrict the domain.
+function collectProduct(left, right) {
+  const factors = [];
+  let coefficient = exact(1n), coefficients = 0, repeated = false;
+  function collect(value) {
+    if (value.op === '*') return collect(value.left) && collect(value.right);
+    if (numeric(value) && !value.display) {
+      coefficient = arithmetic('*', coefficient, value);
+      coefficients++;
+      return true;
+    }
+    const powered = value.op === '^' && value.left.type === 'symbol' && value.right.type === 'exact' &&
+      value.right.d === '1' && BigInt(value.right.n) > 0n;
+    const base = powered ? value.left : value;
+    if (base.type !== 'symbol') return false;
+    const exponent = powered ? BigInt(value.right.n) : 1n;
+    const previous = factors.at(-1);
+    if (previous?.base.name === base.name) {
+      previous.exponent += exponent;
+      repeated = true;
+    } else factors.push({ base, exponent });
+    return true;
+  }
+  if (!collect(left) || !collect(right) || coefficients < 2 && !repeated) return null;
+  const monomial = factors.map(({ base, exponent }) => exponent === 1n ? base : operation('^', base, exact(exponent)));
+  if (!one(coefficient) || !monomial.length) monomial.unshift(coefficient);
+  return monomial.reduce((a, b) => operation('*', a, b));
+}
+
 export function combine(op, left, right) {
   if (left.type === 'matrix' || right.type === 'matrix') return matrixArithmetic(op, left, right);
   if (left.type === 'list' || right.type === 'list') {
@@ -287,6 +317,10 @@ export function combine(op, left, right) {
   if (actualOp === '*' && one(left)) return right;
   if (actualOp === '*' && numeric(left) && right.type === 'operation' && right.op === '*' && numeric(right.left)) {
     return combine('*', combine('*', left, right.left), right.right);
+  }
+  if (actualOp === '*') {
+    const product = collectProduct(left, right);
+    if (product) return product;
   }
   if (actualOp === '^' && zero(right)) return exact(1n);
   if (actualOp === '^' && one(right)) return left;

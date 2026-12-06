@@ -6,7 +6,7 @@ const check = (question, topic, source, expected, notes) => rows.push({ year, qu
 const reasoning = (question, topic, notes) => rows.push({ year, question, topic, checks: [], notes });
 
 check('A1','Sine amplitude and angular period','{abs(-1/2),2*pi/3}','{1/2, (2/3)*pi}');
-check('A2','Quadratic symmetry axis','solve(d(a*x^2+2*b*x+c,x)=0,x)','a≠0 and x=-(b*2)/(2*a) or a=0 and b=0');
+check('A2','Quadratic symmetry axis','solve(d(a*x^2+2*b*x+c,x)=0,x)','a≠0 and x=-2*b/(2*a) or a=0 and b=0');
 check('A3','Intersection of function domains','solve((-2<=x and x<3) and (-1<x and x<=5),x)','x>-1 and x<3');
 check('A4','Compatible singular linear system','solve(system(-5*x+5*y=0,4*x-4*y=0),{x,y})','x=y','Find both determinant roots, then test consistency of each system.');
 check('A5','Derivative of a fractional power at the origin','derivative(x^(4/3),x)|x=0',0);

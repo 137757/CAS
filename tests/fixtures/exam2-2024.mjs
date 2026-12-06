@@ -45,7 +45,7 @@ check('A18', 'Maximize the trapezium area', 'solve(d(4*x^2*(100-x^2),x)=0,x)|0<x
 check('A19', 'Normal model from symmetric quantiles', 'normCdf(-infinity,12,14,4/invNorm(0.8))', 0.336946689223983);
 check('A20', 'Definite integral over two periods', '2*(2*k)', '4*k');
 check('B1a', 'Zeros of a factored symbolic quartic',
-  'solve((x+1)*(x+a)*(x-2)*(x-2*a)=0,x)', 'x=-1 or x=-a or x=2 or x=a*2');
+  'solve((x+1)*(x+a)*(x-2)*(x-2*a)=0,x)', 'x=-1 or x=-a or x=2 or x=2*a');
 record('B1bi', 'Parameters making three distinct intercepts', [
   expression('solve(-a=2,a)', 'a=-2'), expression('solve(2*a=-1,a)', 'a=-1/2'),
   expression('solve(-a=2*a,a)', 'a=0'),
