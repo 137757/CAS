@@ -4,13 +4,14 @@ import { hasInference, infer } from '../statistics/inference.mjs';
 import { parse } from './parser.mjs';
 import { approximate, approximateFraction, basedExact, exact, factorInteger, gcd, integer, numeric, real } from './numbers.mjs';
 import { approximateValue, callableValue, collectExactSum, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
-import { eliminatePolynomialPair, polynomialCommand, rationalForm, solveRealCondition } from '../algebra/polynomial.mjs';
+import { clearSymbolicDivisors, eliminatePolynomialPair, polynomialCommand, rationalForm, solveRealCondition } from '../algebra/polynomial.mjs';
+import { solveHarmonics } from '../algebra/harmonic-solver.mjs';
 import { numericalRoots, numericalSolve } from '../algebra/numerical-solver.mjs';
 import { numericalSystem } from '../algebra/numerical-system.mjs';
 import { linearSystem, splitEquations } from '../algebra/linear-system.mjs';
 import { angleScale, trig, trigNames } from '../calculus/numeric-functions.mjs';
 import { isolateElementary, reduceTrigZero, removeNonzeroFactors } from '../algebra/elementary-solver.mjs';
-import { calculateCollection, collectionCommands, collectionLabels, matrix, transposeMatrix } from './collections.mjs';
+import { calculateCollection, collectionElement, collectionCommands, collectionLabels, matrix, transposeMatrix } from './collections.mjs';
 
 import { distribution, distributionCommands } from '../statistics/distributions.mjs';
 import { antiderivative, containsSymbol, diffExpr, limitExpr, numericalExtrema, numericalIntegrate, numericalSlope, seqAggregate, substituteValue, tangentOrNormal, taylorExpr, seriesExpr, dominantTermExpr, impDifExpr, piecewiseIntervals, solveOdeSymbolic } from '../calculus/calculus.mjs';
@@ -452,6 +453,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
   let sample = null;
   let sampleCount = 0;
   let sampleDepth = 0;
+  let symbolicSolve = false;
   let notice = '';
   let parameters = new Map();
   const constraints = new Map();
@@ -918,6 +920,24 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     const rawVariables = args.length === 2 && args[1].type === 'list' ? args[1].items : args.slice(1);
     const specs = rawVariables.map(node => variableSpec(node, name !== 'linsolve'));
     const singleCondition = name === 'solve' && specs.length === 1 && args[0].type === 'binary' && args[0].op === 'and';
+    if (singleCondition && !specs[0].guess) {
+      const ordered = node => ['<', '≤'].includes(node?.op);
+      const conjunction = node => {
+        if (node.op === 'and') return [...conjunction(node.left), ...conjunction(node.right)];
+        if (ordered(node) && ordered(node.left)) return [node.left, { ...node, left: node.left.right }];
+        return [node];
+      };
+      const parts = conjunction(args[0]);
+      const variable = specs[0].name;
+      const isUnknown = node => node?.type === 'name' && node.name === variable;
+      const lower = parts.find(node => ordered(node) && isUnknown(node.right));
+      const upper = parts.find(node => ordered(node) && isUnknown(node.left));
+      const equation = parts.find(node => node.op === '=');
+      if (parts.length === 3 && lower && upper && lower !== upper && equation) {
+        const left = { type: 'call', name, args: [equation, args[1]] };
+        return visit({ type: 'binary', op: '|', left, right: { ...upper, left: lower } }, ignored);
+      }
+    }
     let equations = singleCondition ? [args[0]] : splitEquations(args[0]);
     const names = new Set(specs.map(spec => spec.name));
     if (names.size !== specs.length || !names.size) throw new TypeError('Use distinct solution variables.');
@@ -955,7 +975,11 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
         .reduce((left, right) => logical('and', left, right));
     }
     const free = new Set([...ignored, ...names]);
-    const values = equations.map(equation => visit(equation, free));
+    const enclosingSolve = symbolicSolve;
+    symbolicSolve = name === 'solve' || enclosingSolve;
+    let values;
+    try { values = equations.map(equation => visit(equation, free)); }
+    finally { symbolicSolve = enclosingSolve; }
     if (name === 'linsolve' || values.length > 1 || specs.length > 1 || args[0].type === 'list') {
       if (specs.some(spec => spec.guess)) throw new TypeError('Initial guesses for systems are unsupported.');
       let decimal = false;
@@ -977,13 +1001,32 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     const variable = symbol(specs[0].name);
     const requirements = name === 'solve' ? sourceDomain(equations[0], free) : [];
     const relation = name === 'solve' ? removeNonzeroFactors(values[0]) : values[0];
+    let periodicParameter;
     if (name === 'solve') {
       const restricted = solveRestrictedReal(relation, equations[0], variable, free, requirements);
       if (restricted) return restricted;
       let suffix = 1;
       while (own(scope, 'n' + suffix) || new RegExp('\\bn' + suffix + '\\b', 'i').test(source)) suffix++;
-      const elementary = isolateElementary(reduceTrigZero(relation, variable), variable, settings, symbol('n' + suffix));
-      if (elementary) return resolveFunctions(elementary);
+      periodicParameter = symbol('n' + suffix);
+      const elementary = isolateElementary(reduceTrigZero(relation, variable), variable, settings, periodicParameter);
+      if (elementary) {
+        const directRadical = [relation.left, relation.right].some(value => value?.type === 'function' && value.name === 'sqrt');
+        return resolveFunctions(directRadical
+          ? restrictSolutions(elementary, variable, requirements.filter(req => req.op !== '≥' ||
+            ![relation.left, relation.right].some(value => value?.name === 'sqrt' &&
+              JSON.stringify(value.args[0]) === JSON.stringify(req.left))))
+          : elementary);
+      }
+      if (!specs[0].guess && requirements.every(requirement => requirement.type === 'boolean' && requirement.value)) {
+        try {
+          const harmonic = solveHarmonics(relation, variable, solverSettings, periodicParameter, piMultiple);
+          if (harmonic) return resolveFunctions(harmonic);
+        } catch (error) {
+          if (!(error instanceof RangeError) || error.message !== 'Cannot express all zeros in the requested mode.') throw error;
+          notice = 'Exact forms for these periodic roots are unavailable. Use approximate evaluation.';
+          return values[0];
+        }
+      }
       const absolute = solveAbsolute(values[0], variable, solverSettings);
       if (absolute) return absolute;
     }
@@ -1005,7 +1048,8 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
               try { roots = polynomialCommand('solve', equality, variable, [], solverSettings); }
               catch (failure) {
                 if (!(failure instanceof TypeError)) throw failure;
-                roots = linearSystem([equality], [variable.name], false);
+                const elementary = isolateElementary(reduceTrigZero(equality, variable), variable, settings, periodicParameter);
+                roots = elementary ? resolveFunctions(elementary) : linearSystem([equality], [variable.name], false);
               }
               for (const root of roots.type === 'list' ? roots.items : [roots]) solved.set(JSON.stringify(root), root);
             } catch (failure) {
@@ -1025,6 +1069,23 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       if (name === 'solve' && values[0].op === '=') {
         try { return restrictSolutions(linearSystem(values, [variable.name], false), variable, requirements); }
         catch (failure) { if (!(failure instanceof TypeError)) throw failure; }
+      }
+      if (name === 'solve' && relation.op === '=') {
+        try {
+          const cleared = clearSymbolicDivisors(relation, variable);
+          if (cleared) {
+            let solved;
+            try { solved = polynomialCommand('solve', cleared.equation, variable, [], solverSettings); }
+            catch (failure) {
+              if (!(failure instanceof TypeError)) throw failure;
+              solved = linearSystem([cleared.equation], [variable.name], false);
+            }
+            const choices = solved.type === 'list' ? solved.items.reduce((left, right) => logical('or', left, right)) : solved;
+            return restrictSolutions(choices, variable, [...requirements, ...cleared.conditions]);
+          }
+        } catch (failure) {
+          if (!(failure instanceof TypeError)) throw failure;
+        }
       }
       if (!specs[0].guess && settings.mode === 'exact' && values[0].type === 'operation') return values[0];
       if (name !== 'solve' || values[0].type !== 'operation' || values[0].op !== '=') throw error;
@@ -1524,6 +1585,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       }
       case 'list': return list(node.items.map(item => visit(item, ignored)));
       case 'matrix': return matrix(node.rows.map(row => row.map(item => visit(item, ignored))));
+      case 'subscript': return collectionElement(visit(node.target, ignored), node.indices.map(index => visit(index, ignored)));
       case 'prefix': {
         const value = visit(node.arg, ignored);
         if (node.op !== '-') return value;
@@ -1625,7 +1687,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
               const constraint = symbol(variable);
               let range;
               if (right.type === 'binary' && ['<', '≤'].includes(right.op) && right.left.type === 'binary' &&
-                  ['<', '≤'].includes(right.left.op) && right.left.right.name === variable) {
+                  ['<', '≤'].includes(right.left.op) && right.left.right.type === 'name' && right.left.right.name === variable) {
                 const lo = realArgument(right.left.left, ignored), hi = realArgument(right.right, ignored);
                 if (Number.isFinite(lo) && Number.isFinite(hi)) {
                   const exactLo = visit(right.left.left, ignored), exactHi = visit(right.right, ignored);
@@ -1798,10 +1860,10 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
         }
         const values = args.map(item => visit(item, ignored));
         if (own(collectionCommands, name)) return calculateCollection(name, values, { approximate: approximating || Boolean(sample) });
-        if (approximating && values[0]?.type === 'exact' && ['arcsin', 'arccos'].includes(name)) {
+        if (approximating && !symbolicSolve && values[0]?.type === 'exact' && ['arcsin', 'arccos'].includes(name)) {
           return toApproximate(mathFunction(name, values, settings));
         }
-        const resolved = (trigNames.has(name) || ['ln', 'log', 'exp'].includes(name)) && (approximating || sample || values.some(item => item.type === 'approximate'))
+        const resolved = (trigNames.has(name) || ['ln', 'log', 'exp'].includes(name)) && (approximating && !symbolicSolve || sample || values.some(item => item.type === 'approximate'))
           ? values.map(toApproximate) : values;
         return mathFunction(name, resolved, settings);
       }

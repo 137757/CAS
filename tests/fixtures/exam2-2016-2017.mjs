@@ -10,7 +10,7 @@ a('A1','Linear restricted inverse', [['solve(5-x=-4,x)','x=9'],['solve(5-x=5,x)'
 a('A2','Sinusoidal period and range', [['2*pi/(pi/2)',4], ['{1-2,1+2}','{-1, 3}']]);
 a('A3','Derivative sign from graph', [], 'Read the decreasing intervals and open endpoints from the supplied graph.');
 a('A4','Average rate with a radical', [['((3*3^2-2*sqrt(3+1))-(-2*sqrt(1)))/3','25/3']]);
-a('A5','Inverse of a radical', [['solve(sqrt(2*x-6)=3,x)','x=15/2']], 'The numeric check tests the inverse branch. General symbolic radical inversion plus the nonnegative input domain requires algebra.');
+a('A5','Inverse of a radical', [['solve(sqrt(2*x-6)=y,x)','y≥0 and x=(y^2+6)/2']]);
 a('A6','Squared distance on a sine curve', [['(3*pi/4-pi/4)^2+(sin(2*3*pi/4)-sin(2*pi/4))^2',Math.PI**2/4+4]]);
 a('A7','Matching discrete outcomes', [['(1/2)^2+(1/4)^2+(1/5)^2+(1/20)^2','71/200']]);
 a('A8','Match a curve to a model', [], 'Compare the graph with the candidate models.');
@@ -49,15 +49,24 @@ a('B3g','Confidence interval for one proportion', [['round(6/100-invNorm(0.975)*
 a('B3hi','Continuous expectation', [['round(nInt(x*(210-x)*exp((x-210)/20)/400,x,0,210),2)',170.01]]);
 a('B3hii','Continuous median', [['round(nSolve((230-m)*exp((m-210)/20)/20-(230)*exp(-210/20)/20=0.5,m,0,210),0)',176]], 'The source report notes that the density does not integrate to exactly one; the rounded median is unchanged.');
 a('B4a','Polynomial division for rational decomposition', [['polyQuotient(2*x+1,x+2,x)','2'],['polyRemainder(2*x+1,x+2,x)','-3']]);
-a('B4bi','Inverse of a rational function', [['solve((2*x+1)/(x+2)=1,x)','x=1']], 'This checks a specialization. General inverse rearrangement and the excluded parameter value require algebra.');
+a('B4bi','Inverse of a rational function', [
+  ['solve((2*x+1)/(x+2)=y,x)','2≠y and x=(2*y-1)/(2-y) and x+2≠0 or 2=y and 2*y=1 and x+2≠0'],
+  ['solve((2*x+1)/(x+2)=y,x)|y=2','false'],
+], 'Use the inverse branch and transfer the restriction from the original function. The other branch contains contradictory equalities.');
 a('B4bii','Area between rational curve and diagonal', [['nInt((2*x+1)/(x+2)-x,x,-1,1)',4-3*Math.log(3)]]);
 a('B4biii','Area with the inverse curve', [['2*nInt((2*x+1)/(x+2)-x,x,-1,1)',8-6*Math.log(3)]], 'Use reflection symmetry to double the area to the diagonal.');
 a('B4c','Closest point on a rational curve', [['round(nSolve(x*(x+2)^3+3*(2*x+1)=0,x,-1/2,0),6)',-0.267949]], 'Uses the derivative of squared distance and the relevant graph branch.');
 a('B4d','Monotonicity proof with a parameter', [], 'Prove the sign of the difference for ordered points in the domain.');
-a('B4ei','Intersect a symbolic rational curve with a line', [['nSolve((3*x+1)/(x+3)=-x,x,-2.99,0)',-3+2*Math.sqrt(2)]], 'Specialization only. General symbolic rational solving with domain selection remains a gap.');
+a('B4ei','Intersect a symbolic rational curve with a line', [
+  ['solve((k*x+1)/(x+k)=-x,x)','(-k)^2-1≥0 and (x=-k-sqrt((-k)^2-1) or x=-k+sqrt((-k)^2-1)) and x+k≠0'],
+  ['nSolve((3*x+1)/(x+3)=-x,x,-2.99,0)',-3+2*Math.sqrt(2)],
+], 'Select the positive-radical branch using x>−k, then negate x to obtain the other coordinate.');
 a('B4eii','Solve a parameter from an intersection', [['solve((k*(-1/2)+1)/(k-1/2)=1/2,k)','k=5/4']]);
 a('B4eiii','Parameter inequality from triangle area', [['solve(k>1 and 2*k-5/2<=0,k)','k>1 and k≤5/4']], 'Use the geometric area condition and the monotonic crossing to obtain the rational inequality.');
-a('B4fi','Bounded area with symbolic bounds', [['nInt((2*x+1)/(x+2)-x,x,-1,1)',4-3*Math.log(3)]], 'Checks the area at k=2. A simplified formula for general k requires symbolic integration with assumptions.');
+a('B4fi','Bounded area with symbolic parameter', [
+  ['integral(k+(1-k^2)/(x+k)-x,x)','k*x+(1-k^2)*ln(abs(x+k))-x^2/2'],
+  ['nInt((2*x+1)/(x+2)-x,x,-1,1)',4-3*Math.log(3)],
+], 'Divide the rational expression first, then evaluate the symbolic primitive at ±1. The given k>1 makes both log arguments positive.');
 a('B4fii','Prove strict area bounds', [], 'The proof compares the bounded region with a triangle for every k>1.');
 
 const b = (question, topic, checks, notes) => audit(2017, question, topic, checks, notes);
@@ -86,8 +95,8 @@ b('B1bi','Secant gradient', [['((1^3-5*1)-((-1)^3-5*(-1)))/2','-4']]);
 b('B1bii','Length of cubic secant segment', [['sqrt(2^2+8^2)',2*Math.sqrt(17)]]);
 b('B1ci','Parameterized distance expression', [['expand(2^2+(2-2*k)^2,k)','4*k^2-8*k+8']], 'Take the positive square root of the resulting squared distance.');
 b('B1cii','Solve the parameter from a distance', [['solve(4*k^2-8*k+8=(k+1)^2,k)','k=1 or k=7/3']]);
-b('B1di','Parameterized intersection', [['solve(x^3-3*x=x,x)','x=-2 or x=0 or x=2']], 'Specialization checks the intersection branches. The positive general intersection is sqrt(k+1).');
-b('B1dii','Parameterized bounded area', [['integral(3*x-x^3,x,0,sqrt(3))',2.25]], 'Specialization at k=2. The general area is (k+1)^2/4.');
+b('B1di','Parameterized intersection', [['solve(x*(x^2-(k+1))=0,x)','x=0 or k+1≥0 and (x=-sqrt(k+1) or x=sqrt(k+1))']], 'Factor the equation first and choose the positive root in the requested region.');
+b('B1dii','Parameterized bounded area', [['expand(4*integral((k+1-u)/2,u,0,k+1)-(k+1)^2,k)','0']], 'Use u=x² on the positive half of the bounded region. The identity checks the general area formula.');
 b('B2a','Cycle extrema', [['{65-55*cos(0),65-55*cos(pi)}','{10, 120}']]);
 b('B2b','Cycle duration', [['2*pi/(pi/15)',30]]);
 b('B2c','Maximum rate on a sinusoidal cycle', [['(pi/2)/(pi/15)',7.5]], 'Differentiate, then maximize the sine phase over a single cycle.');
@@ -108,7 +117,7 @@ b('B3f','Polynomial form of a binomial probability', [['expand(('+q+')-7*p^2*(1-
 b('B3gi','Optimize the binomial polynomial', [['nSolve(d('+q+',p)=0,p=0.4,0.1,0.9)→a:round(a,4)',0.3539],['nSolve(d('+q+',p)=0,p=0.4,0.1,0.9)→a:round(('+q+')|p=a,4)',0.5665]]);
 b('B3gii','Map the optimal probability to a quantile', [['nSolve(d('+q+',p)=0,p=0.4,0.1,0.9)→a:round(70-sqrt(2*625*a),0)',49]]);
 b('B4a','Recognize exponential translations', [], 'Identify the horizontal shift from the exponent and the vertical shift from the asymptote.');
-b('B4b','Invert an exponential', [['log(6+2,2)-1','2']], 'Numeric specialization of the inverse rule. Domain starts just above the horizontal asymptote.');
+b('B4b','Invert an exponential', [['solve(2^(x+1)-2=y,x)','y+2>0 and x=log(y+2, 2)-1']]);
 b('B4c','Bounded area between an exponential and its inverse', [['nInt(log(x+2,2)-1-(2^(x+1)-2),x,-1,0)',3-2/Math.log(2)]]);
 b('B4d','Reciprocal inverse slopes', [['d(2^(x+1)-2,x)|x=0',2*Math.log(2)],['d(log(x+2,2)-1,x)|x=0',1/(2*Math.log(2))]]);
 b('B4e','Match exponential bases', [['ln(2)',Math.log(2)]], 'Use the change of base identity.');

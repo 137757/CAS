@@ -1,5 +1,5 @@
 import { exact, numeric, real } from '../core/numbers.mjs';
-import { approximateValue, combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
+import { approximateValue, collectExactSum, combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);
@@ -133,8 +133,8 @@ export function removeNonzeroFactors(equation) {
     }
     return null;
   }
-  let result = residual;
-  for (const factor of factors(firstTerm(residual))) {
+  let result = collectExactSum(residual);
+  for (const factor of factors(firstTerm(result))) {
     if (factor.op !== '^' || !(factor.left.name === 'e' && factor.left.type === 'constant' ||
         numeric(factor.left) && real(factor.left) > 0)) continue;
     result = strip(result, JSON.stringify(factor)) ?? result;
@@ -199,6 +199,10 @@ export function isolateElementary(equation, variable, settings, integerParameter
         const inverse = sameLog && numeric(argument) && real(argument) > 0 ? argument : combine('^', base, target);
         return isolate(arg, inverse, true);
       }
+      if (value.name === 'sqrt' && !numeric(evaluated) && realParameter(target)) {
+        const solution = isolate(arg, combine('^', target, exact(2n)), true);
+        return solution && operation('and', combine('≥', target, exact(0n)), solution);
+      }
       if (!numeric(evaluated) && !symbolicTangent) return null;
       if (value.name === 'sqrt') {
         if (real(target) < 0) return truth(false);
@@ -262,10 +266,13 @@ export function isolateElementary(equation, variable, settings, integerParameter
     const { op, left, right } = value;
     const leftHas = contains(left, variable), rightHas = contains(right, variable);
     if (leftHas === rightHas) return null;
-    if (op === '^' && rightHas && (left.name === 'e' || numeric(left)) && numeric(target)) {
+    if (op === '^' && rightHas && (left.name === 'e' || numeric(left)) && realParameter(target)) {
       if (numeric(left) && (real(left) <= 0 || real(left) === 1)) return null;
-      if (real(target) <= 0) return truth(false);
-      return isolate(right, logarithm(target, left), true);
+      const positive = combine('>', target, exact(0n));
+      if (positive.type === 'boolean' && !positive.value) return positive;
+      const solution = isolate(right, logarithm(target, left), true);
+      if (!solution || positive.type === 'boolean') return solution;
+      return operation('and', positive, solution);
     }
     const fixed = leftHas ? right : left;
     const variableSide = leftHas ? left : right;

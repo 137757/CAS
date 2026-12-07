@@ -12,12 +12,15 @@ Baseline revision 71017e8 passed all 870 Node tests and five live Chromium calcu
 | 4 | A removable hole could appear continuous and be selected as an intersection. A one-sided jump could be selected as a maximum. | Use source-derived exclusions, adaptive sampling, and distinct treatment of joins and attained extrema. Calculator and Graphs share the adaptive derivative. Verify the Tangent route at 8 → 1 → 8. [TI graph tangent workflow](https://education.ti.com/html/eguides/nspire/EG_Nspire/EN/content/m_graphs/gra_creating_points_and_lines.HTML) |
 | 5 | Intermediate arithmetic overflowed on representable normal distribution results. Browser reload discarded work, including during offline use. | Use stable normal standardization and quantile scaling. Recover one versioned local browser document with its active page, settings and Calculator draft. |
 | 6 | The examination inventory ended in 2025. | Add the 2026 standard and NHT papers, verify representative browser workflows, and record natural and alternative workflows and remaining gaps. [Exam audit](vcaa-exam2-audit.md) |
+| 7 | A mixed-frequency stationary equation returned one numerical candidate. Indexed linear-solver results could not be used in a new calculation. | Reduce supported harmonics to a polynomial and isolate the real roots, including tangencies and the omitted half-turn. Read one-based list and matrix elements through the existing subscript syntax. Use both changes to strengthen verbatim and symbolic exam checks. [Exam audit](vcaa-exam2-audit.md) |
 
 ## Independent checks and performance
 
 Run `python3 scripts/validate-engine.py` in a development environment with SymPy and mpmath to reproduce the 800 seeded comparisons. The baseline passed 700 cases. Its remaining 100 cases needed exact integrals across piecewise steps. The revised engine passed all 800. The added JavaScript properties separately check polynomial roots and binomial probabilities derived from exact integer arithmetic. [Differential check](../../scripts/validate-engine.py) · [Reliability tests](../../tests/reliability.test.mjs)
 
 Apple silicon with Node 24.11.1, same seeded batch and machine. Across three alternating runs, the median of the run medians and the median p95 were 0.160 and 4.522 ms at baseline, and 0.169 and 0.515 ms for the revised engine. The baseline tail includes cases that exhausted numerical integration. Browser input handling remained 0.2 ms at the median. A debounced 10 KB recovery write took 0.2–0.4 ms. [Browser recovery and timing](verification.md)
+
+A separate engine-only timing of the reported mixed-frequency derivative equation used 25 warm-up calls and 150 measured calls per revision. The median fell from 2.404 ms at revision d6e9d8c to 1.133 ms while returning all six families. The same run measured 0.094 and 0.091 ms for an ordinary quadratic. Independent interval bisection confirmed all six base angles.
 
 Sampling and identifying holes in Graphs took a median 1.48 → 1.88 ms for a quadratic, 3.08 → 2.35 ms for a removable rational hole, and 0.87 → 1.90 ms for a tangent-asymptote graph. These measurements cover curve sampling.
 

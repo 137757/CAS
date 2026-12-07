@@ -158,3 +158,93 @@ test('complex calculation handles Gaussian coefficients, principal values and ex
   assert.ok(Math.abs(real(root.im) / 5e-151 - 1) < 1e-14);
   assert.ok(Math.abs(real(result('abs(1e200+1e200*i)', settings)) / 1e200 - Math.SQRT2) < 1e-14);
 });
+
+
+test('mixed harmonics report every stationary-point family of a defined function', () => {
+  const definition = 'define f(x)=sin(x)+cos(x/3):';
+  const source = definition + 'solve(d(f(x),x)=0,x)';
+  // Independent reference values from cos(x)-sin(x/3)/3 and its six sign changes.
+  const bases = [1.41841240384, 5.04999045723, 7.66876408009, 10.8431903646, 14.474768418, 17.0935420409];
+  const branches = value => value.op === 'or' ? [...branches(value.left), ...branches(value.right)] : [value];
+  for (const angle of ['radian', 'degree']) {
+    const scale = angle === 'degree' ? Math.PI / 180 : 1;
+    const settings = { angle };
+    const solved = calculate({ source, settings });
+    assert.equal(solved.notice, '');
+    const families = branches(solved.result);
+    assert.equal(families.length, bases.length);
+    for (const [i, family] of families.entries()) {
+      assert.equal(family.left.name, 'x');
+      assert.ok(Math.abs(real(family.right.left) * scale - bases[i]) < 1e-9);
+      const recurrence = family.right.right;
+      assert.equal(recurrence.right.name, 'n1');
+      const value = recurrence.left;
+      const period = value.type === 'exact' ? real(value) * scale : real(value.left) * Math.PI;
+      assert.ok(Math.abs(period - 6 * Math.PI) < 1e-12);
+      for (const n of [-3, 0, 4]) {
+        const x = real(family.right.left) * scale + n * period;
+        assert.ok(Math.abs(Math.cos(x) - Math.sin(x / 3) / 3) < 1e-12);
+      }
+    }
+  }
+  const bounded = branches(result(source + '|0≤x<6*pi'));
+  assert.equal(bounded.length, bases.length);
+  bounded.forEach(({ right }, i) => assert.ok(Math.abs(real(right) - bases[i]) < 1e-9));
+  assert.match(calculate({ source, settings: { mode: 'exact' } }).notice, /Use approximate evaluation/);
+  assert.equal(branches(calculate({ source, settings: { mode: 'exact' }, forceApproximate: true }).result).length, 6);
+  assert.match(text('5→n1:' + source), /6\*pi\*n2/);
+});
+
+test('harmonic root isolation handles tangencies, omitted half-turns and open bounds', () => {
+  assert.equal(text('solve(cos(2*x)-4*cos(x)+3=0,x)|-pi≤x≤pi'), 'x=0');
+  assert.equal(text('solve(cos(2*x)-4*cos(x)+3=0,x)|0<x<pi'), 'false');
+  assert.equal(text('solve(cos(2*x)+4*cos(x)+3=0 and 0≤x<2*pi,x)'), 'x=pi');
+  assert.equal(text('solve(cos(2*x)+4*cos(x)+3=0 and 0≤x and x<2*pi,x)'), 'x=pi');
+  assert.equal(text('solve(cos(2*x)-4*cos(x)+3000000000001/1000000000000=0,x)'), 'false');
+  assert.equal(text('solve(sin(x)+sin(-x)=0,x)'), 'true');
+  // sin(kx)+sin(x)=2sin((k+1)x/2)cos((k-1)x/2).
+  // Compare all roots of several exact polynomials against independently generated families.
+  for (let k = 2; k <= 8; k++) {
+    const candidates = [
+      ...Array.from({ length: k + 1 }, (_, i) => 2 * Math.PI * i / (k + 1)),
+      ...Array.from({ length: k - 1 }, (_, i) => Math.PI * (2 * i + 1) / (k - 1)),
+    ].sort((a, b) => a - b).filter((x, i, all) => !i || x - all[i - 1] > 1e-12);
+    const equation = 'solve(sin(x)+sin(' + k + '*x)=0,x)|0≤x<2*pi';
+    const output = result(equation);
+    const coordinates = node => node.op === 'or' ? [...coordinates(node.left), ...coordinates(node.right)] : [node.right];
+    const actual = coordinates(output).map(node => real(calculate({ source: format(node), forceApproximate: true }).result));
+    assert.equal(actual.length, candidates.length, equation);
+    actual.forEach((x, i) => assert.ok(Math.abs(x - candidates[i]) < 1e-10, equation + ' root ' + i));
+  }
+});
+
+test('symbolic inverse and rational crossing respect excluded parameters and poles', () => {
+  assert.equal(text('solve(sqrt(2*x-6)=y,x)'), 'y≥0 and x=(y^2+6)/2');
+  assert.equal(text('solve(sqrt(2*x-6)=y,x)|y=-3'), 'false');
+  assert.equal(text('solve(2^(x+1)-2=y,x)'), 'y+2>0 and x=log(y+2, 2)-1');
+  assert.equal(text('solve(2^(x+1)-2=y,x)|y=-2'), 'false');
+  assert.equal(text('solve((2*x+1)/(x+2)=y,x)|y=2'), 'false');
+  assert.equal(text('solve((k*x+1)/(x+k)=-x,x)|k=1'), 'false');
+  assert.equal(text('solve((x-a)^2/(x-a)=0,x)'), 'false');
+});
+
+
+test('indexed solver outputs can be reused in calculator expressions', () => {
+  assert.equal(text('linSolve(system(x+y=3,x-y=1),{x,y})→fit:fit[1]+10*fit[2]'), '12');
+  assert.equal(text('[1,2;3,4]→mat:{mat[2,1],mat[1,2]}'), '{3, 2}');
+  assert.equal(text('[1,2;3,4]→mat:mat[2][1,2]'), '4');
+  assert.equal(text('seq(j^2,j,1,3)→vals:vals[1+1]'), '4');
+  for (const source of ['{1,2}[0]', '{1,2}[3]', '[1,2;3,4][2,3]']) {
+    assert.throws(() => result(source), /outside the collection bounds/);
+  }
+  assert.throws(() => result('{1,2}[1.5]'), /Expected an integer/);
+  assert.throws(() => result('{1,2}[1,2]'), /Use list/);
+});
+
+test('stationary solving cancels total trig terms and keeps roots of mixed products', () => {
+  const { result, notice } = calculate({
+    source: 'define u(p)=sin(p)+1-p*cos(p):solve(d(u(p),p)=0,p)|0<p<5*pi/2',
+  });
+  assert.equal(format(result), 'p=pi or p=2*pi');
+  assert.equal(notice, '');
+});

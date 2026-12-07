@@ -51,15 +51,16 @@ function power(base, exponent) {
 
 // A simplified rational expression still has its original domain. Carry the
 // zero sets of divisors separately, including divisors inverted by division.
-function rationalCoefficients(value, variable, complex = false) {
-  if (value.type === 'exact' || value.type === 'symbol' || complex && complexParts(value)) {
-    return { n: coefficients(value, variable, complex), d: [unit], excluded: [] };
+function rationalCoefficients(value, variable, complex = false, symbolic = false) {
+  if (value.type === 'exact' || value.type === 'symbol' || complex && complexParts(value) ||
+      symbolic && value.type === 'constant' && ['pi', 'e'].includes(value.name)) {
+    return { n: coefficients(value, variable, complex, symbolic), d: [unit], excluded: [] };
   }
   if (value.type !== 'operation' || !['+', '-', '*', '/', '^'].includes(value.op)) {
     throw new TypeError('Expected a rational polynomial expression.');
   }
-  const a = rationalCoefficients(value.left, variable, complex);
-  const b = rationalCoefficients(value.right, variable, complex);
+  const a = rationalCoefficients(value.left, variable, complex, symbolic);
+  const b = rationalCoefficients(value.right, variable, complex, symbolic);
   const excluded = [...a.excluded, ...b.excluded];
   switch (value.op) {
     case '+': case '-': return {
@@ -68,17 +69,17 @@ function rationalCoefficients(value, variable, complex = false) {
     case '*': return { n: multiply(a.n, b.n), d: multiply(a.d, b.d), excluded };
     case '/':
       if (b.n.every(zero)) throw new RangeError('Division by zero.');
-      if (b.n.length > 1) excluded.push(b.n);
+      if (b.n.length > 1 || symbolic && !numeric(b.n[0])) excluded.push(b.n);
       return { n: multiply(a.n, b.d), d: multiply(a.d, b.n), excluded };
     case '^': {
       if (b.n.length !== 1 || b.d.length !== 1) throw new TypeError('Expected a constant integer exponent.');
       const exponent = integer(combine('/', b.n[0], b.d[0]));
       if (exponent < 0n) {
         if (a.n.every(zero)) throw new RangeError('Division by zero.');
-        if (a.n.length > 1) excluded.push(a.n);
+        if (a.n.length > 1 || symbolic && !numeric(a.n[0])) excluded.push(a.n);
         return { n: power(a.d, -exponent), d: power(a.n, -exponent), excluded };
       }
-      if (exponent === 0n && a.n.length > 1) excluded.push(a.n);
+      if (exponent === 0n && (a.n.length > 1 || symbolic && !numeric(a.n[0]))) excluded.push(a.n);
       return { n: power(a.n, exponent), d: power(a.d, exponent), excluded };
     }
   }
@@ -180,6 +181,16 @@ function symbolicQuadratic(value, variable) {
   const identity = join('and', combine('=', b, z), combine('=', c, z));
   return join('or', join('and', combine('≠', a, z), quadratic),
     join('and', combine('=', a, z), join('or', linear, identity)));
+}
+
+export function clearSymbolicDivisors(equation, variable) {
+  if (equation.op !== '=') return null;
+  const { n, excluded } = rationalCoefficients(combine('-', equation.left, equation.right), variable, false, true);
+  if (!excluded.length || n.length > 3) return null;
+  return {
+    equation: operation('=', fromCoefficients(n, variable), z),
+    conditions: excluded.map(factor => combine('≠', fromCoefficients(factor, variable), z)),
+  };
 }
 
 export function eliminatePolynomialPair(equations, variable) {

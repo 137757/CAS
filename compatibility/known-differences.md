@@ -14,6 +14,10 @@
 | Files | In the browser, Study CAS recovers one locally saved document with its settings, active page and Calculator draft. A tab with an older copy prompts for a file export if another tab updates recovery. Browser storage is specific to the site and profile. Explicit `.studycas` exports support multiple problems and pages, and are available in the macOS wrapper. TI `.tns` interoperability and simultaneous document windows remain open. |
 | Deferred applications | Geometry, 3D, Notes, Finance, TI-Basic, Lua, DataQuest, classroom features, and connected handheld workflows. |
 
+## Periodic equations
+
+The harmonic solver covers unshifted sine and cosine sums with exact rational frequency ratios and amplitudes, including a common angle-conversion factor in derivatives. The highest supported harmonic is eight. Some base angles require numerical values even though the periods and root counts follow from the polynomial transformation. Exact mode reports when an exact form is unavailable. Other trigonometric forms can still require bounded numerical searches. [TI solve reference](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/M_RefGuide/RG_alpha_S.htm)
+
 ## Spreadsheet and statistical plots
 
 - The spreadsheet supports 16 columns and 256 rows. Formulas can read cell addresses, named lists and problem variables. Calculated columns are read-only. The grid grows to that limit during keyboard navigation and scrolling. Fill supports one column and relative row references. Sort supports selected manually populated columns with numeric keys. General range selection, absolute references, cell formatting, spreadsheet import/export and data capture remain open. Enter text with spaces in quotation marks.

@@ -411,16 +411,17 @@ export function collectExactSum(value) {
     }
   }
 
-  function polynomial(node) {
+  function totalReal(node) {
     if (node.type === 'exact') return !node.display;
     if (node.type === 'symbol') return true;
-    if (['+', '-', '*'].includes(node.op)) return polynomial(node.left) && polynomial(node.right);
-    if (node.op === '^') return polynomial(node.left) && node.right.type === 'exact' &&
+    if (node.type === 'function' && ['sin', 'cos'].includes(node.name)) return node.args.every(totalReal);
+    if (['+', '-', '*'].includes(node.op)) return totalReal(node.left) && totalReal(node.right);
+    if (node.op === '^') return totalReal(node.left) && node.right.type === 'exact' &&
       node.right.d === '1' && BigInt(node.right.n) > 0n;
-    return node.op === '/' && polynomial(node.left) && node.right.type === 'exact' && !zero(node.right);
+    return node.op === '/' && totalReal(node.left) && node.right.type === 'exact' && !zero(node.right);
   }
 
-  if (!closed(value) && !polynomial(value)) return value;
+  if (!closed(value) && !totalReal(value)) return value;
   try {
     collect(value, exact(1n));
     if (constants < 2 && !combined) return value;

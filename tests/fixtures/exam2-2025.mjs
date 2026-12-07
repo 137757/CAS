@@ -5,6 +5,8 @@ const density = '(x-29)*(59-x)^3/1215000';
 const travel = 'define p(k)=integral(' + density + ',x,k,59):';
 const growth = 'define h(x)=x/2+7-2^(18/7)*2^(3*x/14):';
 const tangent = 'define g(x)=sin(x)+1:';
+const newton = 'define n(x)=x-(sin(x)+1)/cos(x):';
+const firstIterate = 2*Math.PI/3+2+Math.sqrt(3);
 export default [
   q('A1', 'Cosine range', [numeric('9-3*cos(0)', 6), numeric('9-3*cos(pi)', 12)]),
   q('A2', 'Tangent asymptote spacing', [exact('solve(cos(pi*(x+1/2))=0,x)|-2≤x≤2', 'x=-2 or x=-1 or x=0 or x=1 or x=2')], 'Use the zeros of the cosine denominator.'),
@@ -54,11 +56,25 @@ export default [
   q('B4c', 'Period and endpoint restriction', [exact('5*pi/2-2*pi','(1/2)*pi')], 'Identify the period separately.'),
   q('B4d', 'Equation of a tangent', [numeric(tangent+'tangentLine(g(x),x,2*pi/3)|x=0',1+Math.sqrt(3)/2+Math.PI/3)]),
   q('B4ei', 'Two Newton iterations', [numeric('define n(x)=x-(sin(x)+1)/cos(x):round(n(n(2*pi/3)),1)',5.2)]),
-  q('B4eii', 'Tangent at the first Newton iterate', [], 'Plot or draw the tangent at the computed point.'),
-  q('B4fi', 'Tangent with symbolic contact point', [numeric(tangent+'tangentLine(g(x),x,pi/3)|x=0',1+Math.sqrt(3)/2-Math.PI/6)], 'Checks a sample of the symbolic tangent; proof is student work.'),
-  q('B4fii', 'Extrema of the tangent intercept', [numeric('define u(p)=sin(p)+1-p*cos(p):u(pi)',1+Math.PI),numeric('define u(p)=sin(p)+1-p*cos(p):u(2*pi)',1-2*Math.PI)], 'Compare the stationary values and domain endpoint limits.'),
+  q('B4eii', 'Tangent at the first Newton iterate', [
+    numeric(tangent+newton+'d(g(x),x)|x=n(2*pi/3)', Math.cos(firstIterate)),
+    numeric(tangent+newton+'tangentLine(g(x),x,n(2*pi/3))|x=0', Math.sin(firstIterate)+1-firstIterate*Math.cos(firstIterate)),
+  ], 'The calculation gives the line to plot on the supplied axes.'),
+  q('B4fi', 'Tangent with symbolic contact point', [exact(tangent+'tangentLine(g(x),x,p)', 'cos(p)*(x-p)+sin(p)+1')], 'A written derivation accompanies the symbolic calculation.'),
+  q('B4fii', 'Extrema of the tangent intercept', [
+    exact('define u(p)=sin(p)+1-p*cos(p):solve(d(u(p),p)=0,p)|0<p<5*pi/2','p=pi or p=2*pi'),
+    numeric('define u(p)=sin(p)+1-p*cos(p):u(pi)',1+Math.PI),
+    numeric('define u(p)=sin(p)+1-p*cos(p):u(2*pi)',1-2*Math.PI),
+    exact('define u(p)=sin(p)+1-p*cos(p):{limit(u(p),p,0,1),limit(u(p),p,5*pi/2,-1)}','{1, 2}'),
+  ], 'Compare the two attained stationary values and the limiting values at the interval endpoints.'),
   q('B4fiii', 'Tangent with a prescribed intercept', [numeric('round(nSolve(cos(p)*(3*pi/2-p)+sin(p)+1=0,p,2,3),2)',2.38),numeric('round(nSolve(cos(p)*(3*pi/2-p)+sin(p)+1=0,p,7,7.5),2)',7.04)], 'The horizontal tangent at 3π/2 must be excluded and the intervals justified.'),
-  q('B4gi', 'Recover polynomial coefficients at the origin', [exact('d(a*x^3+b*x^2+c*x+1,x)|x=0','c')], 'Set value and slope equal at the origin.'),
-  q('B4gii', 'Cubic contact constraints and bounded area', [numeric('nInt(abs(2*x^3/(2*pi)^2-3*x^2/(2*pi)+x-sin(x)),x,0,2*pi)',4-Math.PI**2/4)], 'The contact equations give the cubic coefficients before integration.'),
+  q('B4gi', 'Recover polynomial coefficients at the origin', [
+    exact('define q(x)=a*x^3+b*x^2+c*x+d:{q(0),d(q(x),x)|x=0}', '{d, c}'),
+    exact(tangent+'{g(0),d(g(x),x)|x=0}', '{1, 1}'),
+  ], 'Equate the value and slope with those of the sine curve.'),
+  q('B4gii', 'Cubic contact constraints and bounded area', [numeric(
+    'linSolve(system(a+b+1=0,3*a+2*b+1=1),{a,b})→fit:nInt(abs(fit[1]*x^3/(2*pi)^2+fit[2]*x^2/(2*pi)+x-sin(x)),x,0,2*pi)',
+    4-Math.PI**2/4,
+  )], 'Normalize the two contact equations with a and b representing the scaled cubic and quadratic coefficients. Read both coefficients from the returned list.'),
   q('B4giii', 'Quadratic and sine tangent contact', [numeric('(-1/pi)*pi^2+pi-sin(pi)',0),numeric('2*(-1/pi)*pi+1-cos(pi)',0)], 'These verify the candidate. Proving there are no other points requires a sign argument.'),
 ];

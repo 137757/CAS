@@ -282,6 +282,22 @@ try {
   await entry.fill('solve(sin(x)=0,x)');
   await entry.press('Enter');
   await page.locator('#history .calculation').last().locator('msub').first().waitFor();
+
+  await entry.fill('define stationary(x)=sin(x)+cos(x/3)');
+  await entry.press('Enter');
+  await page.getByRole('button', { name: 'Recall expression define stationary(x)=sin(x)+cos(x/3)', exact: true }).waitFor();
+  await entry.fill('solve(d(stationary(x),x)=0,x)');
+  await entry.press('Enter');
+  const mixedTrig = page.locator('#history .calculation').last().getByRole('button', {
+    name: /^Recall result x=1\.41841240384.*17\.0935420409/,
+  });
+  await mixedTrig.waitFor();
+  assert.equal((await mixedTrig.getAttribute('aria-label')).split(' or ').length, 6);
+
+  await entry.fill('linSolve(system(x+y=3,x-y=1),{x,y})→examcoeff:examcoeff[1]+10*examcoeff[2]');
+  await entry.press('Enter');
+  await page.locator('#history .calculation').last().getByRole('button', { name: 'Recall result 12', exact: true }).waitFor();
+
   await entry.fill('');
   const fraction = () => entry.press(modifier + '+/');
   await fraction();
