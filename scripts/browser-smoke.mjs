@@ -108,6 +108,14 @@ try {
     await select(option);
   };
 
+  await entry.fill('normCdf(-∞,0,0,1)');
+  await entry.evaluate(input => {
+    input.value = '';
+    input.dispatchEvent(new Event('selectionchange'));
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }));
+  });
+  assert.equal(await entry.inputValue(), '', 'An early selection event restored the previous expression');
+
   await entry.fill('x+2');
   await keypad('right-paren');
   assert.equal(await entry.inputValue(), '(x+2)');

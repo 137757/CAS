@@ -1242,7 +1242,10 @@ entry.addEventListener('compositionend', () => {
 });
 entry.addEventListener('scroll', () => { mirror.scrollLeft = entry.scrollLeft; });
 function syncEntrySelection() {
-  if (document.activeElement === entry && (state.start !== entry.selectionStart || state.end !== entry.selectionEnd)) {
+  // Editing APIs can notify selection before they notify input. Rendering the
+  // old state here would put deleted text back into the native input.
+  if (document.activeElement === entry && entry.value === state.input &&
+      (state.start !== entry.selectionStart || state.end !== entry.selectionEnd)) {
     dispatch({ type: 'selection', start: entry.selectionStart, end: entry.selectionEnd });
   }
 }
