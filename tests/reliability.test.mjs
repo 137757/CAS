@@ -127,6 +127,17 @@ test('bounded solve discovers crossings and repeated roots and reports numerical
   assert.match(zeroRun.notice, /loss of precision/);
 });
 
+test('solve inverts a defined logarithmic function and retains its real range', () => {
+  const source = 'define f(x)=ln(9-x^2):solve(x=f(y),y)';
+  assert.equal(text(source), 'x≤ln(9) and (y=-sqrt(9-e^x) or y=sqrt(9-e^x))');
+  assert.equal(text(source + '|x=ln(5)'), 'y=-2 or y=2');
+  assert.equal(text(source + '|x=ln(9)'), 'y=0');
+  assert.equal(text(source + '|x=3'), 'false');
+  assert.equal(text('solve(ln(y+3)=x,y)'), 'y=e^x-3');
+  assert.equal(text('solve(log(9-y^2,1/2)=x,y)'), 'x≥log(9, 1/2) and (y=-sqrt(9-(1/2)^x) or y=sqrt(9-(1/2)^x))');
+  assert.equal(text('solve(y^3=a,y)|a=-8'), 'y=-2');
+});
+
 test('symbolic parameter solving retains degree drops and all real branches', () => {
   const symbolic = text('solve(a*x^2+b*x+c=0,x)');
   assert.match(symbolic, /a≠0/);

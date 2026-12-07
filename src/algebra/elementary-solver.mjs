@@ -62,6 +62,29 @@ function logarithm(target, base) {
     : { type: 'function', name: 'log', args: [target, base] };
 }
 
+function realParameter(value) {
+  if (numeric(value) || value.type === 'symbol') return true;
+  if (value.type === 'constant') return ['e', 'pi'].includes(value.name);
+  if (value.type === 'function') return value.args.every(realParameter);
+  return value.type === 'operation' && ['+', '-', '*', '/', '^'].includes(value.op) &&
+    realParameter(value.left) && realParameter(value.right);
+}
+
+function nonnegativeRadicand(target) {
+  const zeroValue = exact(0n);
+  const positiveBase = value => value?.op === '^' && (value.left.name === 'e' && value.left.type === 'constant' ||
+    numeric(value.left) && real(value.left) > 0);
+  if (positiveBase(target)) return truth(true);
+  if (target.op === '-' && numeric(target.left) && positiveBase(target.right)) {
+    const { left: base, right: exponent } = target.right;
+    if (real(target.left) <= 0) return truth(false);
+    if (!oneBase(base)) return operation(numeric(base) && real(base) < 1 ? '≥' : '≤', exponent, logarithm(target.left, base));
+  }
+  return combine('≥', target, zeroValue);
+}
+
+const oneBase = value => numeric(value) && real(value) === 1;
+
 export function reduceTrigZero(equation, variable) {
   if (equation.op !== '=') return equation;
   let argument;
@@ -119,7 +142,7 @@ export function removeNonzeroFactors(equation) {
   return result === residual ? equation : operation('=', result, exact(0n));
 }
 
-// Invert only single-branch operations with enough information to check their real domain.
+// Isolate supported operations and retain the conditions for real branches.
 export function isolateElementary(equation, variable, settings, integerParameter) {
   if (equation.type !== 'operation' || equation.op !== '=') return null;
   function isolate(value, target, transformed = false) {
@@ -134,7 +157,20 @@ export function isolateElementary(equation, variable, settings, integerParameter
         Number.isInteger(real(value.right)) && real(value.right) >= 2 && real(value.right) <= 8) {
       const exponent = real(value.right);
       const evaluated = approximateScalar(target);
-      if (!numeric(evaluated)) return null;
+      if (!numeric(evaluated)) {
+        if (!realParameter(target)) return null;
+        const even = exponent % 2 === 0;
+        const domain = even ? nonnegativeRadicand(target) : truth(true);
+        if (domain.type === 'boolean' && !domain.value) return domain;
+        const root = exponent === 2 ? squareRoot(target)
+          : { type: 'function', name: 'root', args: [target, exact(BigInt(exponent))] };
+        const positive = isolate(value.left, root, true);
+        if (!positive || !even) return positive;
+        const negative = isolate(value.left, negate(root), true);
+        if (!negative) return null;
+        const branches = disjoin(negative, positive);
+        return domain.type === 'boolean' ? branches : operation('and', domain, branches);
+      }
       const y = real(evaluated);
       if (y < 0) {
         if (exponent % 2 === 0) return truth(false);
@@ -151,14 +187,19 @@ export function isolateElementary(equation, variable, settings, integerParameter
       const trig = ['sin', 'cos', 'tan'].includes(value.name);
       const evaluated = trig ? approximateScalar(target) : target;
       const symbolicTangent = value.name === 'tan' && !numeric(evaluated) && !contains(target, variable);
-      if (!numeric(evaluated) && !symbolicTangent) return null;
       const arg = value.args[0];
       if (!contains(arg, variable)) return null;
       if (value.name === 'ln' || value.name === 'log') {
+        if (!realParameter(target)) return null;
         const base = value.name === 'ln' ? constant('e') : value.args[1] ?? exact(10n);
-        if (base.name !== 'e' && (!numeric(base) || real(base) <= 0 || real(base) === 1)) return null;
-        return isolate(arg, zero(target) ? one : combine('^', base, target), true);
+        if (base.name !== 'e' && (!numeric(base) || real(base) <= 0 || oneBase(base))) return null;
+        const sameLog = target.type === 'function' && (base.name === 'e' && target.name === 'ln' ||
+          target.name === 'log' && JSON.stringify(target.args[1] ?? exact(10n)) === JSON.stringify(base));
+        const argument = target.args?.[0];
+        const inverse = sameLog && numeric(argument) && real(argument) > 0 ? argument : combine('^', base, target);
+        return isolate(arg, inverse, true);
       }
+      if (!numeric(evaluated) && !symbolicTangent) return null;
       if (value.name === 'sqrt') {
         if (real(target) < 0) return truth(false);
         return isolate(arg, combine('^', target, exact(2n)), true);
