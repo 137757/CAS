@@ -12,9 +12,15 @@ function specialInverseAngle(name, target, magnitude, halfTurn) {
   if (target.op === '/' && target.right.type === 'exact' && !zero(target.right)) {
     [coefficient, radical] = [combine('/', one, target.right), target.left];
   }
-  if (coefficient.type !== 'exact' || radical.type !== 'function' || radical.name !== 'sqrt' ||
-      radical.args[0].type !== 'exact') return null;
-  const squared = combine('*', combine('^', coefficient, exact(2n)), radical.args[0]);
+  if (coefficient.type !== 'exact') return null;
+  const isExactRadical = value => value.type === 'function' && value.name === 'sqrt' && value.args[0].type === 'exact';
+  const square = value => combine('^', value, exact(2n));
+  let squared;
+  if (isExactRadical(radical)) {
+    squared = combine('*', square(coefficient), radical.args[0]);
+  } else if (radical.op === '/' && radical.left.type === 'exact' && isExactRadical(radical.right)) {
+    squared = combine('/', square(combine('*', coefficient, radical.left)), radical.right.args[0]);
+  } else return null;
   const key = squared.n + '/' + squared.d;
   const angles = name === 'tan' ? { '1/3': 30, '1/1': 45, '3/1': 60 }
     : name === 'sin' ? { '1/4': 30, '1/2': 45, '3/4': 60 }

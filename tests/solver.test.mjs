@@ -290,3 +290,11 @@ test('Newton updates simplify exact powers and retain the singularity at zero', 
   assert.equal(text('x^(2/3)/x^(-1/3)'), 'x^(2/3)/x^(-1/3)');
   assert.equal(text('(-2)^(2/3)/(-2)^(-1/3)'), '-2');
 });
+
+test('inverse trig returns the same exact boundaries for reciprocal and rationalized radicals', () => {
+  const exactBounds = 'x=(-3/4)*pi or x=(-1/4)*pi or x=(5/4)*pi';
+  assert.equal(text('solve(sin(x)=-1/sqrt(2),x)|-pi<=x<5'), exactBounds);
+  assert.equal(text('solve(sin(x)=-sqrt(2)/2,x)|-pi<=x<5'), exactBounds);
+  assert.equal(text('solve(tan(x)=1/sqrt(3),x)|0<=x<pi'), 'x=(1/6)*pi');
+  assert.equal(text('solve(cos(x)=1/sqrt(2),x)|0<=x<2*pi'), 'x=(1/4)*pi or x=(7/4)*pi');
+});

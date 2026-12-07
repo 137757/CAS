@@ -24,7 +24,9 @@ check('A16','Quotient of product functions','factor((x-1)^2,x)','(x-1)^2','The c
 reasoning('A17','Cylinder net and volume','Read dimensions from the provided net to determine the volume expression.');
 check('A18','Count periodic local minima','solve(sin(2*x)=-1,x)|-2*pi<=x<=2*pi','x=(-5/4)*pi or x=(-1/4)*pi or x=(3/4)*pi or x=(7/4)*pi','Verifies one positive integer instance. A general count requires a period argument.');
 check('A19','Opposite-sign quadratic roots','solve(4*k^2-9/4<0,k)','k>-3/4 and k<3/4');
-reasoning('A20','Common interval of two compositions','Find and compare the connected intervals after applying both domain restrictions.');
+check('A20','Boundaries of the common composition domain','solve(sin(x)=-1/sqrt(2),x)|-pi<=x<5',
+  'x=(-3/4)*pi or x=(-1/4)*pi or x=(5/4)*pi',
+  'Use the sine period and the log input condition x>−1/√2. The surviving component (−1/√2,5π/4) contains zero and is the largest interval.');
 check('B1a','Cubic intercepts','zeros(x*(x-2)*(x+1),x)','{-1, 0, 2}');
 check('B1b','Both stationary coordinates','define f(x)=x*(x-2)*(x+1):zeros(d(f(x),x),x)→z:{{round(z[1],6),round(f(z[1]),6)},{round(z[2],6),round(f(z[2]),6)}}',
   '{{-0.548584, 0.63113}, {1.21525, -2.112612}}', 'The calculator can leave the coordinates exact by omitting round.');
