@@ -421,6 +421,7 @@ test('command spelling offers unique corrections and preserves mathematical name
   assert.equal(correctCommandSpelling('"sovle(x)" + sovle + a(x) + ncr(10,3)'), null);
   assert.equal(correctCommandSpelling('nsolve(x=2,x)+bnmdxyz(2)'), null);
   assert.equal(correctCommandSpelling('nm(1)+nrr(10,3)'), null);
+  assert.equal(correctCommandSpelling('solve((-2<=x and x<3) and (-1<x and x<=5),x)'), null);
 });
 
 test('integral deletion preserves the template and exposes the empty differential slot', () => {
