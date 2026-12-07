@@ -4,8 +4,8 @@ import { hasInference, inferenceFields, inferenceDataFields, multipleRegressionF
 import { createPythonWorkspace } from '../python/python-workspace.mjs';
 import { catalog, systemVariableError } from '../core/engine.mjs';
 import { controls } from '../core/controls.mjs';
-import { createSession, pageOf, problemOf, reduce } from '../core/session.mjs';
-import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery, newDocument, storageKey } from '../core/documents.mjs';
+import { createSession, documentForFile, pageOf, problemOf, reduce } from '../core/session.mjs';
+import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery, newDocument, pageEntry, storageKey } from '../core/documents.mjs';
 import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
 import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
@@ -155,7 +155,7 @@ function flushRecovery() {
 function scheduleRecovery(previous) {
   if (native || (previous.document === state.document &&
       (state.inScratch || ['problem', 'page', 'input', 'start', 'end'].every(key => previous[key] === state[key])))) return;
-  pendingRecovery = state.inScratch ? { ...state, input: '', start: 0, end: 0 } : state;
+  pendingRecovery = state.inScratch ? { ...state, ...pageEntry(state.document.problems[state.problem].pages[state.page]) } : state;
   clearTimeout(recoveryTimer);
   recoveryTimer = setTimeout(flushRecovery, 350);
 }
@@ -1039,7 +1039,7 @@ function named(action) {
       else { closeMenu(); focusEntry(); }
       return;
     case 'new':
-      if ((!state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length) && !state.input) ||
+      if (!hasDocumentWork() ||
           window.confirm('Start a new document? Save a copy first to keep the current document.')) {
         replaceContext('document', { document: newDocument() });
       }
@@ -1047,7 +1047,7 @@ function named(action) {
     case 'open': if (native) post('open'); else $('open-file').click(); return;
     case 'save': {
       try {
-        const contents = encodeDocument(state.document);
+        const contents = encodeDocument(documentForFile(state));
         if (native) { post('save', { document: contents }); return; }
         const file = new Blob([contents], { type: 'application/json' });
         const url = URL.createObjectURL(file);
@@ -1516,11 +1516,16 @@ $('settings-form').addEventListener('submit', event => {
   }
   dispatch({ type: 'settings', settings });
 });
+function hasDocumentWork() {
+  return documentForFile(state).problems.some(problem => Object.keys(problem.variables).length ||
+    problem.pages.some(page => page.draft?.input || page.history.length ||
+      page.graph || page.sheet || page.data || page.python));
+}
+
 function openDocument(contents) {
   try {
     const opened = decodeDocument(contents);
-    const hasWork = state.document.problems.some(p => p.pages.some(page => page.history.length || page.graph?.expressions.some(Boolean) || page.sheet || page.data || page.python?.source) || Object.keys(p.variables).length);
-    if ((!hasWork && !state.input) || window.confirm('Replace the current document? Save a copy first to keep it.')) {
+    if (!hasDocumentWork() || window.confirm('Replace the current document? Save a copy first to keep it.')) {
       replaceContext('document', { document: opened });
     }
   } catch (error) {

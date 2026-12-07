@@ -31,7 +31,7 @@ const allowedSymbolicFunctions = new Set([
   'arcsin', 'arccos', 'arctan', 'arccsc', 'arcsec', 'arccot',
   'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
   'arcsinh', 'arccosh', 'arctanh', 'arccsch', 'arcsech', 'arccoth',
-  'ln', 'log', 'exp', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart',
+  'ln', 'log', 'exp', 'abs', 'sign', 'floor', 'ceiling', 'round', 'ipart', 'fpart', 'int',
   'd', 'taylor', 'integral', 'nint', 'domain', 'limit', 'sumseq', 'prodseq', 'series', 'dominantterm',
   'when', 'piecewise', 'iffn', 'conj', 'real', 'imag', 'angle', 'desolve', 'impdif',
 ]);
@@ -83,7 +83,7 @@ function validateValue(value, depth = 0) {
       break;
     case 'function':
       if (typeof value.name !== 'string' || !allowedSymbolicFunctions.has(value.name) ||
-          !Array.isArray(value.args) || value.args.length > 16) fail();
+          !Array.isArray(value.args) || value.args.length > (value.name === 'piecewise' ? 512 : 16)) fail();
       if (value.radians !== undefined && (value.radians !== true || !['sin', 'cos'].includes(value.name) || value.args.length !== 1)) fail();
       value.args.forEach(child);
       break;
@@ -106,6 +106,16 @@ function validateValue(value, depth = 0) {
     }
     default: fail();
   }
+}
+
+function validDraft({ input, start, end }) {
+  return typeof input === 'string' && input.length <= 2048 && Number.isInteger(start) &&
+    Number.isInteger(end) && start >= 0 && end >= start && end <= input.length;
+}
+
+export function pageEntry(page) {
+  const { input = '', start = 0, end = 0 } = page.draft ?? {};
+  return { input, start, end };
 }
 
 function validateDocument(doc) {
@@ -149,6 +159,7 @@ function validateDocument(doc) {
           (page.graph.userWindow !== undefined && !validWindow(page.graph.userWindow)) ||
           !Array.isArray(page.graph.expressions) || page.graph.expressions.length < 1 || page.graph.expressions.length > 8 ||
           !page.graph.expressions.every(source => typeof source === 'string' && source.length <= 2048))) fail();
+      if (page.draft !== undefined && (!record(page.draft) || !validDraft(page.draft))) fail();
       if (page.ans !== null) validateValue(page.ans);
       for (const item of page.history) {
         if (!record(item) || typeof item.source !== 'string' || typeof item.forceApproximate !== 'boolean') fail();
@@ -180,8 +191,7 @@ export function decodeRecovery(text) {
   const document = validateDocument(saved.document);
   const { problem, page, input, start, end } = saved;
   if (!Number.isInteger(problem) || !Number.isInteger(page) || !document.problems[problem]?.pages[page]) return { document };
-  if (typeof input !== 'string' || input.length > 2048 || !Number.isInteger(start) || !Number.isInteger(end) ||
-      start < 0 || end < start || end > input.length) return { document, problem, page };
+  if (!validDraft(saved)) return { document, problem, page, ...(document.problems[problem].pages[page].draft ? pageEntry(document.problems[problem].pages[page]) : {}) };
   return { document, problem, page, input, start, end };
 }
 
