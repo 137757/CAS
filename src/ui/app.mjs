@@ -113,8 +113,8 @@ let recoveryRevision = null, recoveryMessage = '', recoveryTimer, pendingRecover
 const recovered = native ? {} : loadRecovery();
 let state = { ...createSession(recovered.document), ...recovered };
 state.input = calculatorSpelling(state.input);
-let worker, timer, sequence = 0;
-let visibleHistory, visibleDigits, shownTabs;
+let worker, timer, progressTimer, showCalculationProgress = false, sequence = 0;
+let visibleHistory, visibleDigits, visibleBindings, shownTabs;
 let workspacePageId = 0;
 let paletteMode = 'catalog';
 let menuName = '';
@@ -208,8 +208,20 @@ function focusEntry() {
 }
 
 function drawHistory(rows, digits, variables) {
-  history.replaceChildren();
-  for (const [index, row] of rows.entries()) {
+  const bindings = Object.keys(variables).sort().join('\0');
+  const reusable = visibleHistory && visibleDigits === digits && visibleBindings === bindings;
+  const appended = reusable && rows.length === visibleHistory.length + 1 &&
+    visibleHistory.every((row, index) => row === rows[index]);
+  const shifted = reusable && rows.length === visibleHistory.length && rows.length === 200 &&
+    rows.slice(0, -1).every((row, index) => row === visibleHistory[index + 1]);
+  if (shifted) {
+    history.firstElementChild.remove();
+    [...history.querySelectorAll('[data-pick]')].forEach((button, index) => { button.dataset.pick = index; });
+  } else if (!appended) history.replaceChildren();
+  const start = appended || shifted ? rows.length - 1 : 0;
+  const fragment = document.createDocumentFragment();
+  for (let index = start; index < rows.length; index++) {
+    const row = rows[index];
     const line = document.createElement('div');
     line.className = 'calculation';
     for (const [side, value] of [row.source, format(row.result, digits)].entries()) {
@@ -234,8 +246,10 @@ function drawHistory(rows, digits, variables) {
       }
       line.append(button);
     }
-    history.append(line);
+    fragment.append(line);
   }
+  history.append(fragment);
+  visibleBindings = bindings;
   history.scrollTop = history.scrollHeight;
 }
 
@@ -386,7 +400,7 @@ function drawTabs() {
 
 function renderMessage() {
   $('message').textContent = reviewingSpelling ? spellingReviewMessage
-    : state.error || (state.pending ? 'Calculating… Esc cancels.' : recoveryMessage || state.notice);
+    : state.error || (state.pending ? (showCalculationProgress ? 'Calculating… Esc cancels.' : '') : recoveryMessage || state.notice);
 }
 
 function render() {
@@ -433,16 +447,36 @@ function render() {
   for (const key of ['ctrl', 'shift']) $('key-' + key).setAttribute('aria-pressed', String(state.latch === key || $('key-' + key).classList.contains('keyboard-pressed')));
 }
 
+function clearCalculationTimers() {
+  clearTimeout(timer);
+  clearTimeout(progressTimer);
+  showCalculationProgress = false;
+}
+
 function stopWorker() {
   if (native && state.pending) post('cancel');
   worker?.terminate();
   worker = null;
-  clearTimeout(timer);
+  clearCalculationTimers();
+}
+
+function prepareWorker() {
+  if (worker) return worker;
+  const prepared = new Worker(new URL('./src/core/worker.mjs', document.baseURI), { type: 'module' });
+  worker = prepared;
+  prepared.onmessage = ({ data }) => receiveResult(data);
+  prepared.onerror = () => {
+    if (worker !== prepared) return;
+    const calculating = Boolean(state.pending);
+    stopWorker();
+    if (calculating) dispatch({ type: 'cancel', message: 'Calculation worker failed.' });
+  };
+  return prepared;
 }
 
 function receiveResult(data) {
   if (state.pending?.id !== data.id) return;
-  clearTimeout(timer);
+  clearCalculationTimers();
   dispatch({ type: 'resolve', response: data });
 }
 
@@ -486,15 +520,12 @@ function evaluate(forceApproximate = false) {
     dispatch({ type: 'start', pending });
     const request = { ...pending, ans: pageOf(state).ans, variables: linked.variables, settings: state.document.settings };
     if (native) post('calculate', { payload: JSON.stringify(request) });
-    else {
-      worker ??= new Worker(new URL('./src/core/worker.mjs', document.baseURI), { type: 'module' });
-      worker.onmessage = ({ data }) => receiveResult(data);
-      worker.onerror = () => {
-        stopWorker();
-        dispatch({ type: 'cancel', message: 'Calculation worker failed.' });
-      };
-      worker.postMessage(request);
-    }
+    else prepareWorker().postMessage(request);
+    progressTimer = setTimeout(() => {
+      if (state.pending?.id !== pending.id) return;
+      showCalculationProgress = true;
+      renderMessage();
+    }, 120);
     timer = setTimeout(() => {
       stopWorker();
       dispatch({ type: 'cancel', message: 'Calculation timed out.' });
@@ -570,7 +601,7 @@ function showPalette(mode) {
 }
 
 function replaceContext(type, fields = {}) {
-  stopWorker();
+  if (state.pending) stopWorker();
   dispatch({ type, ...fields });
   focusEntry();
 }
@@ -1173,7 +1204,7 @@ document.addEventListener('click', event => {
   const { action, secondary, pick, page, command, closePage } = button.dataset;
   if (closePage) {
     const [problem, index] = closePage.split(',').map(Number);
-    if (!state.inScratch && problem === state.problem && index === state.page) stopWorker();
+    if (state.pending && !state.inScratch && problem === state.problem && index === state.page) stopWorker();
     closeMenu();
     dispatch({ type: 'closePage', problem, page: index });
     focusEntry();
@@ -1506,6 +1537,10 @@ $('open-file').addEventListener('change', async event => {
   } catch (error) { $('message').textContent = 'Could not open document. ' + error.message; }
 });
 
+if (!native) {
+  // Initialize the calculation engine while the workspace renders.
+  try { prepareWorker(); } catch { /* Retry when an expression is submitted. */ }
+}
 render();
 focusEntry();
 if (native) {

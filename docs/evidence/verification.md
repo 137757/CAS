@@ -88,3 +88,9 @@ On Apple silicon with Node 24.11.1 and headless Chromium, a loopback test of the
 ## Command spacing and template boundaries
 
 The previous Calculator mirror gave lowercase `tangentline` about 6 pixels less width than its displayed `tangentLine` spelling at the default desktop font size. The last letter overlapped the opening bracket. `ncr` had a similar gap of about 4.5 pixels. The stored editable command spelling and the mirror now agree, so the native caret and the visible text use the same character advances. Chromium and WebKit measured adjoining command and bracket edges for mixed-case calls in both plain and spatial entry. Regression checks also cover bold constants, implied multiplication before a root, coefficients next to powers, and fractions inside function arguments.
+
+## Calculation startup and history latency
+
+Chromium on Apple silicon, measured from Enter keydown to the history DOM update. With a 250 ms delay injected on the worker script and 450 ms of time to enter the expression, the median first calculation across five fresh contexts dropped from 298.2 to 8.3 ms. The dedicated worker starts while the workspace renders and remains available when switching pages with no calculation in progress. The progress message appears after 120 ms. Escape and the existing execution timeout still cancel a pending calculation.
+
+A separate warm-browser run with 200 restored integral results measured about 43 ms before and 17 ms after at the median. The history view now reuses existing rows when adding or rotating through results, and rebuilds them when display precision or the set of defined names changes.

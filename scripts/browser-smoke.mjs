@@ -31,7 +31,11 @@ try {
   });
   page.on('pageerror', error => errors.push(error.message));
   page.on('dialog', dialog => dialog.accept());
+  const startupWorker = page.waitForEvent('worker', {
+    predicate: worker => worker.url().endsWith('/src/core/worker.mjs'),
+  });
   await page.goto(url);
+  await startupWorker;
   const auditCases = {
     calculator: Object.entries(calculatorCases).map(([name, [source]]) => [name, source]),
     graphs: Object.entries(graphCases),
@@ -212,6 +216,8 @@ try {
   await entry.press('5');
   await entry.press('Enter');
   await result('2/5').waitFor();
+  const existingRow = page.locator('#history .calculation').last();
+  await existingRow.evaluate(row => { row.dataset.smokeReuse = 'true'; });
   await entry.fill('');
   await page.locator('#key-power').click({ modifiers: [modifier] });
   assert.equal(await entry.inputValue(), 'root[□](□)');
@@ -224,6 +230,7 @@ try {
   assert.equal(await page.locator('#entry-mirror').textContent(), '2·4');
   await entry.press('Enter');
   await result('8').waitFor();
+  assert.equal(await page.locator('#history .calculation[data-smoke-reuse="true"]').count(), 1);
   await entry.fill('');
   await keypad('ctrl');
   await keypad('square');
