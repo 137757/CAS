@@ -1846,7 +1846,11 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
               return Object.fromEntries(names.map((key, i) => [key, values[i]]));
             }, settings);
         }
-        if (own(distributionCommands, name)) return distribution(name, args.map(item => toApproximate(visit(item, ignored))));
+        if (own(distributionCommands, name)) {
+          const argument = value => value.type === 'list' ? list(value.items.map(argument)) :
+            numeric(value) ? value : toApproximate(value);
+          return distribution(name, args.map(item => argument(visit(item, ignored))));
+        }
         if (['d', 'derivative', 'nderivative', 'integral', 'limit', 'tangentline', 'normalline', 'domain', 'sumseq', 'prodseq', 'fmin', 'fmax', 'nfmin', 'nfmax', 'nint', 'arclen', 'taylor', 'series', 'dominantterm'].includes(name)) return calculusCall(name, args, ignored);
         if (name === 'factor' && args.length === 1) {
           const value = visit(args[0], ignored);
