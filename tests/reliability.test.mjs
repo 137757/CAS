@@ -12,6 +12,19 @@ const near = (source, expected, relative = 1e-9) => {
     source + ' returned ' + actual + ', expected ' + expected);
 };
 
+test('derivative substitution cancels redundant radical squares and keeps the real domain', () => {
+  const define = 'define ja(x)=ln(a^2-x^2):define dja(x)=d(ja(x),x):';
+  const negative = define + 'dja(-sqrt(a^2-1))';
+  assert.equal(text(negative), '2*sqrt(a^2-1)');
+  assert.equal(text(define + 'dja(sqrt(a^2-1))'), '-2*sqrt(a^2-1)');
+  assert.equal(text(negative + '|a=1'), '0');
+  near(negative + '|a=2', 2*Math.sqrt(3));
+  assert.throws(() => run(negative + '|a=0'), /real number domain/);
+  assert.equal(text('sqrt(a^2-1)^2'), 'sqrt(a^2-1)^2');
+  assert.equal(text('a^2-(a^2-1)'), '1');
+  assert.throws(() => run('sqrt(a)/(a-sqrt(a)^2)'), /division by zero/i);
+});
+
 test('exact integral results collect constants across nested subtraction and retain logarithms', () => {
   const source = 'define f(x)=ln(x+3):2*integral(f(x),x,0,2)';
   assert.equal(text(source), '10*ln(5)-6*ln(3)-4');

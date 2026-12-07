@@ -153,6 +153,33 @@ function collectProduct(left, right) {
   return monomial.reduce((a, b) => operation('*', a, b));
 }
 
+// Remove matching radical squares from a denominator when their real-domain
+// restriction is still enforced by a factor in the numerator.
+function simplifyRadicalDenominator(numerator, denominator) {
+  const radicals = new Set();
+  function find(value) {
+    if (value.op === '*') { find(value.left); find(value.right); }
+    else if (value.type === 'function' && value.name === 'sqrt') radicals.add(JSON.stringify(value));
+  }
+  find(numerator);
+  if (!radicals.size || denominator.type !== 'operation') return denominator;
+  function reduce(value) {
+    if (value.op === '^' && value.right.type === 'exact' && value.right.n === '2' && value.right.d === '1') {
+      const base = value.left;
+      const scaled = base.op === '*' && base.left.type === 'exact' && !base.left.display;
+      const radical = scaled ? base.right : base;
+      if (radical.type === 'function' && radical.name === 'sqrt' && radicals.has(JSON.stringify(radical))) {
+        return scaled ? combine('*', arithmetic('^', base.left, value.right), radical.args[0]) : radical.args[0];
+      }
+    }
+    if (!['+', '-', '*'].includes(value.op)) return value;
+    const left = reduce(value.left), right = reduce(value.right);
+    return left === value.left && right === value.right ? value : combine(value.op, left, right);
+  }
+  const reduced = reduce(denominator);
+  return reduced === denominator ? denominator : collectExactSum(reduced);
+}
+
 export function combine(op, left, right) {
   if (left.type === 'matrix' || right.type === 'matrix') return matrixArithmetic(op, left, right);
   if (left.type === 'list' || right.type === 'list') {
@@ -252,6 +279,10 @@ export function combine(op, left, right) {
     const equal = sign === 0 || sign === 0n;
     return truth(({ '=': () => equal, '<': () => sign < 0, '>': () => sign > 0,
       '≤': () => sign <= 0, '≥': () => sign >= 0, '≠': () => !equal })[actualOp]());
+  }
+  if (actualOp === '/' && right.type === 'operation') {
+    const denominator = simplifyRadicalDenominator(left, right);
+    if (denominator !== right) return combine('/', left, denominator);
   }
   if (actualOp === '/' && zero(right)) throw new RangeError('Division by zero.');
   if (numeric(left) && numeric(right)) return arithmetic(actualOp, left, right) ?? operation(actualOp, left, right);
@@ -380,7 +411,16 @@ export function collectExactSum(value) {
     }
   }
 
-  if (!closed(value)) return value;
+  function polynomial(node) {
+    if (node.type === 'exact') return !node.display;
+    if (node.type === 'symbol') return true;
+    if (['+', '-', '*'].includes(node.op)) return polynomial(node.left) && polynomial(node.right);
+    if (node.op === '^') return polynomial(node.left) && node.right.type === 'exact' &&
+      node.right.d === '1' && BigInt(node.right.n) > 0n;
+    return node.op === '/' && polynomial(node.left) && node.right.type === 'exact' && !zero(node.right);
+  }
+
+  if (!closed(value) && !polynomial(value)) return value;
   try {
     collect(value, exact(1n));
     if (constants < 2 && !combined) return value;
