@@ -99,6 +99,51 @@ function divideCoefficients(dividend, divisor) {
   return { quotient: trim(quotient), remainder: trim(remainder) };
 }
 
+// The first nonzero Taylor coefficient fixes the sign on each side.
+export function rationalSideSign(value, variable, point, side) {
+  try {
+    const { n, d } = rationalCoefficients(value, variable);
+    function signOf(terms) {
+      let orientation = 1;
+      while (terms.length) {
+        let at = terms.at(-1);
+        const quotient = [];
+        for (let i = terms.length - 2; i >= 0; i--) {
+          quotient[i] = at;
+          at = combine('+', terms[i], combine('*', at, point));
+        }
+        if (!zero(at)) return orientation * (BigInt(at.n) < 0n ? -1 : 1);
+        terms = quotient;
+        orientation *= side;
+      }
+      return 0;
+    }
+    if (point.type !== 'exact') return null;
+    return signOf(n) * signOf(d);
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+// A finite set of excluded polynomial zeros cannot affect a limit at infinity.
+export function rationalLimitAtInfinity(value, variable, direction) {
+  try {
+    return exactCoefficients(value, rational => {
+      const { n, d } = rationalCoefficients(rational, variable);
+      const degree = n.length - d.length;
+      if (degree < 0 || n.every(zero)) return z;
+      const ratio = combine('/', n.at(-1), d.at(-1));
+      if (degree === 0) return ratio;
+      const negative = (BigInt(ratio.n) < 0n) !== (direction < 0 && degree % 2 === 1);
+      return negative ? minus(constant('infinity')) : constant('infinity');
+    });
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
 export function rationalForm(name, value, variable) {
   let { n, d } = rationalCoefficients(value, variable);
   if (n.every(zero)) return name === 'getdenom' ? unit : z;
@@ -186,7 +231,9 @@ function symbolicQuadratic(value, variable) {
 export function clearSymbolicDivisors(equation, variable) {
   if (equation.op !== '=') return null;
   const { n, excluded } = rationalCoefficients(combine('-', equation.left, equation.right), variable, false, true);
-  if (!excluded.length || n.length > 3) return null;
+  if (!excluded.length) return null;
+  // A higher-degree binomial can still be inverted as a single power.
+  if (n.length > 3 && n.slice(1, -1).some(coefficient => !zero(coefficient))) return null;
   return {
     equation: operation('=', fromCoefficients(n, variable), z),
     conditions: excluded.map(factor => combine('≠', fromCoefficients(factor, variable), z)),

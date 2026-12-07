@@ -5,6 +5,10 @@ import { combineQuantities, formatUnits } from './units.mjs';
 export const symbol = name => ({ type: 'symbol', name });
 export const constant = name => ({ type: 'constant', name });
 export const list = items => ({ type: 'list', items });
+// A decided Boolean guard protects the domain of the remaining branch.
+// Integer AND/OR still evaluate both operands for their bitwise result.
+export const decidesBoolean = (op, value) => value?.type === 'boolean' &&
+  (op === 'and' && !value.value || op === 'or' && value.value);
 export const truth = value => ({ type: 'boolean', value });
 export const operation = (op, left, right) => ({ type: 'operation', op, left, right });
 export const voidValue = () => ({ type: 'void' });

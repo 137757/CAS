@@ -149,7 +149,7 @@ export function removeNonzeroFactors(equation) {
 }
 
 // Isolate supported operations and retain the conditions for real branches.
-export function isolateElementary(equation, variable, settings, integerParameter) {
+export function isolateElementary(equation, variable, settings, integerParameter, onInversion = () => {}) {
   if (equation.type !== 'operation' || equation.op !== '=') return null;
   function isolate(value, target, transformed = false) {
     if (value.type === 'symbol' && value.name === variable.name) {
@@ -160,6 +160,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
     }
     if (value.op === '^' && value.right.type === 'exact' && value.right.d !== '1' &&
         contains(value.left, variable) && realParameter(target)) {
+      onInversion(value);
       const p = BigInt(value.right.n), q = BigInt(value.right.d);
       if (p < -64n || p > 64n || q > 64n) return null;
       const evenNumerator = p % 2n === 0n;
@@ -217,6 +218,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
       const symbolicTangent = value.name === 'tan' && !numeric(evaluated) && !contains(target, variable);
       const arg = value.args[0];
       if (!contains(arg, variable)) return null;
+      onInversion(value);
       if (value.name === 'ln' || value.name === 'log') {
         if (!realParameter(target)) return null;
         const base = value.name === 'ln' ? constant('e') : value.args[1] ?? exact(10n);
