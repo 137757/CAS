@@ -12,6 +12,15 @@ const near = (source, expected, relative = 1e-9) => {
     source + ' returned ' + actual + ', expected ' + expected);
 };
 
+test('exact integral results collect constants across nested subtraction and retain logarithms', () => {
+  const source = 'define f(x)=ln(x+3):2*integral(f(x),x,0,2)';
+  assert.equal(text(source), '10*ln(5)-6*ln(3)-4');
+  near(source, 10*Math.log(5) - 6*Math.log(3) - 4);
+  assert.equal(text('2*(ln(7)+1-(ln(5)+1))'), '2*ln(7)-2*ln(5)');
+  assert.equal(text('(3*ln(5)-2)-(ln(5)+1)'), '2*ln(5)-3');
+  assert.equal(text('3*(ln(2)+4)'), '3*(ln(2)+4)');
+});
+
 test('function substitution combines scattered exact coefficients and repeated variables', () => {
   assert.equal(text('define f(x)=(-1/3)*x*(-3)*a:f(2a)'), '2*a^2');
   assert.equal(text('(-2/3)*a*(-3)*a'), '2*a^2');

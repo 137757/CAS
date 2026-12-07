@@ -3,7 +3,7 @@ import { trigTransform } from '../calculus/trig-transforms.mjs';
 import { hasInference, infer } from '../statistics/inference.mjs';
 import { parse } from './parser.mjs';
 import { approximate, approximateFraction, basedExact, exact, factorInteger, gcd, integer, numeric, real } from './numbers.mjs';
-import { approximateValue, callableValue, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
+import { approximateValue, callableValue, collectExactSum, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
 import { eliminatePolynomialPair, polynomialCommand, rationalForm, solveRealCondition } from '../algebra/polynomial.mjs';
 import { numericalRoots, numericalSolve } from '../algebra/numerical-solver.mjs';
 import { numericalSystem } from '../algebra/numerical-system.mjs';
@@ -1808,7 +1808,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       default: throw new TypeError('Storage is only supported at the top level.');
     }
   }
-  const coerce = value => forceApproximate || settings.mode === 'approximate' ? toApproximate(value) : value;
+  const coerce = value => approximating ? toApproximate(value) : plotting ? value : collectExactSum(value);
   let result;
   for (const [index, node] of ast.entries()) {
     if (node.type === 'statement' && (hasInference(node.name) || hasStatCalculation(node.name))) {

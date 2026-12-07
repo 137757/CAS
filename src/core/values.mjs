@@ -344,6 +344,62 @@ export function combine(op, left, right) {
   return operation(actualOp, left, right);
 }
 
+// Collect the exact constants in a scalar result while leaving a factored
+// expression alone when distributing would only make it longer.
+export function collectExactSum(value) {
+  if (!['+', '-', '*'].includes(value.op)) return value;
+  const sums = new Map();
+  let total = zeroVal, constants = 0, combined = false;
+
+  function closed(node) {
+    if (node.type === 'exact') return !node.display;
+    if (node.type === 'constant') return ['pi', 'e'].includes(node.name);
+    if (node.type === 'function') return ['ln', 'log', 'sqrt', 'sin', 'cos', 'tan'].includes(node.name) && node.args.every(closed);
+    return node.type === 'operation' && ['+', '-', '*', '/', '^'].includes(node.op) && closed(node.left) && closed(node.right);
+  }
+
+  function collect(term, scale) {
+    const { op, left, right } = term;
+    if (op === '+' || op === '-') {
+      collect(left, scale);
+      collect(right, op === '-' ? arithmetic('*', minusOne, scale) : scale);
+    } else if (op === '*' && left.type === 'exact') {
+      collect(right, arithmetic('*', scale, left));
+    } else if (op === '*' && right.type === 'exact') {
+      collect(left, arithmetic('*', scale, right));
+    } else if (term.type === 'exact') {
+      total = arithmetic('+', total, arithmetic('*', scale, term));
+      constants++;
+    } else {
+      const key = JSON.stringify(term);
+      const existing = sums.get(key);
+      if (existing) {
+        existing.scale = arithmetic('+', existing.scale, scale);
+        combined = true;
+      } else sums.set(key, { term, scale });
+    }
+  }
+
+  if (!closed(value)) return value;
+  try {
+    collect(value, exact(1n));
+    if (constants < 2 && !combined) return value;
+    let result;
+    for (const { term, scale } of [...sums.values(), { term: exact(1n), scale: total }]) {
+      if (zero(scale)) continue;
+      const negative = BigInt(scale.n) < 0n;
+      const magnitude = negative ? arithmetic('*', minusOne, scale) : scale;
+      const contribution = combine('*', magnitude, term);
+      result = result ? combine(negative ? '-' : '+', result, contribution)
+        : negative ? combine('*', minusOne, contribution) : contribution;
+    }
+    return result ?? zeroVal;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return value;
+  }
+}
+
 export function squareRoot(value, complex = false) {
   const c = !numeric(value) ? complexParts(value) : null;
   if (c && !zero(c.im)) {
