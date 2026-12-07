@@ -625,15 +625,31 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
         }
         return join('and', combine(op === '<' ? '>' : '≥', other, zero), comparison);
       }
-      if (value.op !== '=') return value;
       const fractional = term => term?.op === '^' && term.right.type === 'exact' && term.right.d !== '1' &&
         BigInt(term.right.n) > 0n && BigInt(term.right.n) <= 16n && BigInt(term.right.d) <= 16n;
-      const part = fractional(a) ? a : fractional(b) ? b : null;
-      const target = part === a ? b : a;
-      if (!part || !numeric(target)) return value;
+      const onRight = numeric(a);
+      const expression = onRight ? b : a;
+      let comparison = onRight ? reverse[value.op] : value.op;
+      let target = onRight ? a : b;
+      if (!numeric(target)) return value;
+      let part = expression;
+      if (comparison !== '=' && (expression.op === '+' || expression.op === '-')) {
+        if (fractional(expression.left) && numeric(expression.right)) {
+          part = expression.left;
+          target = combine(expression.op === '+' ? '-' : '+', target, expression.right);
+        } else if (fractional(expression.right) && numeric(expression.left)) {
+          part = expression.right;
+          if (expression.op === '-') comparison = reverse[comparison];
+          target = expression.op === '-' ? combine('-', expression.left, target)
+            : combine('-', target, expression.left);
+        }
+      }
+      if (!fractional(part)) return value;
       const p = BigInt(part.right.n), q = BigInt(part.right.d);
-      if ((p % 2n === 0n || q % 2n === 0n) && real(target) < 0) return truth(false);
-      return operation('=', combine('^', part.left, exact(p)), combine('^', target, exact(q)));
+      if ((p % 2n === 0n || q % 2n === 0n) && real(target) < 0) {
+        return truth(['>', '≥', '≠'].includes(comparison));
+      }
+      return operation(comparison, combine('^', part.left, exact(p)), combine('^', target, exact(q)));
     }
     const domains = requirements.filter(value => value.type !== 'boolean' || !value.value);
     const transformed = transform(relation);

@@ -7,17 +7,17 @@ Reviewed the standard November Exam 2 papers from 2016 to 2026 and the 2026 Nort
 | 2016 | 53 | 48 | 62 | 5 |
 | 2017 | 55 | 49 | 56 | 6 |
 | 2018 | 59 | 58 | 72 | 1 |
-| 2019 | 57 | 53 | 62 | 4 |
+| 2019 | 57 | 54 | 63 | 3 |
 | 2020 | 59 | 56 | 68 | 3 |
 | 2021 | 57 | 56 | 67 | 1 |
 | 2022 | 58 | 54 | 56 | 4 |
-| 2023 | 58 | 53 | 53 | 5 |
+| 2023 | 58 | 54 | 54 | 4 |
 | 2024 | 63 | 60 | 73 | 3 |
 | 2025 | 55 | 52 | 72 | 3 |
-| **2016–2025** | **574** | **539** | **641** | **35** |
+| **2016–2025** | **574** | **541** | **643** | **33** |
 | 2026 | 61 | 53 | 66 | 8 |
 | 2026 NHT | 58 | 39 | 46 | 19 |
-| **Current total** | **693** | **631** | **753** | **62** |
+| **Current total** | **693** | **633** | **755** | **60** |
 
 An identifier counts as exercised when at least one expression derived from that part runs through the same calculator engine as the workbench. Some entries check a supporting calculation, verify a numeric specialization of a symbolic result, or use a documented hand transformation. Notes also account for interpreting diagrams, explaining a result, setting up a model, and the redacted part. The fixture labels identify those cases. The full suite also exercises graph analysis, editor, and calculator commands independently of the exam fixtures. [Exam fixtures](../../tests/fixtures) · [Test runner](../../tests/vcaa-exam2.test.mjs)
 
@@ -57,6 +57,7 @@ Of the 92 calculator-relevant 2026 identifiers, 83 have full or alternative calc
 | 2020 B3(c), B4(e)(iii) | Numerically solve a distribution equation for an unknown parameter and an equation containing integrals with moving bounds. |
 | 2020 B5(d)(ii) | Resolve a chained rational inequality with three irrational cubic endpoints in automatic mode. Keep the pole exclusions and endpoint inclusivity. |
 | 2022 B4(a), 2024 A1 | Evaluate one-sided limits at real logarithmic domain boundaries, including positive and negative infinity. |
+| 2019 B1(b)(iii), 2023 A14, B1(b–d), B3(g) | Find the exact threshold for a vertical shift, count all tangents through the given intercept, compute both stationary coordinates and all three cubic intersections, and check both repeated-root cases. Solve for the relevant values and apply the stated domain or interpret the result where the paper requires an explanation. |
 | 2023 B4(i) | Integrate the full trigonometric density for the exact mean using an affine square-root substitution and integration by parts. The exact result can retain unevaluated elementary operations. |
 | 2023 B5(c), 2024 A5 | Find both bounded roots of an exponential curve against a line and recover an extremum near the finite edge of an unbounded search. |
 | 2025 B4(e)(ii), B4(f)(i–ii), B4(g)(i–ii) | Compute the tangent after a Newton step, obtain the symbolic tangent at an arbitrary point, and solve the full derivative equation for the intercept extrema. For cubic contact, recover the scaled coefficients from a linear system and use the returned list directly in the area calculation. |

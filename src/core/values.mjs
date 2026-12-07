@@ -180,6 +180,71 @@ function simplifyRadicalDenominator(numerator, denominator) {
   return reduced === denominator ? denominator : collectExactSum(reduced);
 }
 
+// Use only exact lower bounds when deciding whether a power's base is
+// strictly positive. That keeps cancellations from hiding poles at zero.
+function exactLowerBound(value) {
+  if (value.type === 'exact' && !value.display) return value;
+  if (value.op === '-' && value.right.type === 'exact' && !value.right.display) {
+    const left = exactLowerBound(value.left);
+    return left && arithmetic('-', left, value.right);
+  }
+  if (value.op === '+') {
+    const left = exactLowerBound(value.left), right = exactLowerBound(value.right);
+    return left && right && arithmetic('+', left, right);
+  }
+  if (value.op === '*' && value.left.type === 'exact' && !value.left.display && BigInt(value.left.n) > 0n) {
+    const right = exactLowerBound(value.right);
+    return right && arithmetic('*', value.left, right);
+  }
+  if (value.op === '^' && value.right.type === 'exact' && BigInt(value.right.n) > 0n) {
+    const base = exactLowerBound(value.left);
+    if (base && BigInt(base.n) >= BigInt(base.d)) return exact(1n);
+  }
+  return null;
+}
+
+function simplifyPowerQuotient(numerator, denominator) {
+  const scaled = denominator.op === '*' && denominator.left.type === 'exact' && !denominator.left.display;
+  const scale = scaled ? denominator.left : exact(1n);
+  const power = scaled ? denominator.right : denominator;
+  if (power.op !== '^' || power.right.type !== 'exact' || power.right.d === '1' || zero(scale)) return null;
+  const normalizedBase = collectExactSum(power.left);
+  const bound = exactLowerBound(normalizedBase);
+  const negativeBase = power.left.type === 'exact' && !power.left.display && BigInt(power.left.n) < 0n;
+  if (negativeBase ? BigInt(power.right.d) % 2n === 0n : !bound || BigInt(bound.n) <= 0n) return null;
+  const base = JSON.stringify(power.left);
+
+  function divide(term) {
+    if (term.op === '+' || term.op === '-') {
+      const left = divide(term.left), right = divide(term.right);
+      return left && right && combine(term.op, left, right);
+    }
+    const factored = term.op === '*' && term.left.type === 'exact' && !term.left.display;
+    const factor = factored ? term.left : exact(1n);
+    const value = factored ? term.right : term;
+    let exponent;
+    let coefficient = arithmetic('/', factor, scale);
+    if (value.op === '^' && value.right.type === 'exact' && JSON.stringify(value.left) === base) {
+      exponent = value.right;
+    } else if (JSON.stringify(value) === base) {
+      exponent = exact(1n);
+    } else if (value.type === 'exact' && !value.display) {
+      coefficient = arithmetic('*', coefficient, value);
+      exponent = zeroVal;
+    } else return null;
+    if (negativeBase && BigInt(exponent.d) % 2n === 0n) return null;
+    const difference = arithmetic('-', exponent, power.right);
+    const whole = BigInt(difference.n) / BigInt(difference.d);
+    if (power.left.type === 'exact' && difference.d !== '1' && whole !== 0n && whole >= -64n && whole <= 64n) {
+      coefficient = arithmetic('*', coefficient, arithmetic('^', power.left, exact(whole)));
+      return combine('*', coefficient, combine('^', normalizedBase, arithmetic('-', difference, exact(whole))));
+    }
+    return combine('*', coefficient, combine('^', normalizedBase, difference));
+  }
+
+  return divide(numerator);
+}
+
 export function combine(op, left, right) {
   if (left.type === 'matrix' || right.type === 'matrix') return matrixArithmetic(op, left, right);
   if (left.type === 'list' || right.type === 'list') {
@@ -283,6 +348,12 @@ export function combine(op, left, right) {
   if (actualOp === '/' && right.type === 'operation') {
     const denominator = simplifyRadicalDenominator(left, right);
     if (denominator !== right) return combine('/', left, denominator);
+    try {
+      const reducedPower = simplifyPowerQuotient(left, right);
+      if (reducedPower) return reducedPower;
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
   }
   if (actualOp === '/' && zero(right)) throw new RangeError('Division by zero.');
   if (numeric(left) && numeric(right)) return arithmetic(actualOp, left, right) ?? operation(actualOp, left, right);

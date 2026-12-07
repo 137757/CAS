@@ -298,6 +298,7 @@ try {
   await entry.press('Enter');
   await page.locator('#history .calculation').last().getByRole('button', { name: 'Recall result 12', exact: true }).waitFor();
 
+
   await entry.fill('');
   const fraction = () => entry.press(modifier + '+/');
   await fraction();
@@ -1543,6 +1544,17 @@ try {
   await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Run', exact: true }).click();
   await dataPage.locator('#menu-panel .menu-active').getByRole('button', { name: 'Run', exact: true }).click();
   assert.match(await pythonOutput.textContent(), /execution limit/);
+  await dataPage.getByRole('button', { name: '1.1 Calculator', exact: true }).click();
+  const newtonEntry = dataPage.locator('#entry');
+  for (const [expression, answer, forceApproximate] of [
+    ['solve(x^(2/3)-2=0,x)', 'x=-2*sqrt(2) or x=2*sqrt(2)'],
+    ['define f(x)=x^(2/3)-2:define df(x)=d(f(x),x):define n(x)=x-f(x)/df(x):n(2)', '3*2^(1/3)-1'],
+    ['n(ans)', '2.8282862289', true],
+  ]) {
+    await newtonEntry.fill(expression);
+    await newtonEntry.press(forceApproximate ? modifier + '+Enter' : 'Enter');
+    await dataPage.getByRole('button', { name: 'Recall result ' + answer, exact: true }).waitFor();
+  }
   await dataPage.close();
   assert.deepEqual(errors, []);
   console.log('Browser workflow checks passed.');

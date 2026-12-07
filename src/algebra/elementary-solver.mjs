@@ -152,6 +152,28 @@ export function isolateElementary(equation, variable, settings, integerParameter
         (target.type === 'operation' && ['+', '-', '*', '/', '^'].includes(target.op));
       return transformed || exactSymbolicTarget ? operation('=', variable, target) : null;
     }
+    if (value.op === '^' && value.right.type === 'exact' && value.right.d !== '1' &&
+        contains(value.left, variable) && realParameter(target)) {
+      const p = BigInt(value.right.n), q = BigInt(value.right.d);
+      if (p < -64n || p > 64n || q > 64n) return null;
+      const evenNumerator = p % 2n === 0n;
+      const nonnegativeBase = q % 2n === 0n;
+      const nonnegativeTarget = evenNumerator || nonnegativeBase;
+      const domain = combine(nonnegativeTarget ? (p < 0n ? '>' : '≥') : '≠', target, exact(0n));
+      if ((nonnegativeTarget || p < 0n) && domain.type === 'boolean' && !domain.value) return domain;
+      let inverse = combine('^', target, exact(q, p));
+      if ((p === 2n || p === -2n) && inverse.op === '^') {
+        try { inverse = squareRoot(combine('^', target, exact(p > 0n ? q : -q))); }
+        catch (error) { if (!(error instanceof RangeError)) throw error; }
+      }
+      const positive = isolate(value.left, inverse, true);
+      if (!positive) return null;
+      const twoBranches = evenNumerator && !zero(inverse);
+      const negative = twoBranches ? isolate(value.left, negate(inverse), true) : null;
+      if (twoBranches && !negative) return null;
+      const roots = negative ? disjoin(negative, positive) : positive;
+      return (nonnegativeTarget || p < 0n) && domain.type !== 'boolean' ? operation('and', domain, roots) : roots;
+    }
     if (value.type === 'operation' && value.op === '^' && contains(value.left, variable) &&
         !contains(value.right, variable) && numeric(value.right) &&
         Number.isInteger(real(value.right)) && real(value.right) >= 2 && real(value.right) <= 8) {
