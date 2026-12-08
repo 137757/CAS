@@ -13,3 +13,5 @@ Study CAS runs locally with a handheld-style keypad, one document workspace, Cal
 | Visual | The shell, keypad and desktop workflow were informed by the reference pack. The installed TI-Nspire CX CAS Student Software 6.3.0 was inspected for the keypad, Calculator menu, system dialog, and graph range prompts. Complete target-build comparison remains open. [Screenshot and verification](docs/evidence/verification.md) |
 
 [Reliability evidence](docs/evidence/reliability.md) · [Exam 2 audit through 2026](docs/evidence/vcaa-exam2-audit.md) · [Feature ledger](compatibility/features.jsonl) · [Generated coverage](compatibility/source-coverage.json) · [Known differences](compatibility/known-differences.md)
+
+The consolidation branch records its independently measured baseline, corrections and open release gates in the [release ledger](docs/evidence/consolidation.md).

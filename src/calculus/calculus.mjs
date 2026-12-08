@@ -729,6 +729,7 @@ export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16, 
       return fn(Number.isFinite(lower) ? lower + distance : upper - distance) / (denom * denom);
     };
   }
+  let absoluteTolerance = Number.isFinite(lower) && Number.isFinite(upper) ? 1e-12 : null;
   const stack = [[a, b, 0]];
   let total = 0, totalErr = 0, warning = false, steps = 0;
   while (stack.length) {
@@ -744,7 +745,8 @@ export function numericalIntegrate(fn, lower, upper, tol = 1e-8, maxDepth = 16, 
       }
       continue;
     }
-    const target = Math.max(tol * Math.abs(quad.result), 1e-12);
+    absoluteTolerance ??= Math.abs(quad.result) * tol / 100;
+    const target = Math.max(tol * Math.abs(quad.result), absoluteTolerance, Number.MIN_VALUE);
     if (quad.err <= target || depth >= maxDepth || Math.abs(hi - lo) <= 1e-13 * Math.max(1, Math.abs(lo))) {
       total += quad.result;
       totalErr += quad.err;

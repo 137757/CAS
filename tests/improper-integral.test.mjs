@@ -21,3 +21,9 @@ test('convergent improper integrals preserve sign, normalization and orientation
     assert.ok(Math.abs(result.value - expected) < 1e-9, expr);
   }
 });
+
+test('small scale cannot make a divergent infinite tail pass quadrature', () => {
+  assert.throws(() => calculate({source:'nInt(1e-20/(1+x),x,0,∞)'}), /converge/);
+  const {result} = calculate({source:'nInt(1e-30/(1+x^2),x,-∞,∞)'});
+  assert.ok(Math.abs(result.value / 1e-30 - Math.PI) < 1e-10);
+});

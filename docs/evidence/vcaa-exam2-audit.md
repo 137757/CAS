@@ -15,9 +15,9 @@ Reviewed the standard November Exam 2 papers from 2016 to 2026 and the 2026 Nort
 | 2024 | 63 | 60 | 73 | 3 |
 | 2025 | 55 | 52 | 72 | 3 |
 | **2016–2025** | **574** | **542** | **644** | **32** |
-| 2026 | 61 | 53 | 66 | 8 |
+| 2026 | 61 | 53 | 70 | 8 |
 | 2026 NHT | 58 | 39 | 46 | 19 |
-| **Current total** | **693** | **634** | **756** | **59** |
+| **Current total** | **693** | **634** | **760** | **59** |
 
 An identifier counts as exercised when at least one expression derived from that part runs through the same calculator engine as the workbench. Some entries check a supporting calculation, verify a numeric specialization of a symbolic result, or use a documented hand transformation. Notes also account for interpreting diagrams, explaining a result, setting up a model, and the redacted part. The fixture labels identify those cases. The full suite also exercises graph analysis, editor, and calculator commands independently of the exam fixtures. [Exam fixtures](../../tests/fixtures) · [Test runner](../../tests/vcaa-exam2.test.mjs)
 
@@ -33,9 +33,9 @@ Each new record includes the expected workflow, its classification, and any manu
 
 | Paper | Full | Alternative | Partial | Unsupported | Calculator-independent |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2026 standard | 21 | 25 | 7 | 0 | 8 |
+| 2026 standard | 21 | 26 | 6 | 0 | 8 |
 | 2026 NHT | 19 | 18 | 2 | 0 | 19 |
-| **Total** | **40** | **43** | **9** | **0** | **27** |
+| **Total** | **40** | **44** | **8** | **0** | **27** |
 
 - **Full** runs the natural calculator computation for the requested result.
 - **Alternative** obtains the complete calculation through a valid transformation, reformulation, or manual selection among computed branches.
@@ -43,7 +43,7 @@ Each new record includes the expected workflow, its classification, and any manu
 - **Unsupported** would apply when the calculator contributes no meaningful calculation to a calculator-relevant part.
 - **Calculator-independent** applies to reasoning about diagrams or algebraic structure where computation adds little.
 
-Of the 92 calculator-relevant 2026 identifiers, 83 have full or alternative calculator coverage. The 2016–2025 baseline uses the earlier exercise-or-notes metric. Its entries still need a consistent five-way workflow review before pooling coverage percentages across years. The 2026 labels use the official assessment guides. The documented TI workflow and independently derived exam calculations informed the entries. Physical TI output captures are unavailable for these specific fixtures. Local Chromium and WebKit runs also verified the four stationary times (standard B2(a)(ii)), both inverse-curve intersections and shaded area (standard B5(e)), and the binomial CDF menu with inclusive count bounds (NHT B3(b)(iv)). [2026 standard fixture](../../tests/fixtures/exam2-2026.mjs) · [2026 NHT fixture](../../tests/fixtures/exam2-2026-nht.mjs) · [TI CAS Reference Guide](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/Splash_Page/Splash_EG_NspireCAS.htm)
+Of the 92 calculator-relevant 2026 identifiers, 84 have full or alternative calculator coverage. The 2016–2025 baseline uses the earlier exercise-or-notes metric. Its entries still need a consistent five-way workflow review before pooling coverage percentages across years. The 2026 labels use the official assessment guides. The documented TI workflow and independently derived exam calculations informed the entries. Physical TI output captures are unavailable for these specific fixtures. Local Chromium and WebKit runs also verified the four stationary times (standard B2(a)(ii)), both inverse-curve intersections and shaded area (standard B5(e)), and the binomial CDF menu with inclusive count bounds (NHT B3(b)(iv)). [2026 standard fixture](../../tests/fixtures/exam2-2026.mjs) · [2026 NHT fixture](../../tests/fixtures/exam2-2026-nht.mjs) · [TI CAS Reference Guide](https://education.ti.com/html/webhelp/EG_TINspireCode/EN/Subsystems/RG_NspireCAS_EN/Content/Splash_Page/Splash_EG_NspireCAS.htm)
 
 ## Fixed workflows
 
