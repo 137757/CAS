@@ -1285,19 +1285,20 @@ try {
   await entry.press('Enter');
   await page.locator('#history .calculation').last().getByRole('button', { name: 'Recall result 473', exact: true }).waitFor();
   if (live) await context.setOffline(false);
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.document.problems[0].pages[0].ans.n === '473', storageKey);
+  await page.waitForFunction(key => JSON.parse(sessionStorage.getItem(key))?.document.problems[0].pages[0].ans.n === '473', storageKey);
   const recoveryTab = await context.newPage();
   await recoveryTab.goto(url);
-  await recoveryTab.getByRole('button', { name: 'Recall result 473', exact: true }).waitFor();
   const recoveryTabEntry = recoveryTab.getByRole('textbox', { name: 'Expression', exact: true });
-  await entry.fill('22+33');
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.input === '22+33', storageKey);
+  await recoveryTabEntry.waitFor();
+  assert.equal(await recoveryTabEntry.inputValue(), '');
+  assert.equal(await recoveryTab.locator('#history .calculation').count(), 0);
+  assert.equal(await recoveryTab.locator('#pages [data-page]').count(), 1);
   await recoveryTabEntry.fill('123+456');
-  await recoveryTab.getByText('Another tab saved a browser document.', { exact: false }).waitFor();
-  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).input, storageKey), '22+33');
   await recoveryTab.close();
+  await entry.fill('22+33');
+  await page.waitForFunction(key => JSON.parse(sessionStorage.getItem(key))?.input === '22+33', storageKey);
   await entry.fill('');
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.input === '', storageKey);
+  await page.waitForFunction(key => JSON.parse(sessionStorage.getItem(key))?.input === '', storageKey);
 
   const alternatePlatform = await context.newPage();
   const otherOs = chord === 'Meta+m' ? 'Linux x86_64' : 'MacIntel';
@@ -1309,7 +1310,7 @@ try {
   assert.equal(await alternatePlatform.locator('#entry').inputValue(), 'solve()');
   await alternatePlatform.close();
   const closePages = await context.newPage();
-  await closePages.addInitScript(key => localStorage.removeItem(key), storageKey);
+  await closePages.addInitScript(key => sessionStorage.removeItem(key), storageKey);
   await closePages.goto(url);
   const closeEntry = closePages.getByRole('textbox', { name: 'Expression', exact: true });
   await closeEntry.fill('4→d');
@@ -1320,12 +1321,13 @@ try {
     await closePages.locator('#menu-panel').getByRole('button', { name: label, exact: true }).click();
   }
   async function closeTab(label) {
-    const button = closePages.getByRole('button', { name: label, exact: true });
     const close = closePages.getByRole('button', { name: 'Close page ' + label, exact: true });
-    await button.hover();
     assert.equal(await close.evaluate(button => getComputedStyle(button).opacity), '1');
     await close.click();
   }
+  await addClosablePage('A Calculator');
+  await closeTab('1.2 Calculator');
+  assert.equal(await closePages.locator('#pages [data-page]').count(), 1);
   await addClosablePage('Python');
   await addClosablePage('B Graphs');
   const closeGraph = closePages.getByRole('textbox', { name: 'f1(x)', exact: true });
@@ -1341,7 +1343,7 @@ try {
   await closePages.getByRole('button', { name: 'Recall result 8', exact: true }).waitFor();
   await closePages.close();
   const dataPage = await context.newPage();
-  await dataPage.addInitScript(key => localStorage.removeItem(key), storageKey);
+  await dataPage.addInitScript(key => sessionStorage.removeItem(key), storageKey);
   dataPage.setDefaultTimeout(5000);
   dataPage.on('pageerror', error => errors.push(error.message));
   await dataPage.goto(url);

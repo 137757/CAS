@@ -124,7 +124,12 @@ const editUndo = [], editRedo = [];
 
 function loadRecovery() {
   try {
-    recoveryRevision = localStorage.getItem(storageKey);
+    // A new navigation starts a fresh document, even if the opener copied session storage.
+    if (performance.getEntriesByType('navigation')[0]?.type === 'navigate') {
+      sessionStorage.removeItem(storageKey);
+      return {};
+    }
+    recoveryRevision = sessionStorage.getItem(storageKey);
     return recoveryRevision === null ? {} : decodeRecovery(recoveryRevision);
   } catch {
     recoveryMessage = 'Could not recover the browser document. Open a saved file to restore it.';
@@ -138,14 +143,10 @@ function flushRecovery() {
   const snapshot = pendingRecovery;
   pendingRecovery = null;
   try {
-    if (localStorage.getItem(storageKey) !== recoveryRevision) {
-      recoveryMessage = 'Another tab saved a browser document. Save a file to keep this tab’s work.';
-    } else {
-      const saved = encodeRecovery(snapshot);
-      if (saved !== recoveryRevision) localStorage.setItem(storageKey, saved);
-      recoveryRevision = saved;
-      recoveryMessage = '';
-    }
+    const saved = encodeRecovery(snapshot);
+    if (saved !== recoveryRevision) sessionStorage.setItem(storageKey, saved);
+    recoveryRevision = saved;
+    recoveryMessage = '';
   } catch {
     recoveryMessage = 'Could not save in this browser. Save a document file to keep your work.';
   }
@@ -384,7 +385,7 @@ function drawTabs() {
       close.dataset.closePage = button.dataset.page;
       close.textContent = '×';
       close.setAttribute('aria-label', 'Close page ' + button.textContent);
-      close.title = 'Close page';
+      close.title = item.pages.length === 1 ? 'Close page and open a blank Calculator' : 'Close page';
       tab.append(button, close);
       tabs.append(tab);
     }
