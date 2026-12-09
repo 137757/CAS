@@ -184,7 +184,7 @@ function dispatch(action) {
     editRedo.length = 0;
   }
   scheduleRecovery(previous);
-  render();
+  render(action.nativeSelection);
   if (native) native.updateMenus({ graph: pageOf(state).graph, sheet: pageOf(state).sheet, data: pageOf(state).data, python: pageOf(state).python });
 }
 
@@ -404,7 +404,7 @@ function renderMessage() {
     : state.error || (state.pending ? (showCalculationProgress ? 'Calculating… Esc cancels.' : '') : recoveryMessage || state.notice);
 }
 
-function render() {
+function render(nativeSelection = false) {
   const page = pageOf(state), settings = state.document.settings;
   const calculator = !page.graph && !page.sheet && !page.data && !page.python;
   const angle = { radian: 'RAD', degree: 'DEG', gradian: 'GRAD' }[settings.angle];
@@ -417,7 +417,9 @@ function render() {
   $('undo-spelling').hidden = !reviewingSpelling;
   $('entry-form').hidden = history.hidden = !calculator;
   if (entry.value !== state.input) entry.value = state.input;
-  if (entry.selectionStart !== state.start || entry.selectionEnd !== state.end) entry.setSelectionRange(state.start, state.end);
+  if (!nativeSelection && (entry.selectionStart !== state.start || entry.selectionEnd !== state.end)) {
+    entry.setSelectionRange(state.start, state.end);
+  }
   entry.setAttribute('aria-invalid', String(Boolean(state.error)));
   const linked = linkedData(), { variables } = linked;
   if (calculator) drawExpression(variables);
@@ -1247,7 +1249,7 @@ function syncEntrySelection() {
   // old state here would put deleted text back into the native input.
   if (document.activeElement === entry && entry.value === state.input &&
       (state.start !== entry.selectionStart || state.end !== entry.selectionEnd)) {
-    dispatch({ type: 'selection', start: entry.selectionStart, end: entry.selectionEnd });
+    dispatch({ type: 'selection', start: entry.selectionStart, end: entry.selectionEnd, nativeSelection: true });
   }
 }
 entry.addEventListener('selectionchange', syncEntrySelection);

@@ -5,7 +5,7 @@ import { parse } from './parser.mjs';
 import { approximate, approximateFraction, basedExact, exact, factorInteger, gcd, integer, numeric, real } from './numbers.mjs';
 import { decidesBoolean, approximateValue, callableValue, collectExactSum, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
 import { clearSymbolicDivisors, eliminatePolynomialPair, polynomialCommand, rationalForm, rationalLimitAtInfinity, solveRealCondition } from '../algebra/polynomial.mjs';
-import { solveHarmonics } from '../algebra/harmonic-solver.mjs';
+import { solveHarmonics, waveRootInterval } from '../algebra/harmonic-solver.mjs';
 import { numericalRoots, numericalSolve } from '../algebra/numerical-solver.mjs';
 import { numericalSystem } from '../algebra/numerical-system.mjs';
 import { linearSystem, splitEquations } from '../algebra/linear-system.mjs';
@@ -1162,6 +1162,28 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
       }
       if (!specs[0].guess && settings.mode === 'exact' && values[0].type === 'operation') return values[0];
       if (name !== 'solve' || values[0].type !== 'operation' || values[0].op !== '=') throw error;
+      if (!specs[0].guess) {
+        const interval = waveRootInterval(values[0], variable, term => {
+          if (containsSymbol(term, variable.name)) return NaN;
+          try {
+            const value = toApproximate(term);
+            return numeric(value) ? real(value) : NaN;
+          } catch (failure) {
+            if (!(failure instanceof RangeError) || failure.message.includes('operation limit')) throw failure;
+            return NaN;
+          }
+        });
+        if (interval) {
+          const residual = residualNode(equations[0]);
+          const search = numericalRoots(x => sampleAt([variable.name], [x], [residual], ignored)?.[0] ?? NaN, ...interval);
+          if (search.roots.length) {
+            notice = search.zeroRun ? 'Numerical samples contained a run of zeros. A zero interval or loss of precision is possible.'
+              : 'Numerical search within derived bounds. Other solutions may exist.';
+            return search.roots.map(x => operation('=', variable, approximate(x)))
+              .reduce((left, right) => operation('or', left, right));
+          }
+        }
+      }
       let root;
       try {
         root = findRoot(equations[0], specs[0], ignored);

@@ -18,7 +18,7 @@ test('nSolve handles transcendental equations, guesses, both bound signatures an
   close(value('solve(cos(x)=x,x=1)').right.value, 0.7390851332151607);
   const automatic = calculate({ source: 'solve(cos(x)=x,x)' });
   close(automatic.result.right.value, 0.7390851332151607);
-  assert.match(automatic.notice, /one candidate/);
+  assert.match(automatic.notice, /derived bounds/);
   assert.equal(text('nSolve(1/x=0,x,-1,1)'), '"no solution found"');
   assert.throws(() => text('nSolve(x^2=4,x,4,1)'), /ordered bounds/);
   assert.throws(() => text('nSolve(x^2=4,x) | 1<=y<=10'), /solution variable/);
@@ -162,4 +162,22 @@ test('integer powers of a single term isolate both signs', () => {
     assert.ok(squared.includes(branch), squared);
   }
   assert.ok(!squared.includes('(x='), squared);
+});
+
+test('solve enumerates roots in derived bounds for an affine trend plus trigonometric terms', () => {
+  const solve = source => {
+    const result = calculate({ source });
+    assert.match(result.notice, /derived bounds/);
+    const roots = branch => branch.op === 'or'
+      ? [...roots(branch.left), ...roots(branch.right)] : [branch.right.value];
+    return roots(result.result);
+  };
+  const expected = [-3.790988534067962, 0, 3.790988534067962];
+  for (const source of ['solve(4sin(x/2)-x=0,x)', 'solve(x=4sin(x/2),x)', 'solve(4sin((x-9)/2)=x-9,x)']) {
+    const shift = source.includes('x-9') ? 9 : 0;
+    const roots = solve(source);
+    assert.equal(roots.length, 3);
+    roots.forEach((root, i) => close(root, expected[i] + shift));
+  }
+  close(value('nSolve(4sin(x/2)-x=0,x)').value, 0);
 });

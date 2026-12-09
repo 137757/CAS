@@ -105,6 +105,41 @@ export function solveHarmonics(equation, variable, settings, parameter, piMultip
   return families.reduce((left, right) => left ? operation('or', left, right) : right, null) ?? truth(false);
 }
 
+// Collect an affine trend and a bound on the summed wave amplitudes.
+export function waveRootInterval(equation, variable, scalar) {
+  let slope = 0, offset = 0, amplitude = 0;
+  function collect(value, weight) {
+    if (value.op === '+' || value.op === '-') {
+      return collect(value.left, weight) && collect(value.right, value.op === '-' ? -weight : weight);
+    }
+    if (value.op === '*') {
+      const left = scalar(value.left), right = scalar(value.right);
+      if (Number.isFinite(left)) return collect(value.right, weight * left);
+      if (Number.isFinite(right)) return collect(value.left, weight * right);
+    }
+    if (value.op === '/') {
+      const divisor = scalar(value.right);
+      if (Number.isFinite(divisor) && divisor !== 0) return collect(value.left, weight / divisor);
+    }
+    if (value.type === 'symbol' && value.name === variable.name) slope += weight;
+    else if (value.type === 'function' && ['sin', 'cos'].includes(value.name) && value.args.length === 1) {
+      amplitude += Math.abs(weight);
+    } else {
+      const constantValue = scalar(value);
+      if (!Number.isFinite(constantValue)) return false;
+      offset += weight * constantValue;
+    }
+    return true;
+  }
+  if (equation.op !== '=' || !collect(equation.left, 1) || !collect(equation.right, -1) ||
+      !slope || !amplitude || ![slope, offset, amplitude].every(Number.isFinite)) return null;
+  const center = -offset / slope;
+  const radius = amplitude / Math.abs(slope);
+  const margin = 16 * Number.EPSILON * Math.max(Math.abs(center), radius);
+  const lower = center - radius - margin, upper = center + radius + margin;
+  return Number.isFinite(lower) && Number.isFinite(upper) && lower < upper ? [lower, upper] : null;
+}
+
 function linearFrequency(value, variable) {
   if (value.type === 'symbol' && value.name === variable.name) return one;
   if (value.op === '*' && (value.left.type === 'exact' || value.right.type === 'exact')) {
