@@ -43,3 +43,5 @@ Multiple-regression commands and dialogs accept up to ten predictors. Graphs Hid
 Sinusoidal and logistic regression use bounded numerical searches. Local minima, aliased frequencies and poorly determined coefficients can lead to different fits on different implementations. The logistic-with-offset fit uses at most 100 requested iterations. Without an initial period the sinusoidal fit requires ordered, equally spaced inputs.
 
 Exact reciprocal integrals simplify proportional affine endpoint values to one logarithm. The result retains the nonzero denominator condition and rejects an interval that crosses the pole.
+
+Real quadratic solving retains supported exact function coefficients, including logarithms of constants. When the leading coefficient or radicand has an undetermined sign, the result retains the conditions.

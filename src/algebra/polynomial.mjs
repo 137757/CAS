@@ -21,8 +21,11 @@ function multiply(left, right) {
 function coefficients(value, variable, complex = false, symbolic = false) {
   if (value.type === 'exact' || complex && complexParts(value)) return [value];
   if (value.type === 'symbol' && value.name === variable.name) return [z, unit];
-  if (symbolic && (value.type === 'symbol' || value.type === 'constant' && ['pi', 'e'].includes(value.name) ||
-      value.type === 'function' && value.name === 'sqrt' && numeric(value.args[0]))) return [value];
+  if (symbolic) {
+    if (value.type === 'symbol' || value.type === 'constant' && ['pi', 'e'].includes(value.name)) return [value];
+    if (value.type === 'function' && ['sqrt', 'ln', 'log', 'exp', 'sin', 'cos', 'arctan', 'abs'].includes(value.name) &&
+        value.args.every(arg => coefficients(arg, variable, complex, symbolic).length === 1)) return [value];
+  }
   if (value.type !== 'operation') throw new TypeError('Expected a polynomial with exact rational coefficients.');
   const { op } = value;
   const a = coefficients(value.left, variable, complex, symbolic);
@@ -198,6 +201,41 @@ function smallDegreeRoots(p, complex) {
   return signs.map(op => combine('/', combine(op, minus(b), root), denominator));
 }
 
+// Prove signs for exact constants without turning roundoff near zero into
+// a proof about the leading coefficient or discriminant.
+function knownSign(value) {
+  if (value.type === 'exact') return compareRational(value, z);
+  if (value.type === 'constant' && ['e', 'pi'].includes(value.name)) return 1;
+  if (value.type === 'function') {
+    const [argument, base] = value.args;
+    if (['ln', 'log'].includes(value.name) && argument.type === 'exact' && compareRational(argument, z) > 0) {
+      const sign = compareRational(argument, unit);
+      if (!base) return sign;
+      if (base.type === 'exact' && compareRational(base, z) > 0 && compareRational(base, unit)) {
+        return sign * compareRational(base, unit);
+      }
+    }
+    if (value.name === 'exp') return 1;
+    if (value.name === 'sqrt') {
+      const sign = knownSign(argument);
+      return sign !== null && sign >= 0 ? sign : null;
+    }
+  }
+  if (!['+', '-', '*', '/', '^'].includes(value.op)) return null;
+  const left = knownSign(value.left), right = knownSign(value.right);
+  if (left === null || right === null) return null;
+  if (value.op === '*') return left * right;
+  if (value.op === '/') return right ? left * right : null;
+  if (value.op === '^') {
+    if (left > 0) return 1;
+    if (!left && right > 0) return 0;
+    if (left < 0 && value.right.type === 'exact' && value.right.d === '1') return BigInt(value.right.n) % 2n ? -1 : 1;
+    return null;
+  }
+  const adjusted = value.op === '-' ? -right : right;
+  return !left || !adjusted || left === adjusted ? left || adjusted : null;
+}
+
 function symbolicQuadratic(value, variable) {
   if (value.op !== '=') return null;
   const p = coefficients(combine('-', value.left, value.right), variable, false, true);
@@ -205,8 +243,11 @@ function symbolicQuadratic(value, variable) {
   const [c, b, a] = p;
   const center = combine('/', minus(b), combine('*', exact(2n), a));
   const radicand = zero(center) ? combine('/', minus(c), a)
-    : combine('-', combine('^', center, exact(2n)), combine('/', c, a));
-  const nonnegative = combine('≥', radicand, z);
+    : c.type === 'exact' && BigInt(c.n) < 0n
+      ? combine('+', combine('^', center, exact(2n)), combine('/', minus(c), a))
+      : combine('-', combine('^', center, exact(2n)), combine('/', c, a));
+  const sign = knownSign(radicand);
+  const nonnegative = sign === null ? combine('≥', radicand, z) : truth(sign >= 0);
   const join = (op, left, right) => {
     if (left.type === 'boolean') return left.value === (op === 'and') ? right : left;
     if (right.type === 'boolean') return right.value === (op === 'and') ? left : right;
@@ -220,7 +261,8 @@ function symbolicQuadratic(value, variable) {
       operation('=', variable, combine('+', center, root)));
     quadratic = join('and', nonnegative, branches);
   }
-  if (numeric(a)) return quadratic;
+  const leadingSign = knownSign(a);
+  if (leadingSign) return quadratic;
   let linear = truth(false);
   if (!zero(b)) linear = join('and', combine('≠', b, z), operation('=', variable, combine('/', minus(c), b)));
   const identity = join('and', combine('=', b, z), combine('=', c, z));
@@ -356,7 +398,12 @@ function factorWithParameter(value, variable) {
     if (item.type === 'symbol' && item.name !== variable.name) parameters.add(item.name);
   }
   visit(value);
-  if (parameters.size !== 1) return value;
+  if (parameters.size !== 1) {
+    const multiplicity = polynomial.findIndex(term => !zero(term));
+    if (multiplicity < 1) return value;
+    return combine('*', combine('^', variable, exact(BigInt(multiplicity))),
+      fromCoefficients(polynomial.slice(multiplicity), variable));
+  }
   const parameter = symbol([...parameters][0]);
   const normalize = item => fromCoefficients(coefficients(item, parameter), parameter);
   let terms = trim(polynomial.map(normalize));
@@ -602,7 +649,7 @@ function exactCoefficients(value, solve) {
     return exactDecimal(node.value);
   }
   const solution = solve(rationalize(value), decimal);
-  return decimal && solution ? approximateValue(solution, (name, [arg]) => squareRoot(arg)) : solution;
+  return decimal && solution ? approximateValue(solution, (name, args) => name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args }) : solution;
 }
 
 export function solveRealCondition(condition, variable, mode) {

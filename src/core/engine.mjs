@@ -598,6 +598,12 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     const zero = exact(0n);
     const add = (op, value, limit = zero) => conditions.push(combine(op, value, limit));
     if (node.type === 'call' && node.name === 'piecewise') return conditions;
+    if (node.type === 'call' && node.args.length >= 4 && ['integral', 'nint'].includes(node.name)) {
+      // The integrand uses a bound variable. Its pointwise restrictions
+      // cannot be imposed on the equation's free variables.
+      for (const bound of node.args.slice(2)) sourceDomain(bound, ignored, conditions);
+      return conditions;
+    }
     if (node.type === 'binary') {
       if (node.op === '/') add('≠', visit(node.right, ignored));
       if (node.op === '^') {
@@ -1077,6 +1083,16 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     }
     const variable = symbol(specs[0].name);
     const requirements = name === 'solve' ? sourceDomain(equations[0], free) : [];
+    if (name === 'solve' && values[0].op === '=') {
+      const unguard = value => {
+        while (value.op === '|') {
+          requirements.push(value.right);
+          value = value.left;
+        }
+        return value;
+      };
+      values[0] = operation('=', unguard(values[0].left), unguard(values[0].right));
+    }
     const reduced = requirements.some(req => req.op === '≠') ? cancelGuardedQuotients(values[0]) : values[0];
     let relation = name === 'solve' ? removeNonzeroFactors(reduced) : reduced;
     // Injective real functions preserve equality. Keep the source domain,
@@ -1871,6 +1887,15 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
                   if (restricted) return restricted;
                 } catch (error) {
                   if (!(error instanceof TypeError) && (!(error instanceof RangeError) || error.message.includes('operation limit'))) throw error;
+                }
+              }
+              if (!notice) {
+                const assignments = result => result.op === 'or'
+                  ? assignments(result.left) && assignments(result.right)
+                  : result.op === '=' && result.left.name === variable && !containsSymbol(result.right, variable);
+                if (assignments(solutions)) {
+                  const restricted = restrictSolutions(solutions, constraint, [condition]);
+                  if (assignments(restricted) || restricted.type === 'boolean') return restricted;
                 }
               }
               if (range && solverSettings.mode !== 'exact' && left.args[0].type === 'binary' && left.args[0].op === '=' && notice) {

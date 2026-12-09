@@ -231,3 +231,21 @@ test('exact mode can explicitly request numerical candidates', () => {
   assert.match(approximate.notice, /several scales/);
   assert.equal(approximate.result.op, 'or');
 });
+
+test('exact polynomial solving and factoring accept variable-independent logarithmic coefficients', () => {
+  const radical = 'sqrt(12/(1+ln(2)))';
+  const expected = 'p=-' + radical + ' or p=' + radical;
+  assert.equal(text('factor(p^2+p^2*ln(2),p)'), 'p^2*(1+ln(2))');
+  for (const equation of ['p^2+p^2*ln(2)=12', '(1+ln(2))*p^2=12',
+    'p^2+integral(p^2/x,x,p,2p)=12']) {
+    const { result, notice } = calculate({ source: 'solve(' + equation + ',p)' });
+    assert.equal(format(result), expected);
+    assert.equal(notice, '');
+    assert.equal(text('solve(' + equation + ',p)|p>0'), 'p=' + radical);
+  }
+  assert.equal(text('solve((ln(1/2)-1)*x^2=3,x)'), 'false');
+  assert.equal(text('solve(ln(x)*x^2=2,x)').includes('sqrt(2/ln(x))'), false);
+  const approximate = text('solve(p^2+p^2*ln(2)=12,p)', { forceApproximate: true });
+  assert.equal(approximate, 'p=-2.66221586461 or p=2.66221586461');
+  assert.equal(text('solve(ln(a)*x^2=2,x)|a=1'), 'false');
+});
