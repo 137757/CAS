@@ -267,8 +267,9 @@ export function combine(op, left, right) {
   // Arithmetic with a conditional result is defined on the intersection
   // of the original domains, even if the arithmetic simplifies to zero.
   if (['+', '-', '*', '/', '^'].includes(actualOp) && (left.op === '|' || right.op === '|')) {
-    const condition = left.op !== '|' ? right.right : right.op !== '|' ? left.right
-      : operation('and', left.right, right.right);
+    const condition = left.op !== '|' ? right.right
+      : right.op !== '|' || JSON.stringify(left.right) === JSON.stringify(right.right) ? left.right
+        : operation('and', left.right, right.right);
     return combine('|', combine(actualOp, left.op === '|' ? left.left : left,
       right.op === '|' ? right.left : right), condition);
   }
@@ -464,8 +465,50 @@ export function combine(op, left, right) {
 
 // Collect the exact constants in a scalar result while leaving a factored
 // expression alone when distributing would only make it longer.
+// Extract a guaranteed common power through products and sums. Opaque
+// functions and divisions keep their original domains and are left intact.
+function extractPower(value, variable) {
+  const sameVariable = node => node.type === 'symbol' && node.name === variable.name;
+  if (sameVariable(value)) return { exponent: 1n, rest: exact(1n) };
+  if (value.op === '^' && sameVariable(value.left) && value.right.type === 'exact' &&
+      value.right.d === '1' && BigInt(value.right.n) > 0n) {
+    return { exponent: BigInt(value.right.n), rest: exact(1n) };
+  }
+  if (!['+', '-', '*'].includes(value.op)) return { exponent: 0n, rest: value };
+  const a = extractPower(value.left, variable), b = extractPower(value.right, variable);
+  if (!a.exponent && !b.exponent) return { exponent: 0n, rest: value };
+  if (value.op === '*') return { exponent: a.exponent + b.exponent, rest: combine('*', a.rest, b.rest) };
+  const exponent = a.exponent < b.exponent ? a.exponent : b.exponent;
+  const remaining = ({ exponent: power, rest }) => power === exponent
+    ? rest : combine('*', combine('^', variable, exact(power - exponent)), rest);
+  return { exponent, rest: combine(value.op, remaining(a), remaining(b)) };
+}
+
+function cancelGuardedPowers(value, condition) {
+  if (value.op !== '/') return value;
+  const variables = new Map();
+  function read(test) {
+    if (test.op === 'and') { read(test.left); read(test.right); }
+    if (test.op !== '≠') return;
+    const variable = zero(test.right) ? test.left : zero(test.left) ? test.right : null;
+    if (variable?.type === 'symbol') variables.set(variable.name, variable);
+  }
+  read(condition);
+  let { left: numerator, right: denominator } = value;
+  let changed = false;
+  for (const variable of variables.values()) {
+    const from = extractPower(numerator, variable), to = extractPower(denominator, variable);
+    if (!from.exponent || !to.exponent) continue;
+    const difference = from.exponent - to.exponent;
+    numerator = difference > 0n ? combine('*', combine('^', variable, exact(difference)), from.rest) : from.rest;
+    denominator = difference < 0n ? combine('*', combine('^', variable, exact(-difference)), to.rest) : to.rest;
+    changed = true;
+  }
+  return changed ? combine('/', collectExactSum(numerator), collectExactSum(denominator)) : value;
+}
+
 export function collectExactSum(value) {
-  if (value.op === '|') return combine('|', collectExactSum(value.left), value.right);
+  if (value.op === '|') return combine('|', collectExactSum(cancelGuardedPowers(value.left, value.right)), value.right);
   if (!['+', '-', '*'].includes(value.op)) return value;
   const sums = new Map();
   let total = zeroVal, constants = 0, combined = false;

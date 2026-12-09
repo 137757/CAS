@@ -269,6 +269,16 @@ export function structuralDeletion(source, start, end, forward) {
   if (!template || !['fraction', 'power', 'root', 'log-base', 'sqrt', 'absolute', 'derivative',
     'second-derivative', 'nth-derivative', 'integral', 'definite', 'limit', 'sum', 'product', 'matrix', 'list', 'piecewise'].includes(template.kind) ||
       end > template.end) return bracketDeletion(source, start, end, forward);
+  const target = forward || start !== end ? start : start - 1;
+  // A caret can sit at the start of a power while Backspace targets a
+  // visible bracket immediately before it. Inspect the target's own region.
+  if (target >= 0 && target < template.start) {
+    const adjacent = templateContext(source, target, target + 1).active;
+    if (!adjacent || adjacent.fields.some(([left, right]) => left <= target && target < right)) {
+      const removed = bracketDeletion(source, start, end, forward);
+      if (removed) return removed;
+    }
+  }
   if (['integral', 'definite'].includes(template.kind)) {
     // The closing delimiter is hidden in MathML, so the outer caret and the
     // end of dx look adjacent. Delete the visible variable at either position.
@@ -302,7 +312,7 @@ export function structuralDeletion(source, start, end, forward) {
   const atEdge = box < 0 && start === end && (forward ? start === template.start : start === template.end);
   const fullSelection = start === template.start && end === template.end;
   if (!(atEdge || fullSelection || onEmpty && (allEmpty || ['fraction', 'power'].includes(template.kind) && box === 1))) {
-    const target = forward ? start : start - 1;
+    const target = forward || start !== end ? start : start - 1;
     const visibleBracket = template.fields.some(([left, right]) => target >= left && target < right);
     return visibleBracket ? bracketDeletion(source, start, end, forward) : null;
   }

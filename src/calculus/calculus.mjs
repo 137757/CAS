@@ -22,6 +22,11 @@ export function substituteValue(expr, varName, replacement) {
   if (!expr) return expr;
   if (expr.type === 'symbol') return expr.name === varName ? replacement : expr;
   if (expr.type === 'operation') {
+    if (expr.op === '|') {
+      const condition = substituteValue(expr.right, varName, replacement);
+      if (condition.type === 'boolean' && !condition.value) return undefValue();
+      return combine('|', substituteValue(expr.left, varName, replacement), condition);
+    }
     const left = expr.left === undefined ? undefined : substituteValue(expr.left, varName, replacement);
     if (decidesBoolean(expr.op, left)) return left;
     const right = substituteValue(expr.right, varName, replacement);

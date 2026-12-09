@@ -643,6 +643,23 @@ try {
   await entry.press('Enter');
   await page.locator('#history .calculation').nth(beforeLimit)
     .getByRole('button', { name: 'Recall result ∞', exact: true }).waitFor();
+  const integralBesideBracket = '∫[p,2p](p^2/x,x)';
+  await entry.fill(integralBesideBracket + '/()p^(2)+' + integralBesideBracket);
+  await entry.evaluate((input, at) => input.setSelectionRange(at, at), integralBesideBracket.length + 3);
+  await entry.press('Backspace');
+  assert.equal(await entry.inputValue(), integralBesideBracket + '/(p^(2)+' + integralBesideBracket);
+
+  for (const [expression, answer] of [
+    [integralBesideBracket + '/(p^2+' + integralBesideBracket + ')', 'ln(2)/(1+ln(2))|p≠0'],
+    ['ans|p=0', 'undef'],
+    ['solve(p^2+p^2*ln(2)=12,p)|p>0', 'p=sqrt(12/(1+ln(2)))'],
+  ]) {
+    await entry.fill(expression);
+    await entry.press('Enter');
+    await page.locator('#history .calculation').last()
+      .getByRole('button', { name: 'Recall result ' + answer, exact: true }).waitFor();
+  }
+
   await entry.fill('∫[0,2](x,x)');
   await entry.press('Backspace');
   assert.equal(await entry.inputValue(), '∫[0,2](x,□)');
