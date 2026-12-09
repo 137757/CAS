@@ -1,6 +1,6 @@
 import { approximate, exact, integer, numeric, real } from '../core/numbers.mjs';
 import { angleScale } from './numeric-functions.mjs';
-import { decidesBoolean, combine, constant, infinitySign, isInfinity, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from '../core/values.mjs';
+import { decidesBoolean, collectExactSum, combine, constant, infinitySign, isInfinity, list, one, operation, squareRoot, symbol, truth, undefValue, zero } from '../core/values.mjs';
 import { matrix } from '../core/collections.mjs';
 import { rationalLimitAtInfinity, rationalSideSign } from '../algebra/polynomial.mjs';
 import { numericalSolve } from '../algebra/numerical-solver.mjs';
@@ -370,6 +370,32 @@ function matchLinear(node, varName) {
     }
   }
   return null;
+}
+
+// Integrate a reciprocal affine term when its two endpoint denominators
+// share a symbolic factor. Their ratio is constant on either side of the pole.
+export function scaledReciprocalIntegral(expr, variable, lower, upper) {
+  if (expr.op !== '/' || containsSymbol(expr.left, variable)) return null;
+  const line = matchLinear(expr.right, variable);
+  if (!line || !numeric(line.a) || zero(line.a)) return null;
+  const at = endpoint => collectExactSum(combine('+', combine('*', line.a, endpoint), line.b));
+  const split = value => value.op === '*' && numeric(value.left) ? [value.left, value.right] : [oneVal, value];
+  const from = at(lower), to = at(upper);
+  const [startScale, start] = split(from), [endScale, end] = split(to);
+  const concrete = numeric(from) && numeric(to);
+  if (!concrete && (numeric(start) || JSON.stringify(start) !== JSON.stringify(end))) return null;
+  if (concrete && (zero(from) || zero(to))) {
+    if (zero(from) && zero(to)) return undefValue();
+    throw new RangeError('Integral has a pole at an endpoint.');
+  }
+  const ratio = concrete ? combine('/', to, from) : combine('/', endScale, startScale);
+  if (real(ratio) <= 0) throw new RangeError('Integral crosses a pole.');
+  const reversed = real(ratio) < 1;
+  const coefficient = combine('/', reversed ? neg(expr.left) : expr.left, line.a);
+  const argument = reversed ? combine('/', oneVal, ratio) : ratio;
+  const logarithm = one(argument) ? zeroVal : { type: 'function', name: 'ln', args: [argument] };
+  const value = combine('*', coefficient, logarithm);
+  return concrete ? value : combine('|', value, combine('≠', start, zeroVal));
 }
 
 export function antiderivative(expr, varName, settings = {}) {

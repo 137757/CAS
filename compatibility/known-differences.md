@@ -41,3 +41,5 @@ Probability now includes working Student t, chi-square, F, geometric and Poisson
 Multiple-regression commands and dialogs accept up to ten predictors. Graphs Hide/Show handles plotted curves and inequalities. Geometry objects and per-object visibility outside the graph curves remain open.
 
 Sinusoidal and logistic regression use bounded numerical searches. Local minima, aliased frequencies and poorly determined coefficients can lead to different fits on different implementations. The logistic-with-offset fit uses at most 100 requested iterations. Without an initial period the sinusoidal fit requires ordered, equally spaced inputs.
+
+Exact reciprocal integrals simplify proportional affine endpoint values to one logarithm. The result retains the nonzero denominator condition and rejects an interval that crosses the pole.

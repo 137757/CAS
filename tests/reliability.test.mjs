@@ -198,3 +198,21 @@ test('generated factored polynomials preserve root multiplicity and binomial mas
     near('binomCdf(' + n + ',' + a + '/10,0,' + n + ')', 1);
   }
 });
+
+test('definite reciprocal integrals simplify scaled bounds and retain the pole exclusion', () => {
+  const source = 'p^2+integral(p^2/x,x,p,2p)';
+  const { result } = run(source);
+  assert.equal(format(result), 'p^2*(1+ln(2))|p≠0');
+  assert.equal(text(source + '|p=0'), 'undef');
+  assert.equal(format(run('ans|p=0', { ans: result }).result), 'undef');
+  for (const p of [-3, 2]) {
+    const expected = p*p*(1 + Math.log(2));
+    near(source + '|p=' + p, expected);
+    const recalled = run('ans|p=' + p, { ans: result, forceApproximate: true });
+    assert.ok(Math.abs(real(recalled.result) - expected) < 1e-12);
+  }
+  assert.equal(text('integral(1/(x+1),x,p-1,2*p-1)'), 'ln(2)|p≠0');
+  assert.equal(text('integral(1/x,x,2*p,p)'), '-ln(2)|p≠0');
+  assert.throws(() => run('integral(1/x,x,p,-2*p)'), /crosses a pole/);
+  assert.throws(() => run('integral(1/x,x,-3,2)'), /crosses a pole/);
+});

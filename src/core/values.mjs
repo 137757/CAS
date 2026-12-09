@@ -250,6 +250,10 @@ function simplifyPowerQuotient(numerator, denominator) {
 }
 
 export function combine(op, left, right) {
+  if (op === '|') {
+    if (right.type === 'boolean') return right.value ? left : undefValue();
+    return operation('|', left, right);
+  }
   if (left.type === 'matrix' || right.type === 'matrix') return matrixArithmetic(op, left, right);
   if (left.type === 'list' || right.type === 'list') {
     if (left.type === 'list' && right.type === 'list' && left.items.length !== right.items.length) throw new RangeError('List dimensions differ.');
@@ -260,6 +264,14 @@ export function combine(op, left, right) {
   const actualOp = op.startsWith('.') ? op.slice(1) : op;
   if (left.type === 'void' || right.type === 'void') return voidValue();
   if (left.type === 'undef' || right.type === 'undef') return undefValue();
+  // Arithmetic with a conditional result is defined on the intersection
+  // of the original domains, even if the arithmetic simplifies to zero.
+  if (['+', '-', '*', '/', '^'].includes(actualOp) && (left.op === '|' || right.op === '|')) {
+    const condition = left.op !== '|' ? right.right : right.op !== '|' ? left.right
+      : operation('and', left.right, right.right);
+    return combine('|', combine(actualOp, left.op === '|' ? left.left : left,
+      right.op === '|' ? right.left : right), condition);
+  }
   if (actualOp === '&') {
     if (left.type !== 'string' || right.type !== 'string') throw new TypeError('String concatenation (&) requires two strings.');
     return { type: 'string', value: left.value + right.value };
@@ -453,6 +465,7 @@ export function combine(op, left, right) {
 // Collect the exact constants in a scalar result while leaving a factored
 // expression alone when distributing would only make it longer.
 export function collectExactSum(value) {
+  if (value.op === '|') return combine('|', collectExactSum(value.left), value.right);
   if (!['+', '-', '*'].includes(value.op)) return value;
   const sums = new Map();
   let total = zeroVal, constants = 0, combined = false;
@@ -496,6 +509,16 @@ export function collectExactSum(value) {
     return node.op === '/' && totalReal(node.left) && node.right.type === 'exact' && !zero(node.right);
   }
 
+  if (value.op === '+') {
+    for (const [factor, product] of [[value.left, value.right], [value.right, value.left]]) {
+      if (product.op !== '*' || !totalReal(factor) || numeric(factor)) continue;
+      for (const [term, coefficient] of [[product.left, product.right], [product.right, product.left]]) {
+        if (closed(coefficient) && JSON.stringify(term) === JSON.stringify(factor)) {
+          return combine('*', factor, combine('+', exact(1n), coefficient));
+        }
+      }
+    }
+  }
   if (!closed(value) && !totalReal(value)) return value;
   try {
     collect(value, exact(1n));

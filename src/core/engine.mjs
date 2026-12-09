@@ -14,7 +14,7 @@ import { isolateElementary, reduceTrigZero, removeNonzeroFactors } from '../alge
 import { calculateCollection, collectionElement, collectionCommands, collectionLabels, matrix, transposeMatrix } from './collections.mjs';
 
 import { distribution, distributionCommands } from '../statistics/distributions.mjs';
-import { antiderivative, containsSymbol, diffExpr, limitExpr, numericalExtrema, numericalIntegrate, numericalSlope, seqAggregate, substituteValue, tangentOrNormal, taylorExpr, seriesExpr, dominantTermExpr, impDifExpr, piecewiseIntervals, solveOdeSymbolic } from '../calculus/calculus.mjs';
+import { antiderivative, containsSymbol, diffExpr, limitExpr, numericalExtrema, numericalIntegrate, numericalSlope, seqAggregate, scaledReciprocalIntegral, substituteValue, tangentOrNormal, taylorExpr, seriesExpr, dominantTermExpr, impDifExpr, piecewiseIntervals, solveOdeSymbolic } from '../calculus/calculus.mjs';
 
 const polynomial = {
   expand: [1, 2], factor: [1, 2], zeros: [2], czeros: [2], completesquare: [2],
@@ -1599,10 +1599,26 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
         return isInfinity(resolved) ? infinitySign(resolved) * Infinity : numeric(resolved) ? real(resolved) : NaN;
       };
       const lo = bound(lower), hi = bound(upper);
+      if (name === 'integral') {
+        const reciprocal = scaledReciprocalIntegral(expr, variable, lower, upper);
+        if (reciprocal) return reciprocal;
+      }
       if (Number.isNaN(lo) || Number.isNaN(hi)) {
         if (!anti) return { type: 'function', name, args: [expr, symbol(variable), lower, upper] };
         return combine('-', resolveFunctions(substituteValue(anti, variable, upper)),
           resolveFunctions(substituteValue(anti, variable, lower)));
+      }
+      if (lo === hi && Number.isFinite(lo)) {
+        const enclosing = sample;
+        sample = new Map(enclosing);
+        sample.set(variable, lower);
+        try {
+          const free = new Set([...ignored, variable]);
+          if (sourceDomain(args[0], free).some(condition => condition.type === 'boolean' && !condition.value)) return undefValue();
+        } catch (error) {
+          if (!(error instanceof RangeError) || error.message.includes('operation limit')) throw error;
+          return undefValue();
+        } finally { sample = enclosing; }
       }
       const pieces = piecewiseIntervals(expr, variable, lower, upper, lo, hi);
       if (pieces) {
