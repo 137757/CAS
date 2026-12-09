@@ -22,7 +22,8 @@ try {
         workflow: row.workflow, classification: row.status ?? 'unclassified', manual: row.notes, checks: [] };
       for (const check of row.checks) {
         await page.locator('#key-file').click();
-        await page.locator('#menu-panel').getByRole('button', { name: 'New Document', exact: true }).click();
+        await page.keyboard.press('1');
+        await page.keyboard.press('1');
         if (check.settings?.angle === 'degree') await page.getByRole('button', { name: 'Switch angle mode' }).click();
         const start = performance.now();
         const attempt = { source: check.source, expected: check.expected, approximate: check.approximate ?? typeof check.expected === 'number' };

@@ -8,7 +8,7 @@ import { createSession, documentForFile, pageOf, problemOf, reduce } from '../co
 import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery, newDocument, pageEntry, storageKey } from '../core/documents.mjs';
 import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
-import { calculatorMenu, documentMenu, insertMenu, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
+import { calculatorMenu, documentMenu, insertMenu, pageApplications, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
 import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
 import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
@@ -609,6 +609,13 @@ function replaceContext(type, fields = {}) {
   focusEntry();
 }
 
+function closeDocumentPage(problem, page) {
+  if (state.pending && !state.inScratch && problem === state.problem && page === state.page) stopWorker();
+  closeMenu();
+  dispatch({ type: 'closePage', problem, page });
+  focusEntry();
+}
+
 function closeMenu() {
   menuPanel.hidden = true;
   menuName = '';
@@ -984,6 +991,8 @@ function named(action) {
     case 'addPython': replaceContext('addPage', { python: true }); return;
     case 'addData': replaceContext('addPage', { data: {} }); return;
     case 'addGraph': replaceContext('addPage', { graph: true }); return;
+    case 'close-page': if (!state.inScratch) closeDocumentPage(state.problem, state.page); return;
+    case 'choose-page': openMenu(action, 'Add Page', pageApplications); return;
     case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
     case 'graph-entry': {
       const page = pageOf(state).graph;
@@ -1207,10 +1216,7 @@ document.addEventListener('click', event => {
   const { action, secondary, pick, page, command, closePage } = button.dataset;
   if (closePage) {
     const [problem, index] = closePage.split(',').map(Number);
-    if (state.pending && !state.inScratch && problem === state.problem && index === state.page) stopWorker();
-    closeMenu();
-    dispatch({ type: 'closePage', problem, page: index });
-    focusEntry();
+    closeDocumentPage(problem, index);
     return;
   }
   if (action) {
@@ -1310,6 +1316,12 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (document.querySelector('dialog[open]')) return;
+  if (event.key.toLowerCase() === 'i' && calculatorModifier(event) && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) named('choose-page');
+    return;
+  }
   const shortcut = event.key.toLowerCase() === 'm' && calculatorModifier(event) && !event.altKey && !(event.metaKey && !mac);
   if (shortcut || (!event.metaKey && !event.ctrlKey && !event.altKey && useMenuKey(event.key))) {
     event.preventDefault();

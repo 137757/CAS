@@ -249,3 +249,20 @@ test('exact polynomial solving and factoring accept variable-independent logarit
   assert.equal(approximate, 'p=-2.66221586461 or p=2.66221586461');
   assert.equal(text('solve(ln(a)*x^2=2,x)|a=1'), 'false');
 });
+
+test('real solve uses injectivity and preserves the individual logarithm domains', () => {
+  assert.equal(text('solve(exp(x)=exp(x^2),x)'), 'x=0 or x=1');
+  assert.equal(text('solve((1/2)^x=(1/2)^(x^2),x)'), 'x=0 or x=1');
+  assert.equal(text('solve(ln(x+1)+ln(x+2)=0,x)'), 'x=(sqrt(5)-3)/2');
+  assert.equal(text('solve(ln(x+1)+ln(x+2)=0,x)|-3<x<-2'), 'false');
+  assert.equal(text('solve(ln(x+1)-ln(2*x-1)=0,x)'), 'x=2');
+});
+
+test('matching trigonometric waves with phase shifts yield exact interval solutions', () => {
+  const equation = 'solve(sin(x+pi/4)=sin(2*x),x)';
+  assert.match(text(equation), /n1/);
+  assert.equal(text(equation + '|0<=x<2*pi'), 'x=(1/4)*pi or x=(11/12)*pi or x=(19/12)*pi');
+  assert.equal(text('solve(sin(x+45)=sin(2*x),x)|0<=x<360', { settings: { angle: 'degree' } }),
+    'x=45 or x=165 or x=285');
+  assert.equal(text('solve(cos(x+pi)=cos(x),x)|0<=x<2*pi'), 'x=(1/2)*pi or x=(3/2)*pi');
+});

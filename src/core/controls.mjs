@@ -5,7 +5,7 @@ export const controls = [
     ['esc', 'esc', 'escape'], ['scratch', '▤', 'scratch', 'save', 'save'], ['tab', 'tab', 'tab'],
     ['up', '▲', 'history:-1'], ['left', '◀', 'move:-1'], ['center', '●', 'enter'],
     ['right', '▶', 'move:1'], ['down', '▼', 'history:1'],
-    ['home', '⌂', 'home-menu'], ['file', 'doc', 'file-menu', '+ page', 'addPage'], ['menu', 'menu', 'calc-menu'],
+    ['home', '⌂', 'home-menu'], ['file', 'doc', 'file-menu', '+ page', 'choose-page'], ['menu', 'menu', 'calc-menu'],
   ]],
   ['modifiers', [
     ['ctrl', 'ctrl', 'latch:ctrl'], ['shift', '⇧ shift', 'latch:shift'],

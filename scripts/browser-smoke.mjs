@@ -98,7 +98,17 @@ try {
   const menu = page.locator('#menu-panel');
   const select = label => menu.getByRole('button', { name: label, exact: true }).click();
   const options = async (name, option) => {
-    if (name === 'Document') await keypad('file');
+    if (name === 'Document') {
+      await keypad('file');
+      if (option === 'Document Settings…') {
+        await select('7 Settings & Status');
+        await select('2 ' + option);
+        return;
+      }
+      await select('1 File');
+      await select((option === 'New Document' ? '1 ' : '4 ') + option);
+      return;
+    }
     else if (name === 'Display') await page.getByRole('button', { name: 'Display options' }).click();
     else if (name === 'Home') await keypad('home');
     else {
@@ -186,14 +196,14 @@ try {
   await entry.press('Enter');
   await result('5').waitFor();
   await keypad('file');
-  await select('Insert');
-  await select('A Calculator');
+  await select('4 Insert');
+  await select('3 Calculator');
   await entry.fill('a+2');
   await entry.press('Enter');
   await result('7').waitFor();
   await keypad('file');
-  await select('Insert');
-  await select('Problem');
+  await select('4 Insert');
+  await select('1 Problem');
   await entry.fill('a+2');
   await entry.press('Enter');
   await result('a+2').waitFor();
@@ -1358,6 +1368,31 @@ try {
   await closeEntry.fill('d[d](d^2)');
   await closeEntry.press('Enter');
   await closePages.getByRole('button', { name: 'Recall result 8', exact: true }).waitFor();
+  const docKey = closePages.locator('#key-file');
+  await docKey.click();
+  await closePages.keyboard.press('4');
+  await closePages.keyboard.press('4');
+  await closePages.getByRole('button', { name: '1.2 Graphs', exact: true }).waitFor();
+  await docKey.click();
+  await closePages.locator('#key-4').click();
+  await closePages.locator('#key-3').click();
+  await closePages.getByRole('button', { name: '1.3 Calculator', exact: true }).waitFor();
+  await docKey.click();
+  for (const key of ['4', '2', '4']) await closePages.keyboard.press(key);
+  await closePages.getByRole('button', { name: '1.4 Lists & Spreadsheet', exact: true }).waitFor();
+  await closePages.keyboard.press(modifier + '+i');
+  await closePages.keyboard.press('5');
+  await closePages.getByRole('button', { name: '1.5 Data & Statistics', exact: true }).waitFor();
+  await docKey.click();
+  for (const key of ['5', '6']) await closePages.keyboard.press(key);
+  assert.equal(await closePages.locator('#pages [data-page]').count(), 4);
+  await docKey.click();
+  for (const key of ['4', '1']) await closePages.keyboard.press(key);
+  await closePages.getByRole('button', { name: '2.1 Calculator', exact: true }).waitFor();
+  await closePages.locator('#key-ctrl').click();
+  await docKey.click();
+  await closePages.keyboard.press('a');
+  await closePages.getByRole('button', { name: '2.2 Python', exact: true }).waitFor();
   await closePages.close();
   const dataPage = await context.newPage();
   await dataPage.addInitScript(key => sessionStorage.removeItem(key), storageKey);

@@ -357,7 +357,7 @@ export function diffExpr(expr, varName, order = 1, settings = {}, resolve = valu
   return current;
 }
 
-function matchLinear(node, varName) {
+export function matchLinear(node, varName) {
   // Returns { a, b } for a*x + b where a, b don't depend on varName, or null.
   if (!containsSymbol(node, varName)) return { a: zeroVal, b: node };
   if (node.type === 'symbol' && node.name === varName) return { a: oneVal, b: zeroVal };

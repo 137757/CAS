@@ -177,9 +177,30 @@ export const insertMenu = [
   action('Lists & Spreadsheet', 'addSheet'), action('Data & Statistics', 'addData'), action('Python', 'addPython'), action('Problem', 'addProblem'),
 ];
 
+export const pageApplications = [
+  action('Add Calculator', 'addPage', '1'), action('Add Graphs', 'addGraph', '2'),
+  unavailable('Add Geometry', '3'), action('Add Lists & Spreadsheet', 'addSheet', '4'),
+  action('Add Data & Statistics', 'addData', '5'), unavailable('Add Notes', '6'),
+  unavailable('Add Vernier DataQuest', '7'), unavailable('Add Widget', '8'),
+  unavailable('Add Program Editor', '9'), action('Add Python', 'addPython', 'A'),
+];
+
 export const documentMenu = [
-  action('New Document', 'new'), action('Open Document…', 'open'), action('Save Document…', 'save'),
-  group('Insert', insertMenu), action('Document Settings…', 'settings'),
+  group('File', [
+    action('New Document', 'new', '1'), action('Open Document…', 'open', '2'), unavailable('Close', '3'),
+    action('Save Document…', 'save', '4'), action('Save As…', 'save', '5'),
+  ], '1'),
+  unavailable('Edit', '2'), unavailable('View', '3'),
+  group('Insert', [
+    action('Problem', 'addProblem', '1'), group('Page', pageApplications, '2'),
+    action('Calculator', 'addPage', '3'), action('Graphs', 'addGraph', '4'),
+    unavailable('Geometry', '5'), action('Lists & Spreadsheet', 'addSheet', '6'),
+    action('Data & Statistics', 'addData', '7'), unavailable('Notes', '8'),
+    unavailable('Vernier DataQuest', '9'), unavailable('Widget', 'A'), unavailable('Program Editor', 'B'),
+  ], '4'),
+  group('Page Layout', [action('Delete Page', 'close-page', '6')], '5'),
+  unavailable('Refresh Libraries', '6'),
+  group('Settings & Status', [action('Document Settings…', 'settings', '2')], '7'),
 ];
 
 export const trigMenu = ['sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh']

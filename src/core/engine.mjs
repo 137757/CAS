@@ -1095,13 +1095,34 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     }
     const reduced = requirements.some(req => req.op === '≠') ? cancelGuardedQuotients(values[0]) : values[0];
     let relation = name === 'solve' ? removeNonzeroFactors(reduced) : reduced;
-    // Injective real functions preserve equality. Keep the source domain,
-    // particularly for logarithms and radicals, when filtering the roots.
+    // Apply inverse identities on the real domain recorded from the
+    // original expression. In particular a log of a product would lose
+    // the requirement that the individual arguments are positive.
     if (name === 'solve') {
-      while (relation.op === '=' && relation.left.type === 'function' && relation.right.type === 'function' &&
-          relation.left.name === relation.right.name && ['ln', 'sqrt', 'exp', 'arctan'].includes(relation.left.name) &&
-          relation.left.args.length === 1 && relation.right.args.length === 1) {
-        relation = operation('=', relation.left.args[0], relation.right.args[0]);
+      const ln = value => value.type === 'function' && value.name === 'ln' && value.args.length === 1;
+      while (relation.op === '=') {
+        const { left, right } = relation;
+        if (left.type === 'function' && right.type === 'function' && left.name === right.name &&
+            ['ln', 'sqrt', 'exp', 'arctan'].includes(left.name) &&
+            left.args.length === 1 && right.args.length === 1) {
+          relation = operation('=', left.args[0], right.args[0]);
+          continue;
+        }
+        if (left.op === '^' && right.op === '^' && JSON.stringify(left.left) === JSON.stringify(right.left)) {
+          const base = left.left;
+          if (base.type === 'constant' && ['e', 'pi'].includes(base.name) ||
+              numeric(base) && combine('>', base, exact(0n)).value && combine('≠', base, exact(1n)).value) {
+            relation = operation('=', left.right, right.right);
+            continue;
+          }
+        }
+        const logs = zero(right) ? left : zero(left) ? right : null;
+        if (['+', '-'].includes(logs?.op) && ln(logs.left) && ln(logs.right)) {
+          const [u, v] = [logs.left.args[0], logs.right.args[0]];
+          relation = logs.op === '+' ? operation('=', combine('*', u, v), exact(1n)) : operation('=', u, v);
+          continue;
+        }
+        break;
       }
     }
     let periodicParameter;
