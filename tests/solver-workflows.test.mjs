@@ -181,3 +181,53 @@ test('solve enumerates roots in derived bounds for an affine trend plus trigonom
   }
   close(value('nSolve(4sin(x/2)-x=0,x)').value, 0);
 });
+
+test('solve searches beyond one candidate across nonpolynomial equation families', () => {
+  const roots = solution => solution.op === 'or'
+    ? [...roots(solution.left), ...roots(solution.right)] : [solution.right.value];
+  // exp(x)=4x² has one negative crossing and two positive crossings,
+  // as follows by studying the derivative of x-2*ln(abs(x))-ln(4).
+  const expected = [-0.407776709404, 0.714805912363, 4.30658472822];
+  for (const [source, scale] of [
+    ['solve(exp(x)=4*x^2,x)', 1],
+    ['solve((exp(x)-4*x^2)^2=0,x)', 1],
+    ['solve(exp(x/1000)=4*(x/1000)^2,x)', 1000],
+  ]) {
+    const found = roots(value(source)).map(x => x / scale);
+    assert.equal(found.length, expected.length);
+    found.forEach((x, i) => close(x, expected[i]));
+  }
+  const logarithmic = roots(value('solve(ln(x)=x-2,x)'));
+  assert.equal(logarithmic.length, 2);
+  assert.ok(logarithmic[0] > 0 && logarithmic[0] < 1 && logarithmic[1] > 1);
+  logarithmic.forEach(x => close(Math.log(x), x - 2));
+  // x=1 solves the reduced equality but both logarithms are undefined there.
+  assert.equal(text('solve(ln(x^2-1)=ln(3*x-3),x)'), 'x=2');
+  const rational = roots(value('solve(1/(x-.333)=exp(x),x)'));
+  assert.equal(rational.length, 1);
+  assert.ok(rational[0] > .333);
+  close(1 / (rational[0] - .333), Math.exp(rational[0]));
+});
+
+test('solve resolves clustered crossings without reporting a nearby strict minimum as a root', () => {
+  const source = level => 'solve(exp(-(x-.333)^2)=' + level + '+1e-6*(x-.333)^2,x)';
+  const solution = value(source('.999999999'));
+  assert.equal(solution.op, 'or');
+  const found = [solution.left.right.value, solution.right.right.value];
+  assert.ok(found[0] < .333 && found[1] > .333);
+  for (const x of found) {
+    const distanceSquared = (x - .333) ** 2;
+    assert.ok(Math.abs(Math.expm1(-distanceSquared) - 1e-6 * distanceSquared + 1e-9) < 1e-15);
+  }
+  const absent = calculate({ source: source('1.000000001') });
+  assert.match(absent.notice, /No solution was resolved/);
+  assert.equal(absent.result.op, '=');
+});
+
+test('exact mode can explicitly request numerical candidates', () => {
+  const request = { source: 'solve(exp(x)=4*x^2,x)', settings: { mode: 'exact' } };
+  assert.match(calculate(request).notice, /exact solution could not be resolved/);
+  const approximate = calculate({ ...request, forceApproximate: true });
+  assert.match(approximate.notice, /several scales/);
+  assert.equal(approximate.result.op, 'or');
+});

@@ -6,7 +6,7 @@ import { approximate, approximateFraction, basedExact, exact, factorInteger, gcd
 import { decidesBoolean, approximateValue, callableValue, collectExactSum, combine, complexParts, constant, doneValue, infinitySign, isInfinity, list, makeComplex, operation, polarValue, squareRoot, symbol, truth, undefValue, zero } from './values.mjs';
 import { clearSymbolicDivisors, eliminatePolynomialPair, polynomialCommand, rationalForm, rationalLimitAtInfinity, solveRealCondition } from '../algebra/polynomial.mjs';
 import { solveHarmonics, waveRootInterval } from '../algebra/harmonic-solver.mjs';
-import { numericalRoots, numericalSolve } from '../algebra/numerical-solver.mjs';
+import { numericalRoots, numericalRootsAcrossScales, numericalSolve } from '../algebra/numerical-solver.mjs';
 import { numericalSystem } from '../algebra/numerical-system.mjs';
 import { linearSystem, splitEquations } from '../algebra/linear-system.mjs';
 import { angleScale, trig, trigNames } from '../calculus/numeric-functions.mjs';
@@ -1078,7 +1078,16 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
     const variable = symbol(specs[0].name);
     const requirements = name === 'solve' ? sourceDomain(equations[0], free) : [];
     const reduced = requirements.some(req => req.op === '≠') ? cancelGuardedQuotients(values[0]) : values[0];
-    const relation = name === 'solve' ? removeNonzeroFactors(reduced) : reduced;
+    let relation = name === 'solve' ? removeNonzeroFactors(reduced) : reduced;
+    // Injective real functions preserve equality. Keep the source domain,
+    // particularly for logarithms and radicals, when filtering the roots.
+    if (name === 'solve') {
+      while (relation.op === '=' && relation.left.type === 'function' && relation.right.type === 'function' &&
+          relation.left.name === relation.right.name && ['ln', 'sqrt', 'exp', 'arctan'].includes(relation.left.name) &&
+          relation.left.args.length === 1 && relation.right.args.length === 1) {
+        relation = operation('=', relation.left.args[0], relation.right.args[0]);
+      }
+    }
     let periodicParameter;
     if (name === 'solve') {
       const restricted = solveRestrictedReal(relation, equations[0], variable, free, requirements);
@@ -1160,7 +1169,10 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
           if (!(failure instanceof TypeError)) throw failure;
         }
       }
-      if (!specs[0].guess && settings.mode === 'exact' && values[0].type === 'operation') return values[0];
+      if (!specs[0].guess && solverSettings.mode === 'exact' && values[0].type === 'operation') {
+        notice = 'An exact solution could not be resolved. Use approximate evaluation to search numerically.';
+        return values[0];
+      }
       if (name !== 'solve' || values[0].type !== 'operation' || values[0].op !== '=') throw error;
       if (!specs[0].guess) {
         const interval = waveRootInterval(values[0], variable, term => {
@@ -1173,15 +1185,21 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
             return NaN;
           }
         });
-        if (interval) {
-          const residual = residualNode(equations[0]);
-          const search = numericalRoots(x => sampleAt([variable.name], [x], [residual], ignored)?.[0] ?? NaN, ...interval);
-          if (search.roots.length) {
-            notice = search.zeroRun ? 'Numerical samples contained a run of zeros. A zero interval or loss of precision is possible.'
-              : 'Numerical search within derived bounds. Other solutions may exist.';
-            return search.roots.map(x => operation('=', variable, approximate(x)))
-              .reduce((left, right) => operation('or', left, right));
-          }
+        const residual = residualNode(equations[0]);
+        const evaluate = x => sampleAt([variable.name], [x], [residual], ignored)?.[0] ?? NaN;
+        const search = interval ? numericalRoots(evaluate, ...interval) : numericalRootsAcrossScales(evaluate);
+        if (search.roots.length) {
+          const limit = 48;
+          notice = search.roots.length > limit
+            ? 'Showing the 48 numerical candidates nearest zero. Supply bounds to narrow the search.'
+            : search.zeroRun ? 'Numerical samples contained a run of zeros. A zero interval or loss of precision is possible.'
+            : interval ? 'Numerical search within derived bounds. Other solutions may exist.'
+            : 'Numerical search across several scales. Other solutions may exist. Supply bounds to target a region.';
+          const candidates = search.roots.length > limit
+            ? [...search.roots].sort((a, b) => Math.abs(a) - Math.abs(b)).slice(0, limit).sort((a, b) => a - b)
+            : search.roots;
+          return candidates.map(x => operation('=', variable, approximate(x)))
+            .reduce((left, right) => operation('or', left, right));
         }
       }
       let root;
@@ -1839,7 +1857,7 @@ export function calculate({ source, variables = {}, ans, settings = {}, forceApp
                   if (!(error instanceof TypeError) && (!(error instanceof RangeError) || error.message.includes('operation limit'))) throw error;
                 }
               }
-              if (range && settings.mode !== 'exact' && left.args[0].type === 'binary' && left.args[0].op === '=' && notice) {
+              if (range && solverSettings.mode !== 'exact' && left.args[0].type === 'binary' && left.args[0].op === '=' && notice) {
                 const [lo, hi, includeLo, includeHi] = range;
                 const residual = residualNode(left.args[0]);
                 const search = numericalRoots(x => sampleAt([variable], [x], [residual], ignored)?.[0] ?? NaN, lo, hi);
