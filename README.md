@@ -2,6 +2,8 @@
 
 **[Open Study CAS in your browser](https://137757.github.io/CAS/)**
 
+[Share the Study CAS landing page](https://137757.github.io/CAS/study/) for a short demonstration of exact solving, graphs and probability.
+
 GitHub Pages builds this fork’s main branch after its tests pass. You can check the deployed [source revision](https://137757.github.io/CAS/build-revision.txt).
 
 Study CAS is an independent, open-source computer algebra and graphing workspace for VCE Mathematical Methods. The calculator runs on your device and requires no account.
@@ -33,6 +35,8 @@ npm start -- --dist
 ```
 
 Open [Study CAS on localhost](http://127.0.0.1:4173/). The server binds to loopback and the build has no third-party runtime dependencies. For source development, `npm start` serves working files directly. Use `PORT=4174 npm start -- --dist` if port 4173 is in use.
+
+The landing page is at [localhost/study/](http://127.0.0.1:4173/study/). Its demonstration uses the shared engine and does not read calculator documents. With Playwright available, run `node scripts/browser-landing.mjs` against the built server to verify playback and calculator launch.
 
 ## Work through a Methods problem
 
