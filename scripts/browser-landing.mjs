@@ -61,6 +61,15 @@ try {
   await page.evaluate(() => {
     document.body.style.paddingBottom = '150vh';
     window.scrollTo(0, document.body.scrollHeight);
+    // Let the browser deliver its viewport change before fast-forwarding timers.
+    return new Promise(resolve => {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(document.querySelector('.instrument'));
+    });
   });
   await advance(250);
   const offset = await page.locator('.curve').last().getAttribute('stroke-dashoffset');
