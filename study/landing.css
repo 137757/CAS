@@ -27,6 +27,7 @@ button { font: inherit; }
 .site-header nav { gap: 26px; }
 .wordmark { gap: 10px; padding-block: 6px; font-size: 20px; font-weight: 690; letter-spacing: -.065em; white-space: nowrap; }
 .wordmark-cas { margin-left: .24em; font-size: .82em; font-weight: 560; letter-spacing: .01em; }
+.brand-mark { display: block; flex: none; }
 .github-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; font-weight: 600; }
 .github-link:hover, .closing a:hover, .site-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .button {
@@ -70,6 +71,58 @@ button { font: inherit; }
   initial-value: 0;
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .site-header { position: relative; }
+  .site-header::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 1px;
+    background: #a67553;
+    pointer-events: none;
+    transform-origin: left;
+    animation: opening-rule 950ms cubic-bezier(.19, 1, .22, 1) both;
+  }
+  .brand-mark {
+    transform: translateY(var(--brand-lift, 0)) rotate(var(--brand-tilt, 0deg));
+    transition: transform 280ms cubic-bezier(.2, .7, .2, 1);
+  }
+  .brand-curve {
+    stroke-dasharray: 1;
+    animation: brand-plot 650ms cubic-bezier(.25, .65, .2, 1) both;
+  }
+  .brand-point {
+    animation: brand-point-in 300ms 420ms ease-out both;
+    transition: transform 280ms cubic-bezier(.2, .7, .2, 1);
+  }
+  .wordmark[data-pointer] .brand-point { transition: none; }
+  .wordmark-name { transition: color 220ms ease; }
+  .wordmark:is([data-pointer], :focus-visible) .wordmark-name { color: #854623; }
+  .wordmark[data-pointer] { --brand-lift: -2px; }
+  .intro h1 { animation: headline-reveal 930ms 100ms cubic-bezier(.17, .74, .24, 1) backwards; }
+  .intro p { animation: intro-rise 620ms 320ms cubic-bezier(.2, .75, .25, 1) both; }
+  .instrument {
+    transform-origin: 35% 20%;
+    animation: workbench-reveal 1050ms 140ms cubic-bezier(.2, .78, .22, 1) backwards;
+  }
+  @keyframes opening-rule {
+    0% { transform: scaleX(0); opacity: .75; }
+    75% { opacity: .48; }
+    100% { transform: scaleX(1); opacity: 0; }
+  }
+  @keyframes brand-plot { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes brand-point-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes headline-reveal {
+    from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); translate: 0 .17em; }
+    to { clip-path: polygon(0 0, 115% 0, 104% 100%, 0 100%); translate: 0; }
+  }
+  @keyframes intro-rise {
+    from { opacity: 0; translate: 0 10px; }
+    to { opacity: 1; translate: 0; }
+  }
+  @keyframes workbench-reveal {
+    from { clip-path: inset(0 0 94% 0 round 11px); transform: translateY(16px) scale(.97); opacity: .45; }
+    to { clip-path: inset(0 -36px -36px -36px round 11px); transform: none; opacity: 1; }
+  }
   @supports (background-clip: text) {
     .intro h1 {
       --headline-glow: 0;
@@ -83,7 +136,8 @@ button { font: inherit; }
         linear-gradient(109deg, #202c25 0%, #202c25 32%, #266a54 45%, #9a4629 53%, #285448 62%, #202c25 77%);
       background-size: 100% 100%, 275% 100%;
       background-clip: text;
-      animation: headline-sweep 1450ms cubic-bezier(.35, .15, .2, 1) both;
+      animation: headline-reveal 930ms 100ms cubic-bezier(.17, .74, .24, 1) backwards,
+        headline-sweep 1500ms 110ms cubic-bezier(.35, .15, .2, 1) both;
       transition: --headline-glow 260ms ease-out;
     }
     .intro h1[data-pointer] { --headline-glow: 1; }
@@ -304,7 +358,7 @@ math { font: 400 clamp(15px, 1.45vw, 21px) var(--math-font); }
   .site-header { min-height: 65px; }
   .site-header nav { gap: 11px; }
   .wordmark { gap: 6px; font-size: 17px; }
-  .wordmark img { width: 27px; height: 27px; }
+  .brand-mark { width: 27px; height: 27px; }
   .github-link { font-size: 12px; }
   .github-link span { display: none; }
   .button-small { min-height: 40px; padding-inline: 8px; gap: 6px; font-size: 11px; }

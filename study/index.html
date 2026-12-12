@@ -26,8 +26,13 @@
 <body>
   <header class="site-header shell">
     <a class="wordmark" href="./" aria-label="Study CAS home">
-      <img src="./mark.svg" width="32" height="32" alt="">
-      <span>Study<span class="wordmark-cas">CAS</span></span>
+      <svg class="brand-mark" viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
+        <rect width="40" height="40" rx="9" fill="#233a31"/>
+        <path d="M8 31h24M11 32V10" stroke="#a9beb0" stroke-width="1.2"/>
+        <path class="brand-curve" d="M9 12c5 18 14 18 22-2" pathLength="1" fill="none" stroke="#faf6e9" stroke-width="2" stroke-linecap="round"/>
+        <circle class="brand-point" cx="26.5" cy="18.5" r="2.5" fill="#f4c183"/>
+      </svg>
+      <span class="wordmark-name">Study<span class="wordmark-cas">CAS</span></span>
     </a>
     <nav aria-label="Main">
       <a class="github-link" href="https://github.com/137757/CAS">GitHub <span aria-hidden="true">↗</span></a>

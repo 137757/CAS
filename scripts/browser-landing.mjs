@@ -24,10 +24,14 @@ try {
   const pause = page.getByRole('button', { name: 'Pause demonstration' });
   const play = page.getByRole('button', { name: 'Play demonstration' });
   const result = page.locator('.sample-answer');
+  const pointLabel = page.locator('.point-label');
   await pause.waitFor();
-  await advance(5700);
-  assert.equal(await page.locator('.point-label').textContent(), '(3, 5)');
-  assert.ok(await page.locator('.point-label').isVisible());
+  // The graph starts when the browser observes the instrument in the viewport.
+  await page.locator('.instrument').evaluate(instrument =>
+    Promise.allSettled(instrument.getAnimations().map(animation => animation.finished)));
+  for (let step = 0; step < 65 && !await pointLabel.isVisible(); step++) await advance(100);
+  assert.ok(await pointLabel.isVisible());
+  assert.equal(await pointLabel.textContent(), '(3, 5)');
   await pause.click();
   await advance(8000);
   assert.equal(await chapter('Graphs').getAttribute('aria-pressed'), 'true');

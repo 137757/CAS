@@ -80,8 +80,8 @@ function svg(tag, attributes, content) {
   return element;
 }
 
-let drawnCurve, lineLabel, bounds, marker;
-let lastProgress, lastAnalysis;
+let plotTraces, bounds, marker;
+let lastAnalysis;
 let sceneIndex = 0;
 let elapsed = 0;
 let previousStep = -1;
@@ -109,8 +109,6 @@ function drawPlot(width, height) {
   const [parabola, line] = curves.map((points, index) => path(
     points.map(({ x, y }, i) => (i ? 'L' : 'M') + px(x) + ' ' + py(y)).join(' '),
     'curve', { stroke: index ? '#aa4936' : '#26658c', pathLength: 1 }));
-  drawnCurve = line;
-  line.setAttribute('stroke-dasharray', '1');
   bounds = [1.5, 4.5].map(x => path('M' + px(x) + ' ' + region.top + 'V' + region.bottom, 'bounds'));
   traces.append(parabola, line, ...bounds);
   marker = svg('g', {});
@@ -124,7 +122,13 @@ function drawPlot(width, height) {
     { x: px(x), y: py(0) + 14, class: 'ticks', 'text-anchor': 'middle' }, String(x)));
   for (const y of [-4, 2, 4, 6, 8]) axisLabels.push(svg('text',
     { x: px(0) - 5, y: py(y) + 4, class: 'ticks', 'text-anchor': 'end' }, String(y)));
-  lineLabel = svg('text', { x: px(4.35), y: py(6.35) - 7, class: 'curve-label', fill: '#aa4936' }, 'f₂');
+  const parabolaLabel = svg('text', { x: px(-3.15) + 5, y: py(6.5), class: 'curve-label', fill: '#26658c' }, 'f₁');
+  const lineLabel = svg('text', { x: px(4.35), y: py(6.35) - 7, class: 'curve-label', fill: '#aa4936' }, 'f₂');
+  plotTraces = [
+    { curve: parabola, label: parabolaLabel, start: 160, duration: 1020 },
+    { curve: line, label: lineLabel, start: 2050, duration: 850 },
+  ];
+  for (const { curve } of plotTraces) curve.setAttribute('stroke-dasharray', '1');
   plot.replaceChildren(
     clip, path(grid.join(' '), 'plot-grid'),
     path('M' + px(0) + ' ' + region.top + 'V' + region.bottom +
@@ -132,21 +136,21 @@ function drawPlot(width, height) {
     ...axisLabels, traces, marker,
     svg('text', { x: region.right + 4, y: py(0) + 4, class: 'plot-label' }, 'x'),
     svg('text', { x: px(0) + 5, y: region.top + 2, class: 'plot-label' }, 'y'),
-    svg('text', { x: px(-3.15) + 5, y: py(6.5), class: 'curve-label', fill: '#26658c' }, 'f₁'),
-    lineLabel,
+    parabolaLabel, lineLabel,
   );
-  lastProgress = lastAnalysis = undefined;
+  lastAnalysis = undefined;
   renderPlot();
 }
 
 function renderPlot() {
-  if (!drawnCurve) return;
-  const progress = Math.min(1, Math.max(0, (elapsed - 2050) / 850));
-  if (progress !== lastProgress) {
-    drawnCurve.setAttribute('stroke-dashoffset', 1 - progress);
-    drawnCurve.style.visibility = progress ? 'visible' : 'hidden';
-    lineLabel.style.visibility = progress === 1 ? 'visible' : 'hidden';
-    lastProgress = progress;
+  if (!plotTraces) return;
+  for (const trace of plotTraces) {
+    const progress = Math.min(1, Math.max(0, (elapsed - trace.start) / trace.duration));
+    if (progress === trace.progress) continue;
+    trace.curve.setAttribute('stroke-dashoffset', 1 - progress);
+    trace.curve.style.visibility = progress ? 'visible' : 'hidden';
+    trace.label.style.visibility = progress === 1 ? 'visible' : 'hidden';
+    trace.progress = progress;
   }
   const analysis = elapsed < 3500 ? 'idle' : elapsed < 4000 ? 'lower' : elapsed < 4750 ? 'upper' : 'done';
   if (analysis === lastAnalysis) return;
