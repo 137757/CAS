@@ -397,6 +397,19 @@ function drawTabs() {
     button.textContent = 'Scratchpad';
     tabs.append(button);
   }
+  for (const [action, direction] of [['previous-page', -1], ['next-page', 1]]) {
+    document.querySelector('.page-step[data-action="' + action + '"]').disabled = !adjacentPage(direction);
+  }
+}
+
+function adjacentPage(direction) {
+  if (state.inScratch) return null;
+  const problems = state.document.problems;
+  const page = state.page + direction;
+  if (page >= 0 && page < problems[state.problem].pages.length) return { problem: state.problem, page };
+  const problem = state.problem + direction;
+  if (!problems[problem]) return null;
+  return { problem, page: direction < 0 ? problems[problem].pages.length - 1 : 0 };
 }
 
 function renderMessage() {
@@ -648,6 +661,7 @@ function drawMenu(previousBranch) {
   menuPanel.replaceChildren();
   menuPanel.dataset.depth = menuStack.length;
   menuPanel.classList.toggle('template-palette', menuName === 'template-menu');
+  menuPanel.classList.toggle('document-menu', menuName === 'file-menu');
   menuPanel.setAttribute('aria-label', menuStack.at(-1).label);
   for (const [depth, { label, items }] of menuStack.entries()) {
     const active = depth === menuStack.length - 1;
@@ -678,6 +692,9 @@ function drawMenu(previousBranch) {
       if (active && item === previousBranch) previousButton = button;
       if (item.items) button.classList.add('submenu');
       button.disabled = item.unavailable || (item.action === 'undo' && !state.undo);
+      if (item.action === 'previous-page' || item.action === 'next-page') {
+        button.disabled = !adjacentPage(item.action === 'previous-page' ? -1 : 1);
+      }
       if (item === menuStack[depth + 1]) button.classList.add('selected-menu-branch');
       if (!active) button.tabIndex = -1;
       button.addEventListener('click', event => {
@@ -992,6 +1009,15 @@ function named(action) {
     case 'addData': replaceContext('addPage', { data: {} }); return;
     case 'addGraph': replaceContext('addPage', { graph: true }); return;
     case 'close-page': if (!state.inScratch) closeDocumentPage(state.problem, state.page); return;
+    case 'previous-page': case 'next-page': {
+      const target = adjacentPage(action === 'previous-page' ? -1 : 1);
+      if (target) {
+        closeMenu();
+        replaceContext('page', target);
+        $('pages').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      return;
+    }
     case 'choose-page': openMenu(action, 'Add Page', pageApplications); return;
     case 'insert-menu': openMenu(action, 'Insert', insertMenu); return;
     case 'graph-entry': {
@@ -1316,6 +1342,15 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (document.querySelector('dialog[open]')) return;
+  if (!menuName && calculatorModifier(event) && !event.altKey && !event.shiftKey &&
+      ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    const action = event.key === 'ArrowLeft' ? 'previous-page' : 'next-page';
+    if (adjacentPage(event.key === 'ArrowLeft' ? -1 : 1)) {
+      event.preventDefault();
+      if (!event.repeat) named(action);
+      return;
+    }
+  }
   if (event.key.toLowerCase() === 'i' && calculatorModifier(event) && !event.altKey && !event.shiftKey) {
     event.preventDefault();
     event.stopPropagation();

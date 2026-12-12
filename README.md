@@ -4,7 +4,7 @@ Study CAS is a free, open-source computer algebra and graphing calculator for VC
 
 **[Open the calculator](https://137757.github.io/CAS/)** · [Watch the animated demo](https://137757.github.io/CAS/study/) · [Check Methods compatibility](compatibility/methods.md)
 
-![Study CAS Calculator with its keypad, exact roots, a definite integral and an editable nth-root template](docs/evidence/workbench.png)
+![Study CAS Calculator with its keypad, exact roots, a definite integral and a binomial probability result](docs/screenshots/calculator.png)
 
 ## Try it in two minutes
 
@@ -21,17 +21,20 @@ Study CAS is a free, open-source computer algebra and graphing calculator for VC
 - **Choose exact or decimal results.** Press **Enter** to evaluate or **Cmd/Ctrl+Enter** to request an approximation. Use **RAD/DEG** to switch angle modes. Use Up and Down to browse calculation history and Enter to recall the selected item.
 - **Enter fractions and templates.** Use **Cmd/Ctrl+/** for a stacked fraction or the **Templates** key beside **9** for roots, derivatives and integrals. Use the arrow keys or **Tab** to move between fields. **Right Arrow** leaves an exponent.
 - **Reuse functions across pages.** Enter `define g(x)=x^2-4` in Calculator, then plot `g(x)` in Graphs in the same problem. For a parameter slider, try `ax+b` and select the variables to vary.
+- **Move between pages.** Click the arrows beside the tabs or use **Ctrl/Cmd+Left/Right**. For a new Graphs page, press **doc → 4 → 4**. Use **doc → 5 → 6** to delete the current page.
 - **Keep your work.** A fresh tab starts a blank document. Refreshing the same tab restores its document and draft. Use **Document → Save Document…** to export a copy you can reopen later. The calculator can reload offline after its first online load.
 
 ## Graphs, probability and data
 
 Drag to pan or scroll to zoom. Use **Window** to set bounds, **Trace** to inspect a curve and **Table** to see values. With **Analyze Graph**, select the relevant curve or pair of curves, then click or type the bounds. The result stays on the plot after analysis.
 
-![Graphs with a labelled line–parabola intersection and a shaded area between curves](docs/evidence/graphs-intersection.png)
+![Study CAS Graphs with two plotted functions and their labelled intersection at (3, 5)](docs/screenshots/graphs.png)
 
 In Calculator, **Menu → Probability → Distributions** opens entry dialogs for binomial and normal calculations. Binomial CDF includes both supplied bounds. Use **Lists & Spreadsheet** for linked data and **Data & Statistics** to explore it.
 
 ![Binomial CDF dialog with 20 trials, success probability 0.35, and inclusive bounds of 8 and 20](docs/evidence/binomial-dialog.png)
+
+See the [numbered Document menu](docs/screenshots/document-menu.png) for the File, View, Insert, Page Layout and Settings routes.
 
 ## Run locally
 

@@ -51,7 +51,7 @@ for (const [zone, row] of controls) {
   }
   for (const [id, label, action, secondary] of row) {
     const key = document.createElement('span');
-    key.className = /^\d$/.test(id) ? 'key digit' : 'key';
+    key.className = /^\d$/.test(id) || ['point', 'negative'].includes(id) ? 'key digit' : 'key';
     key.dataset.key = id;
     if (secondary) {
       const note = document.createElement('small');
@@ -297,4 +297,5 @@ showExpression(find('.plot-base'), 'f1(x)=' + baseExpression);
 select(0, !playing);
 find('.chapters').hidden = false;
 find('.playback').hidden = false;
+demo.dataset.ready = '';
 sync();

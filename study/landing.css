@@ -100,9 +100,17 @@ button { font: inherit; }
   .wordmark[data-pointer] { --brand-lift: -2px; }
   .intro h1 { animation: headline-reveal 930ms 100ms cubic-bezier(.17, .74, .24, 1) backwards; }
   .intro p { animation: intro-rise 620ms 320ms cubic-bezier(.2, .75, .25, 1) both; }
-  .instrument {
+  .demo[data-ready] .instrument {
     transform-origin: 35% 20%;
-    animation: workbench-reveal 1050ms 140ms cubic-bezier(.2, .78, .22, 1) backwards;
+    animation: workbench-reveal 1100ms cubic-bezier(.23, .7, .25, 1) backwards;
+  }
+  .demo[data-ready] .instrument::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 2%, #2f6e59 24%, #b66b40 62%, transparent 99%) 0 0 / 100% 3px no-repeat;
+    pointer-events: none;
+    animation: plot-scan 1100ms cubic-bezier(.23, .7, .25, 1) both;
   }
   @keyframes opening-rule {
     0% { transform: scaleX(0); opacity: .75; }
@@ -120,8 +128,13 @@ button { font: inherit; }
     to { opacity: 1; translate: 0; }
   }
   @keyframes workbench-reveal {
-    from { clip-path: inset(0 0 94% 0 round 11px); transform: translateY(16px) scale(.97); opacity: .45; }
+    from { clip-path: inset(0 0 99% 0 round 11px); transform: translateY(24px) scale(.96); opacity: .54; }
     to { clip-path: inset(0 -36px -36px -36px round 11px); transform: none; opacity: 1; }
+  }
+  @keyframes plot-scan {
+    0% { transform: translateY(0); opacity: 1; }
+    80% { opacity: .8; }
+    100% { transform: translateY(100%); opacity: 0; }
   }
   @supports (background-clip: text) {
     .intro h1 {
@@ -181,6 +194,7 @@ button { font: inherit; }
   color: var(--muted);
 }
 .instrument {
+  position: relative;
   background: #e8edf0;
   color: #253943;
   border: 1px solid #b8c6c9;
@@ -203,25 +217,25 @@ button { font: inherit; }
   padding: 7px 6px 10px;
   display: grid;
   gap: 6px;
-  color: #fbfcff;
-  background: #29373e;
-  border: 1px solid #1b2b32;
+  color: #222f2c;
+  background: #253630;
+  border: 1px solid #162620;
   border-radius: 9px 9px 15px 15px;
   box-shadow: inset 0 1px #ffffff38, 0 3px 5px #26394335;
 }
 .key-zone { display: grid; gap: 3px; }
 .key {
   min-width: 0; min-height: 17px; display: grid; place-items: center;
-  background: #464e60; border: 1px solid #222b38; border-radius: 3px;
-  box-shadow: inset 0 1px #ffffff2d, 0 1px #18222c;
+  background: #f0f0e7; border: 1px solid #162620; border-radius: 3px;
+  box-shadow: 0 1px #121e19;
   font-size: 7px; font-weight: 650; line-height: 1;
 }
-.key small { font-size: 5.5px; line-height: 1; color: #c8e2e9; }
+.key small { font-size: 5.5px; line-height: 1; color: #2d625a; }
 .key-zone[data-zone=navigation] { grid-template-columns: 24% 1fr 24%; grid-template-rows: repeat(3, 16px); }
 .pad {
   grid-area: 1 / 2 / 4;
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  border: 1px solid #919cae; border-radius: 6px; background: #232936;
+  border: 1px solid #879e92; border-radius: 6px; background: #d8e4d9;
 }
 .pad .key { min-height: 0; border: 0; background: none; box-shadow: none; font-size: 6px; }
 [data-key=up], [data-key=v] { grid-column: 2; }
@@ -237,14 +251,16 @@ button { font: inherit; }
 [data-key=menu] { grid-area: 3 / 3; }
 .key-zone[data-zone=modifiers] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 [data-key=var] { grid-column: 4; }
-[data-key=ctrl] { background: #b6ccd4; color: #263440; }
+[data-key=ctrl] { background: #9ccbcc; color: #173737; }
 .key-zone[data-zone=arithmetic] { grid-template-columns: 1fr 1fr repeat(3, 1.38fr) 1fr 1fr; }
 .key-zone[data-zone=arithmetic] .key { min-height: 21px; }
-.key.digit { background: #dde0ea; color: #20303a; font-size: 11px; }
-.key.digit small { color: #314953; }
-[data-key=enter] { grid-column: span 2; background: #276173; }
+.key.digit { background: #4a5b55; color: #fffdf3; font-size: 11px; }
+.key.digit small { color: #c1e1d4; }
+[data-key=enter] { grid-column: span 2; background: #badbce; }
 .key-zone[data-zone=alphabet] { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; }
 .key-zone[data-zone=alphabet] .key { font-size: 6px; }
+[data-key=comma], [data-key=logic] { grid-column: 1; }
+[data-key=x], [data-key=y], [data-key=z] { background: #c4d3ca; }
 [data-key=space] { grid-column: span 2; }
 .key.is-pressed { background: #376e82; color: white; box-shadow: none; }
 .sample-document {

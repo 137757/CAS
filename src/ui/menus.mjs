@@ -190,7 +190,9 @@ export const documentMenu = [
     action('New Document', 'new', '1'), action('Open Document…', 'open', '2'), unavailable('Close', '3'),
     action('Save Document…', 'save', '4'), action('Save As…', 'save', '5'),
   ], '1'),
-  unavailable('Edit', '2'), unavailable('View', '3'),
+  group('View', [
+    action('Previous Page', 'previous-page'), action('Next Page', 'next-page'),
+  ], '3'),
   group('Insert', [
     action('Problem', 'addProblem', '1'), group('Page', pageApplications, '2'),
     action('Calculator', 'addPage', '3'), action('Graphs', 'addGraph', '4'),
@@ -198,8 +200,11 @@ export const documentMenu = [
     action('Data & Statistics', 'addData', '7'), unavailable('Notes', '8'),
     unavailable('Vernier DataQuest', '9'), unavailable('Widget', 'A'), unavailable('Program Editor', 'B'),
   ], '4'),
-  group('Page Layout', [action('Delete Page', 'close-page', '6')], '5'),
-  unavailable('Refresh Libraries', '6'),
+  group('Page Layout', [
+    unavailable('Custom Split', '1'), unavailable('Select Layout', '2'), unavailable('Select App', '3'),
+    unavailable('Swap Applications', '4'), unavailable('Delete Application', '5'),
+    action('Delete Page', 'close-page', '6'), unavailable('Group', '7'), unavailable('Ungroup', '8'),
+  ], '5'),
   group('Settings & Status', [action('Document Settings…', 'settings', '2')], '7'),
 ];
 
