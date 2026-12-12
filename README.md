@@ -1,29 +1,37 @@
 # Study CAS
 
-**[Open Study CAS in your browser](https://137757.github.io/CAS/)**
+Study CAS is a free, open-source computer algebra and graphing calculator for VCE Mathematical Methods. Type with your keyboard or use the on-screen keypad, switch between exact and decimal answers, and share function definitions between Calculator and Graphs in the same problem. Calculations run in your browser and require no account.
 
-[Share the Study CAS landing page](https://137757.github.io/CAS/study/) for a short demonstration of exact solving, graphs and probability.
+**[Open the calculator](https://137757.github.io/CAS/)** · [Watch the animated demo](https://137757.github.io/CAS/study/) · [Check Methods compatibility](compatibility/methods.md)
 
-GitHub Pages builds this fork’s main branch after its tests pass. You can check the deployed [source revision](https://137757.github.io/CAS/build-revision.txt).
+![Study CAS Calculator with its keypad, exact roots, a definite integral and an editable nth-root template](docs/evidence/workbench.png)
 
-Study CAS is an independent, open-source computer algebra and graphing workspace for VCE Mathematical Methods. The calculator runs on your device and requires no account.
+## Try it in two minutes
 
-## What you can do
+| Task | What to enter or select | Expected result |
+| --- | --- | --- |
+| Solve a quadratic | `solve(x^2-5x+3=0,x)` | Two exact roots, (5 ± √13)/2 |
+| Integrate | `integral(x^2,x,0,2)` | 8/3 |
+| Graph an intersection | Add a Graphs page, enter `x^2-4` and `x+2`, then choose **Menu → Analyze Graph → Intersection** and use bounds 1.5 and 4.5 | (3, 5) |
+| Find a binomial probability | `binomCdf(20,0.35,8,20)` | About 39.9% for at least 8 successes |
 
-- Solve equations, work with exact fractions and radicals, and enter derivatives and integrals using editable templates.
-- Plot functions, create parameter sliders, and mark zeros, turning points, intersections, and bounded areas.
-- Work with normal and binomial distributions, then export or reopen a study document.
-- Enter linked data in spreadsheet pages and explore it in Data & Statistics.
+## Tips
 
-## Screenshots
+- **Open the current page’s menu** with **Cmd+M** on macOS or **Ctrl+M** on Windows and Linux. In Calculator, press **3**, then **1** to insert `solve()`. The keypad’s **menu** button works if your browser intercepts the shortcut.
+- **Choose exact or decimal results.** Press **Enter** to evaluate or **Cmd/Ctrl+Enter** to request an approximation. Use **RAD/DEG** to switch angle modes. Use Up and Down to browse calculation history and Enter to recall the selected item.
+- **Enter fractions and templates.** Use **Cmd/Ctrl+/** for a stacked fraction or the **Templates** key beside **9** for roots, derivatives and integrals. Use the arrow keys or **Tab** to move between fields. **Right Arrow** leaves an exponent.
+- **Reuse functions across pages.** Enter `define g(x)=x^2-4` in Calculator, then plot `g(x)` in Graphs in the same problem. For a parameter slider, try `ax+b` and select the variables to vary.
+- **Keep your work.** A fresh tab starts a blank document. Refreshing the same tab restores its document and draft. Use **Document → Save Document…** to export a copy you can reopen later. The calculator can reload offline after its first online load.
 
-### Calculator
+## Graphs, probability and data
 
-![Study CAS Calculator showing exact roots, a definite integral, equation solving, and an editable nth-root template](docs/evidence/workbench.png)
+Drag to pan or scroll to zoom. Use **Window** to set bounds, **Trace** to inspect a curve and **Table** to see values. With **Analyze Graph**, select the relevant curve or pair of curves, then click or type the bounds. The result stays on the plot after analysis.
 
-### Graphs
+![Graphs with a labelled line–parabola intersection and a shaded area between curves](docs/evidence/graphs-intersection.png)
 
-![Study CAS Graphs showing a line and parabola, a labelled intersection, and a shaded bounded area](docs/evidence/graphs-intersection.png)
+In Calculator, **Menu → Probability → Distributions** opens entry dialogs for binomial and normal calculations. Binomial CDF includes both supplied bounds. Use **Lists & Spreadsheet** for linked data and **Data & Statistics** to explore it.
+
+![Binomial CDF dialog with 20 trials, success probability 0.35, and inclusive bounds of 8 and 20](docs/evidence/binomial-dialog.png)
 
 ## Run locally
 
@@ -34,28 +42,11 @@ npm run build
 npm start -- --dist
 ```
 
-Open [Study CAS on localhost](http://127.0.0.1:4173/). The server binds to loopback and the build has no third-party runtime dependencies. For source development, `npm start` serves working files directly. Use `PORT=4174 npm start -- --dist` if port 4173 is in use.
+Open the [local calculator](http://127.0.0.1:4173/) or the [local landing page](http://127.0.0.1:4173/study/). The server binds to loopback and the build has no third-party runtime dependencies. Use `npm start` to serve source files during development, or set `PORT=4174` if port 4173 is in use.
 
-The landing page is at [localhost/study/](http://127.0.0.1:4173/study/). Its demonstration uses the shared engine and does not read calculator documents. With Playwright available, run `node scripts/browser-landing.mjs` against the built server to verify playback and calculator launch.
+Build the optional macOS wrapper with `./native/build.sh` using Python 3 and the Apple Command Line Tools.
 
-## Work through a Methods problem
-
-- Open the active application menu with **Cmd+M** on macOS, **Ctrl+M** on Windows or Linux, or **menu** on the keypad. Press **3**, then **1**, on a Calculator page to insert `solve()` with the cursor inside. Arrow keys navigate, Left or Backspace goes back, and Escape closes the menu. If the browser handles the shortcut at window level, use the keypad or the desktop **Menu** button.
-- Use the Templates key beside **9** for the graphical palette. Type directly into the positioned fields and move between them with the arrows or Tab. **Ctrl → ^** or **Cmd+^** on macOS inserts an nth root. Use **Algebra → Solve System of Equations** for the equation-count and variable dialog. Use Up and Down to move between equation rows. Type an expression or use the keypad. Enter evaluates. **Cmd+Enter** or **Ctrl+Enter** requests an approximation. **Tab** moves through template fields. Use the **RAD/DEG** button or **Settings** to change angles. Up and Down browse history, and Enter recalls the selected item.
-- Try `solve(x^2-5x+6=0,x)`, `d(sin(x),x)|x=pi/3`, `∫(x^2,x,0,2)`, `binomCdf(10,0.5,3)`, or `invNorm(0.975)`. Insert `∫` from the Calculus or template menu, or type `integral`.
-- Use **Cmd+/** on macOS or **Ctrl+/** on Windows and Linux for a fraction. With an expression already entered, the shortcut puts it in the numerator and moves to the denominator. Typing **^** opens a superscript, and **Right Arrow** leaves it. Recognised commands display with their catalog spelling, such as `nCr`.
-- Use **+ → Graphs**. Enter `x^2-4` for `f1(x)` and press Enter, then enter `x-2` for `f2(x)`. The arrows beside the entry navigate between functions. Use **Menu → 6 Analyze Graph** to find a zero, intersection, or turning point. Choose a curve or pair of curves, then click two bounds or type them. Completed analysis leaves the result on the plot and exits the tool. Drag to pan, scroll to zoom both axes, pinch to adjust the x scale, or press **Menu → 4 → A** for Zoom Fit. Click a curve, result, or slider and press Delete to remove it. **Trace**, **Table**, and **Window** are also available.
-- Calculator definitions such as `define g(x)=x^2-4` can be called from a Graphs page in the same problem. Use `g(x)` in the graph entry. Within a Graphs page, expressions can refer to its numbered functions.
-- Try `linSolve(system(ax+by=t,ax-by=s),{x,y})` for the exact solution in terms of the coefficients. Use `solve` with the same arguments to see the conditions for cases where a coefficient is zero.
-- Use `d` as a variable, for example `4→d`. Derivative calls still use `d(expr,var)` or the derivative template.
-- In Calculator and Graphs, Enter offers a spelling correction when a command has one clear match. Review the corrected input and press Enter again, or click **Undo** to restore your draft.
-- Enter `ax+b` on a Graphs page to create sliders for any undefined coefficients. Choose which parameters to add in **Create Sliders**. Use **Ctrl**, then **x²**, to open the square-root template, or type **√** directly. Multiplication displays as a centred dot in Calculator and Graphs.
-- A fresh browser tab or navigation opens a blank document. Refreshing the current tab restores its active document, settings and Calculator draft. **Document → Save Document…** and **Open Document…** export or import a separate copy. The installed browser build can reload and calculate offline after its first online load.
-- Click **×** on a document tab to remove that page. Closing the last page of a problem opens a blank Calculator page and keeps the problem’s shared variables.
-
-The existing optional macOS wrapper can still be built with `./native/build.sh` using Python 3 and the Apple Command Line Tools. It uses the same workspace and starts with a blank document.
-
-## Verify
+## Verification and compatibility
 
 ```sh
 npm test
@@ -63,14 +54,12 @@ npm run audit
 npm run build
 ```
 
-Run `node scripts/browser-smoke.mjs` with Playwright and Chromium installed. Set `STUDY_CAS_PLAYWRIGHT` to an external Playwright module path and `STUDY_CAS_CHROMIUM` to an existing browser binary when needed. Set `STUDY_CAS_URL=http://127.0.0.1:4173/` with the distribution server running to check the real origin and offline reload. Without that variable, the script serves build files through Playwright routing.
+With Playwright and Chromium installed, run `node scripts/browser-smoke.mjs` for the calculator and `node scripts/browser-landing.mjs` against a running distribution server for the landing page. Set `STUDY_CAS_URL` to check another deployment, `STUDY_CAS_PLAYWRIGHT` to use an external Playwright module, or `STUDY_CAS_CHROMIUM` to use an existing browser binary.
 
-The [2016–2026 VCAA Exam 2 audit](docs/evidence/vcaa-exam2-audit.md) lists the source papers, calculator checks, and workflows that still require manual steps. Run it with `node --test tests/vcaa-exam2.test.mjs`.
+GitHub Pages publishes this fork’s main branch after its tests pass. [See the deployed source revision.](https://137757.github.io/CAS/build-revision.txt)
 
-[Methods compatibility and gaps](compatibility/methods.md) · [Known differences](compatibility/known-differences.md) · [Reliability validation](docs/evidence/reliability.md) · [Project status](STATUS.md) · [Reference index](references/README.md)
+The [2016–2026 VCAA Exam 2 audit](docs/evidence/vcaa-exam2-audit.md) records tested workflows and remaining manual steps. Run the exam checks with `node --test tests/vcaa-exam2.test.mjs`.
 
-Study CAS is independently developed and unaffiliated with Texas Instruments. Original source code is licensed under [Apache License 2.0](LICENSE). TI documents and screenshots are external research references.
+[Methods capabilities](compatibility/methods.md) · [Known differences](compatibility/known-differences.md) · [Reliability evidence](docs/evidence/reliability.md) · [Project status](STATUS.md) · [Reference index](references/README.md)
 
-## Project structure
-
-The `src/` directory groups the application into `core`, `algebra`, `calculus`, `statistics`, `graphs`, `spreadsheet`, `python`, and `ui`. The `native/` directory contains the macOS wrapper, `scripts/` contains build and audit tools, and `tests/` contains the existing automated checks. Project references and compatibility records are in `references/` and `compatibility/`.
+Study CAS is independently developed and unaffiliated with Texas Instruments. The source code is licensed under [Apache License 2.0](LICENSE).

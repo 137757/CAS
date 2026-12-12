@@ -64,6 +64,36 @@ button { font: inherit; }
   letter-spacing: -.036em;
   word-spacing: .035em;
 }
+@property --headline-glow {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .intro h1 {
+      --headline-glow: 0;
+      width: fit-content;
+      padding-block: .1em .2em;
+      margin-block: -.1em -.2em;
+      color: transparent;
+      background-image:
+        radial-gradient(ellipse 105px 76px at var(--headline-x, 50%) var(--headline-y, 50%),
+          rgb(151 64 35 / var(--headline-glow)), transparent),
+        linear-gradient(109deg, #202c25 0%, #202c25 32%, #266a54 45%, #9a4629 53%, #285448 62%, #202c25 77%);
+      background-size: 100% 100%, 275% 100%;
+      background-clip: text;
+      animation: headline-sweep 1450ms cubic-bezier(.35, .15, .2, 1) both;
+      transition: --headline-glow 260ms ease-out;
+    }
+    .intro h1[data-pointer] { --headline-glow: 1; }
+    .intro h1::selection { background: #d3e3d4; color: var(--ink); }
+    @keyframes headline-sweep {
+      from { background-position: 0 0, 100% 0; }
+      to { background-position: 0 0, 0% 0; }
+    }
+  }
+}
 .intro p {
   max-width: 31ch;
   margin: 28px 0 25px;
@@ -254,7 +284,6 @@ math { font: 400 clamp(15px, 1.45vw, 21px) var(--math-font); }
 .closing p { margin: 0; font-size: 18px; font-weight: 520; letter-spacing: -.035em; }
 .closing a { font-size: 13px; font-weight: 620; white-space: nowrap; }
 .site-footer { border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 12px 24px; color: var(--muted); font-size: 12px; line-height: 1.5; padding-block: 16px 25px; }
-.site-footer p { margin: 0; }
 .site-footer a { white-space: nowrap; }
 
 @media (max-width: 1150px) {
