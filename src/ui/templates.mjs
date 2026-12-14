@@ -7,6 +7,11 @@ const node = (tag, ...contents) => {
   return element;
 };
 const op = value => node('mo', value);
+export function eulerGlyph() {
+  const glyph = node('mtext', 'e');
+  glyph.classList.add('euler-constant');
+  return glyph;
+}
 const parenthesized = content => node('mrow', op('('), content, op(')'));
 export function mathCases(fields) {
   const table = node('mtable');
@@ -75,7 +80,7 @@ export function templateIcon(kind, field, count = 3) {
     case 'subscript': shape = node('msub', slot(0), slot(1)); break;
     case 'sqrt': shape = mathRadical(slot(0)); break;
     case 'root': shape = mathRadical(slot(1), slot(0)); break;
-    case 'exponential': shape = node('msup', node('mi', 'e'), slot(0)); break;
+    case 'exponential': shape = node('msup', eulerGlyph(), slot(0)); break;
     case 'log-base': shape = node('mrow', node('msub', node('mi', 'log'), slot(0)), parenthesized(slot(1))); break;
     case 'matrix': shape = matrix([[0, 1], [2, 3]]); break;
     case 'list': shape = node('mrow', op('{'), slot(0), op('}')); break;
@@ -368,6 +373,7 @@ export function spatialExpression(source, cursor, selectionEnd, variables) {
       if (highlight?.active) part.classList.add('active-command');
       if (highlight?.matched) part.classList.add('matching-bracket');
       if (highlight?.bound) part.classList.add('bound-symbol');
+      if (highlight?.bound && /^e$/i.test(text)) part.classList.add('euler-constant');
       if (position >= cursor && tail <= selectionEnd) part.classList.add('math-selected');
       parts.push(part);
     }

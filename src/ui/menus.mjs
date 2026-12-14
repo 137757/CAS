@@ -220,6 +220,7 @@ export const templateMenu = [
   ['Definite Integral', 'definite'], ['Indefinite Integral', 'integral'], ['Limit', 'limit'],
 ].map(([label, icon]) => ({ label, icon, action: icon === 'system' ? 'solve-system' : 'template:' + (icon === 'power' ? 'power-base' : icon) }));
 export const symbolMenu = ['π', 'e', 'i', '∞', 'β', '°', '!', '→', '|', 'ᵀ'].map(symbol => action(symbol, 'emit:' + symbol));
+export const piMenu = ['π', 'i', '∞', 'e', 'θ', '°'].map(symbol => action(symbol, 'emit:' + symbol));
 
 // The desktop guide and TI classroom screenshots establish the numbered categories.
 // Use the eGuide inventories for leaves whose accelerators vary between versions.

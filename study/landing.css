@@ -319,6 +319,7 @@ button { font: inherit; }
 .prompt { font-size: 22px; line-height: 1; color: #487b8a; }
 math { font: 400 clamp(15px, 1.45vw, 21px) var(--math-font); }
 .recognized-command { color: #135d8d; }
+.euler-constant { font-style: italic; font-weight: 750; }
 .math-radical {
   padding-block: .15em .035em;
   background:

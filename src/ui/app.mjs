@@ -8,7 +8,7 @@ import { createSession, documentForFile, pageOf, problemOf, reduce } from '../co
 import { decodeDocument, decodeRecovery, encodeDocument, encodeRecovery, newDocument, pageEntry, storageKey } from '../core/documents.mjs';
 import { format } from '../core/values.mjs';
 import { mathDisplay } from './math-display.mjs';
-import { calculatorMenu, documentMenu, insertMenu, pageApplications, trigMenu, inequalityMenu, templateMenu, symbolMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
+import { calculatorMenu, documentMenu, insertMenu, pageApplications, trigMenu, inequalityMenu, templateMenu, symbolMenu, piMenu, graphMenu, graphAnalysis, distributionFields, sheetMenu } from './menus.mjs';
 
 import { calculatorDisplay, calculatorSpelling, correctCommandSpelling, expressionTokens, spellingReviewMessage, statementCommands } from './editor.mjs';
 import { evaluateSheets, plotTypes } from '../spreadsheet/data.mjs';
@@ -661,6 +661,7 @@ function drawMenu(previousBranch) {
   menuPanel.replaceChildren();
   menuPanel.dataset.depth = menuStack.length;
   menuPanel.classList.toggle('template-palette', menuName === 'template-menu');
+  menuPanel.classList.toggle('pi-palette', menuName === 'pi-menu');
   menuPanel.classList.toggle('document-menu', menuName === 'file-menu');
   menuPanel.setAttribute('aria-label', menuStack.at(-1).label);
   for (const [depth, { label, items }] of menuStack.entries()) {
@@ -733,7 +734,7 @@ function openMenu(name, label, items) {
 function useMenuKey(key) {
   if (!menuName) return false;
   if (key === 'Escape') { closeMenu(); focusEntry(); return true; }
-  if (menuName === 'template-menu' && /^Arrow/.test(key)) {
+  if (['template-menu', 'pi-menu'].includes(menuName) && /^Arrow/.test(key)) {
     const list = menuPanel.querySelector('.menu-items');
     const buttons = [...list.querySelectorAll('button')];
     const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length;
@@ -1070,6 +1071,7 @@ function named(action) {
     case 'trig-menu': openMenu(action, 'Trigonometry', trigMenu); return;
     case 'template-menu': openMenu(action, 'Templates', templateMenu); return;
     case 'symbol-menu': openMenu(action, 'Symbols', symbolMenu); return;
+    case 'pi-menu': openMenu(action, 'Pi Symbols', piMenu); return;
     case 'inequality-menu': openMenu(action, 'Relations', inequalityMenu); return;
     case 'logic-menu': openMenu(action, 'Logic', ['and', 'or', 'not'].map(label => ({ label, action: 'emit: ' + label + ' ' }))); return;
     case 'menu-back':
@@ -1196,6 +1198,7 @@ for (const [zone, row] of controls) {
     if (/^[0-9]$/.test(id) || ['point', 'negative'].includes(id)) button.classList.add('digit');
     if (secondaryAction) button.dataset.secondary = secondaryAction;
     button.setAttribute('aria-label', id.length === 1 ? label : id.replace('-', ' '));
+    if (id === 'pi') button.title = mac ? 'Pi Symbols · ⌘ + click for Symbols' : 'Pi Symbols · Ctrl + click for Symbols';
     const top = document.createElement('span');
     top.className = 'secondary';
     top.textContent = secondary ?? '';
@@ -1219,7 +1222,11 @@ for (const [zone, row] of controls) {
     } else {
       const legend = document.createElement('span');
       legend.className = 'primary';
-      legend.textContent = label;
+      if (id === 'exp' || id === 'log') {
+        const exponent = document.createElement('sup');
+        exponent.textContent = 'x';
+        legend.append(label.slice(0, -1), exponent);
+      } else legend.textContent = label;
       button.append(legend);
     }
     (touchpad && ['up', 'left', 'center', 'right', 'down'].includes(id) ? touchpad : container).append(button);
@@ -1342,6 +1349,11 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (document.querySelector('dialog[open]')) return;
+  if (event.key === 'π' && calculatorModifier(event)) {
+    event.preventDefault();
+    if (!event.repeat) named('symbol-menu');
+    return;
+  }
   if (!menuName && calculatorModifier(event) && !event.altKey && !event.shiftKey &&
       ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
     const action = event.key === 'ArrowLeft' ? 'previous-page' : 'next-page';

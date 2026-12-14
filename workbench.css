@@ -131,6 +131,7 @@ math { font-family: var(--math-font); }
 .recognized-command { color: #135d8d; text-decoration: underline; text-decoration-color: #94b5cb; text-underline-offset: 3px; }
 .active-command { text-decoration-color: #135d8d; }
 .bound-symbol { font-weight: 700; }
+.euler-constant { font-style: italic; font-weight: 750; }
 .entry-mirror .bound-symbol { font-weight: inherit; -webkit-text-stroke: .35px currentColor; }
 .matching-bracket { color: #14576d; background: #d8edf2; border-radius: 2px; }
 .entry-line:focus-within { box-shadow: inset 0 -2px #518ba0; }
@@ -246,6 +247,7 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
 .key { padding: 0; }
 .key:has(.secondary:not(:empty)) { grid-template-rows: auto auto; align-content: center; gap: 1px; padding: 1px; }
 .key .primary { line-height: 1; white-space: nowrap; }
+.key sup { font-size: .72em; line-height: 0; }
 .key .secondary { position: static; max-width: 100%; line-height: 1; white-space: nowrap; }
 .key .secondary:empty { display: none; }
 .zone-arithmetic .secondary { font-size: 7px; }
@@ -285,6 +287,9 @@ dialog button:hover, #graph-page button:hover { background: #e3eff2; }
   .template-palette .menu-items { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 .template-palette .menu-items button:focus { border-color: #3f7f99; }
+.screen-menu.pi-palette { width: min(230px, calc(100% - 18px)); }
+.pi-palette .menu-items { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.pi-palette .menu-items button { text-align: center; font-size: 16px; }
 #system-dialog, #limit-dialog { width: min(calc(100vw - 24px), 445px); }
 .system-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-top: 7px; }
 .system-fields label { justify-self: end; }

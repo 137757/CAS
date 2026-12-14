@@ -26,7 +26,7 @@ export const controls = [
   ]],
   ['alphabet', [
     ['scientific', 'EE', 'emit:E'], ...'abcdefg'.split('').map(letterKey), ['symbols', '?!', 'symbol-menu'],
-    ['pi', 'π', 'π'], ...'hijklmn'.split('').map(letterKey),
+    ['pi', 'π▸', 'pi-menu', undefined, 'symbol-menu'], ...'hijklmn'.split('').map(letterKey),
     ['comma', ',', ','], ...'opqrstu'.split('').map(letterKey), ['statement', ':', ':'],
     ['logic', 'and', 'logic-menu'], ...'vwxyz'.split('').map(letterKey), ['space', '⎵', ' '],
   ]],

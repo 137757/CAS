@@ -219,6 +219,34 @@ try {
   const cursor = () => entry.evaluate(input => [input.selectionStart, input.selectionEnd]);
   const modifier = chord.split('+')[0];
   await entry.fill('');
+  await keypad('exp');
+  assert.equal(await entry.inputValue(), 'e^(□)');
+  assert.equal(await page.locator('#template-preview msup .euler-constant').textContent(), 'e');
+  assert.equal(await page.locator('#key-exp sup').textContent(), 'x');
+  await entry.fill('');
+  await keypad('ctrl');
+  await keypad('exp');
+  assert.equal(await entry.inputValue(), 'ln()');
+  await entry.fill('');
+  await keypad('pi');
+  assert.equal(await menu.getAttribute('aria-label'), 'Pi Symbols');
+  await select('π');
+  assert.equal(await entry.inputValue(), 'π');
+  await keypad('ctrl');
+  await keypad('pi');
+  assert.equal(await menu.getAttribute('aria-label'), 'Symbols');
+  await page.keyboard.press('Escape');
+  await page.locator('#key-pi').click({ modifiers: [modifier] });
+  assert.equal(await menu.getAttribute('aria-label'), 'Symbols');
+  await select('e');
+  assert.equal(await entry.inputValue(), 'πe');
+  await entry.dispatchEvent('keydown', {
+    key: 'π', bubbles: true, cancelable: true, metaKey: modifier === 'Meta',
+    altKey: modifier === 'Meta', ctrlKey: modifier === 'Control',
+  });
+  assert.equal(await menu.getAttribute('aria-label'), 'Symbols');
+  await page.keyboard.press('Escape');
+  await entry.fill('');
   await page.keyboard.down(modifier);
   assert.equal(await page.locator('#key-ctrl').evaluate(key => key.classList.contains('keyboard-pressed')), true);
   assert.equal(await page.locator('#key-ctrl').getAttribute('aria-pressed'), 'true');
