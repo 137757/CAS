@@ -1,10 +1,13 @@
 import { exact, numeric, real } from '../core/numbers.mjs';
 import { approximateValue, collectExactSum, combine, constant, operation, squareRoot, truth, zero } from '../core/values.mjs';
+import { trig as evaluateTrig, trigNames } from '../calculus/numeric-functions.mjs';
 
 const one = exact(1n), minusOne = exact(-1n);
 const negate = value => combine('*', minusOne, value);
-const approximateScalar = value => approximateValue(value, (name, args) =>
-  name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args });
+const approximateScalar = (value, angle) => approximateValue(value, (name, args, radians) => {
+  if (angle && trigNames.has(name) && numeric(args[0])) return evaluateTrig(name, args[0], radians ? 'radian' : angle);
+  return name === 'sqrt' ? squareRoot(args[0]) : { type: 'function', name, args };
+});
 
 function specialInverseAngle(name, target, magnitude, halfTurn) {
   let coefficient = one, radical = target;
@@ -151,6 +154,7 @@ export function removeNonzeroFactors(equation) {
 // Isolate supported operations and retain the conditions for real branches.
 export function isolateElementary(equation, variable, settings, integerParameter, onInversion = () => {}) {
   if (equation.type !== 'operation' || equation.op !== '=') return null;
+  const angleMode = settings.angle ?? 'radian';
   function isolate(value, target, transformed = false) {
     if (value.type === 'symbol' && value.name === variable.name) {
       const exactSymbolicTarget = target.type === 'symbol' ||
@@ -214,7 +218,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
     }
     if (value.type === 'function' && value.args.length >= 1) {
       const trig = ['sin', 'cos', 'tan'].includes(value.name);
-      const evaluated = trig ? approximateScalar(target) : target;
+      const evaluated = trig ? approximateScalar(target, angleMode) : target;
       const symbolicTangent = value.name === 'tan' && !numeric(evaluated) && !contains(target, variable);
       const arg = value.args[0];
       if (!contains(arg, variable)) return null;
@@ -265,7 +269,8 @@ export function isolateElementary(equation, variable, settings, integerParameter
         const isolatePhase = phase => coefficient ? operation('=', variable, combine('/', phase, coefficient))
           : isolate(arg, phase, true);
         let principal = specialInverseAngle(value.name, target, y, halfTurn) ??
-          { type: 'function', name: 'arc' + value.name, args: [numeric(target) || symbolicTangent ? target : evaluated] };
+          { type: 'function', name: 'arc' + value.name,
+            args: [numeric(target) || symbolicTangent || settings.mode === 'exact' ? target : evaluated] };
         if (zero(target)) principal = value.name === 'cos' ? quarterTurn : exact(0n);
         else if (value.name === 'cos' && atPositiveEnd) principal = exact(0n);
         else if (value.name === 'cos' && atNegativeEnd) principal = halfTurn;
@@ -309,7 +314,7 @@ export function isolateElementary(equation, variable, settings, integerParameter
     if (op === '+') return isolate(variableSide, combine('-', target, fixed), transformed);
     if (op === '-') return isolate(variableSide, leftHas ? combine('+', target, fixed) : combine('-', fixed, target), transformed);
     if (op !== '*' && !(op === '/' && leftHas)) return null;
-    const magnitude = approximateScalar(fixed);
+    const magnitude = approximateScalar(fixed, angleMode);
     if (!numeric(magnitude) || zero(magnitude)) return null;
     return isolate(variableSide, op === '*' ? combine('/', target, fixed) : combine('*', target, fixed), transformed);
   }

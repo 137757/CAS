@@ -10,6 +10,23 @@ const value = (source, options = {}) => calculate({ source, ...options }).result
 const text = (source, options) => format(value(source, options));
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-11, actual + ' differs from ' + expected);
 
+test('solve uses the active angle mode for closed trigonometric coefficients and targets', () => {
+  const equation = 'solve(sin(40)=1.51*sin(x),x)';
+  const bounded = equation + '|0<x<90';
+  const settings = { angle: 'degree' };
+  const principal = Math.asin(Math.sin(40 * Math.PI / 180) / 1.51) * 180 / Math.PI;
+  const result = calculate({ source: bounded, settings });
+  assert.equal(result.result.op, '=');
+  close(result.result.right.value, principal);
+  assert.equal(result.notice, '');
+  close(value(equation + '|0<x<pi/2', { settings: { angle: 'radian' } }).right.value,
+    Math.asin(Math.sin(40) / 1.51));
+  assert.equal(text(bounded, { settings: { ...settings, mode: 'exact' } }), 'x=arcsin(sin(40)/(151/100))');
+  assert.equal(text(equation + '|90<x<150', { settings }), 'false');
+  const scaled = value('solve(sin(40)*sin(x)=0.3,x)|0<x<90', { settings });
+  close(scaled.right.value, Math.asin(0.3 / Math.sin(40 * Math.PI / 180)) * 180 / Math.PI);
+});
+
 test('nSolve handles transcendental equations, guesses, both bound signatures and postfix constraints', () => {
   close(value('nSolve(cos(x)=x,x=1,0,2)').value, 0.7390851332151607);
   close(value('nSolve(2^x=9,x,0)').value, Math.log2(9));
