@@ -1385,6 +1385,34 @@ export function createGraphWorkspace(host, onChange) {
     return closest;
   }
 
+  // Visibility hit-testing: a hidden curve is drawn dashed, so the exact pointer
+  // coordinates can land in a dash gap (or beside a thin stroke). Measure the
+  // rendered geometry of every curve so clicks in the selection mode toggle the
+  // nearest curve of any kind, not just functions reachable through nearestCurve.
+  function nearestRenderedCurve(clientX, clientY, radius = 14) {
+    let closest, best = radius;
+    for (const node of plot.querySelectorAll('[data-curve-index]')) {
+      const index = Number(node.dataset.curveIndex);
+      if (!Number.isInteger(index)) continue;
+      if (typeof node.getTotalLength === 'function' && typeof node.getScreenCTM === 'function') {
+        const length = node.getTotalLength();
+        const matrix = node.getScreenCTM();
+        if (!matrix || !Number.isFinite(length) || length <= 0) continue;
+        const steps = Math.max(1, Math.min(600, Math.ceil(length / 4)));
+        for (let step = 0; step <= steps; step++) {
+          const point = node.getPointAtLength(length * step / steps).matrixTransform(matrix);
+          const distance = Math.hypot(point.x - clientX, point.y - clientY);
+          if (distance < best) { best = distance; closest = index; }
+        }
+      } else {
+        const box = node.getBoundingClientRect();
+        const distance = Math.hypot(Math.max(box.left - clientX, 0, clientX - box.right), Math.max(box.top - clientY, 0, clientY - box.bottom));
+        if (distance < best) { best = distance; closest = index; }
+      }
+    }
+    return closest;
+  }
+
   function snapPoint(point) {
     const box = plot.getBoundingClientRect(), w = data.window;
     return graphSnap(curves, point, w, (w.xMax - w.xMin) / box.width, (w.yMax - w.yMin) / box.height);
@@ -1516,7 +1544,8 @@ export function createGraphWorkspace(host, onChange) {
   plot.addEventListener('pointerup', event => {
     if (toolMode === 'visibility' && event.button === 0) {
       const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-curve-index]');
-      const next = hit ? Number(hit.dataset.curveIndex) : nearestCurve(graphPosition(event), 14, compiled)?.index;
+      const next = hit ? Number(hit.dataset.curveIndex)
+        : nearestRenderedCurve(event.clientX, event.clientY, 14) ?? nearestCurve(graphPosition(event), 14, compiled)?.index;
       if (next === undefined) return;
       const indices = new Set(data.hiddenCurves ?? []);
       if (!indices.delete(next)) indices.add(next);

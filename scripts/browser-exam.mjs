@@ -25,7 +25,7 @@ try {
   await entry.press('Enter');
   await result('0.0499697988785').waitFor({timeout:5000});
   await page.getByRole('button',{name:'Insert page',exact:true}).click();
-  await page.getByRole('button',{name:'B Graphs',exact:true}).click();
+  await page.getByRole('button',{name:'2 Graphs',exact:true}).click();
   const first=page.getByRole('textbox',{name:'f1(x)',exact:true});
   const second=page.getByRole('textbox',{name:'f2(x)',exact:true});
   await first.fill('1-1/(x+1)^2|x>-1');

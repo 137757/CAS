@@ -528,6 +528,21 @@ export function graphSnap(curves, point, w, xPerPixel, yPerPixel) {
     })[0] ?? null;
 }
 
+// Index of the first `|` outside brackets: it introduces a domain condition
+// (expr | cond), whose relations must not be mistaken for the entry's own.
+function topLevelDomainBar(source) {
+  let depth = 0;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === '"') {
+      for (i++; i < source.length && source[i] !== '"'; i++) if (source[i] === '\\') i++;
+    } else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth = Math.max(0, depth - 1);
+    else if (ch === '|' && depth === 0) return i;
+  }
+  return -1;
+}
+
 export function graphEntry(source) {
   const trimmed = source.trim();
   const polarMatch = /^r(?:\d*\s*\(\s*(?:θ|theta)\s*\))?\s*=\s*(.+)$/i.exec(trimmed);
@@ -553,22 +568,25 @@ export function graphEntry(source) {
     }
     return { kind: 'slopefield', expr: raw, ...(initial ? { initial, step, method } : {}) };
   }
-  const ineqMatch = /^(.+?)(<=|>=|≤|≥|<|>)(.+)$/.exec(trimmed);
+  const domainBar = topLevelDomainBar(trimmed);
+  const base = (domainBar >= 0 ? trimmed.slice(0, domainBar) : trimmed).trim();
+  const domainSuffix = domainBar >= 0 ? trimmed.slice(base.length) : '';
+  const ineqMatch = /^(.+?)(<=|>=|≤|≥|<|>)(.+)$/.exec(base);
   if (ineqMatch) {
     const rawOp = ineqMatch[2];
     const op = rawOp === '≤' ? '<=' : rawOp === '≥' ? '>=' : rawOp;
     return {
       kind: 'inequality',
       lhs: ineqMatch[1].trim(),
-      rhs: ineqMatch[3].trim(),
+      rhs: ineqMatch[3].trim() + domainSuffix,
       op,
       strict: op === '<' || op === '>',
     };
   }
-  if (/=/.test(trimmed) && !/[<>≤≥≠]/.test(trimmed)) {
-    const eqIdx = trimmed.indexOf('=');
-    const lhs = trimmed.slice(0, eqIdx).trim();
-    const rhs = trimmed.slice(eqIdx + 1).trim();
+  if (/=/.test(base) && !/[<>≤≥≠]/.test(base)) {
+    const eqIdx = base.indexOf('=');
+    const lhs = base.slice(0, eqIdx).trim();
+    const rhs = base.slice(eqIdx + 1).trim() + domainSuffix;
     const isSimpleY = /^(?:y\d*|f\d*\s*\(\s*x\s*\))$/i.test(lhs) && !/\by\b/i.test(rhs);
     if (lhs && rhs && !isSimpleY) {
       return { kind: 'relation', lhs, rhs, raw: trimmed };
