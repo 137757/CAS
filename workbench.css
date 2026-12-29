@@ -53,10 +53,11 @@ button:disabled { cursor: default; opacity: .48; }
 .key {
   position: relative; min-width: 0; height: 40px; margin: 0; padding: 2px; display: grid; place-items: center;
   background: linear-gradient(#464c5c, #3b4050); color: #fff; border: 1px solid #1a2030; border-radius: 6px;
-  box-shadow: inset 0 1px #ffffff3b, 0 2px 0 #111a21; font-size: 12px; font-weight: 620; touch-action: manipulation;
+  box-shadow: inset 0 1px #ffffff3b, 0 1px 0 #111a21; font-size: 12px; font-weight: 620; touch-action: manipulation;
+  transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease, color 110ms ease, transform 70ms ease;
 }
-.key:hover { background: #fffef5; }
-.key:active, .key.keyboard-pressed, .key[aria-pressed=true] { background: #acd5c4; color: #182c25; box-shadow: none; }
+.key:hover { background: linear-gradient(#5a6276, #4b5367); border-color: #2a3446; }
+.key:active, .key.keyboard-pressed, .key[aria-pressed=true] { background: #acd5c4; color: #182c25; border-color: #6f9a8c; box-shadow: none; transform: translateY(1px); }
 .key:focus-visible { outline-color: #d6f4ff; z-index: 1; }
 .key .secondary { position: absolute; top: 0; color: #b5d5df; font-size: 9px; font-weight: 600; line-height: 1; letter-spacing: .01em; pointer-events: none; }
 .key svg { width: 16px; height: 12px; stroke: currentColor; stroke-width: 1.6; fill: none; }
@@ -71,26 +72,30 @@ button:disabled { cursor: default; opacity: .48; }
   border-radius: 14px; border: 2px solid #798097; background: #252936; padding: 3px 4px;
 }
 .touchpad .key { width: 100%; height: 100%; border: 0; background: transparent; box-shadow: none; padding: 0; font-size: 10.5px; }
-.touchpad .key:hover, .touchpad .key:active { background: #575e76; }
+.touchpad .key:hover, .touchpad .key:active { background: #575e76; color: #fff; }
 #key-up { grid-area: 1 / 2; } #key-left { grid-area: 2 / 1; } #key-right { grid-area: 2 / 3; } #key-down { grid-area: 3 / 2; }
 #key-center { grid-area: 2 / 2; border: 1px solid #82899c; border-radius: 10px; color: #cbdae1; }
 .zone-modifiers { grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .zone-modifiers .key { height: 40px; }
 #key-var { grid-column: 4; }
 #key-ctrl { background: #9ccbcc; color: #173737; }
+#key-ctrl:hover { background: #b6dfe0; border-color: #5b8f91; }
 #key-ctrl[aria-pressed=true], #key-ctrl.keyboard-pressed { background: #286479; color: white; }
 .zone-arithmetic { grid-template-columns: repeat(2, minmax(0, 1.08fr)) repeat(3, minmax(0, 1.32fr)) repeat(2, minmax(0, 1.08fr)); gap: 5px; }
 .zone-arithmetic .key { height: min(39px, calc((100cqw - 30px) / 7.8)); font-size: 11.5px; }
 .zone-arithmetic .digit { background: linear-gradient(#e1e3ed, #caccd9); color: #232734; font-size: 16px; }
 .zone-arithmetic .digit .secondary { color: #2d4a58; }
-.zone-arithmetic .digit:hover { background: #fff; }
+.zone-arithmetic .digit:hover { background: #fff; border-color: #4a536c; }
+.zone-arithmetic .digit:active { background: #acd5c4; color: #182c25; }
 #key-enter { grid-column: span 2; background: #276173; font-size: 12px; }
+#key-enter:hover { background: #327690; }
 .zone-alphabet { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
 .zone-alphabet .key { height: min(31px, calc((100cqw - 40px) / 9)); padding: 0; font-size: 11px; background: #4e546b; }
 .zone-alphabet .key:hover { background: #666c88; }
 #key-v { grid-column: 2; } #key-space { grid-column: span 2; }
-#key-x, #key-y, #key-z { background: #c4d3ca; }
-#key-x:is(:active, .keyboard-pressed), #key-y:is(:active, .keyboard-pressed), #key-z:is(:active, .keyboard-pressed) { background: #91baa8; }
+#key-x, #key-y, #key-z { background: #c4d3ca; color: #1b2c26; }
+#key-x:hover, #key-y:hover, #key-z:hover { background: #d6e3db; border-color: #7b968c; }
+#key-x:is(:active, .keyboard-pressed), #key-y:is(:active, .keyboard-pressed), #key-z:is(:active, .keyboard-pressed) { background: #91baa8; color: #14211d; }
 
 
 .workspace { min-width: 0; padding: 14px 18px 0; display: flex; flex-direction: column; }

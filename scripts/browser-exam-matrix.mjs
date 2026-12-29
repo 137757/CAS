@@ -3,7 +3,7 @@
 // one intermediate calculation in a question.
 import { readdir, writeFile } from 'node:fs/promises';
 const { chromium } = await import(process.env.STUDY_CAS_PLAYWRIGHT ?? 'playwright');
-const url = process.argv[2] ?? 'http://127.0.0.1:4173/';
+const url = process.argv[2] ?? 'http://127.0.0.1:4173/study/';
 const output = process.argv[3] ?? 'exam-matrix.json';
 const dir = new URL('../tests/fixtures/', import.meta.url);
 const files = (await readdir(dir)).filter(name => /^exam2-.*\.mjs$/.test(name)).sort();

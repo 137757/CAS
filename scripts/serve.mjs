@@ -9,7 +9,7 @@ const types = {
 };
 // Keep this allowlist in step with scripts/build.mjs: every file the build ships must be
 // served here too, or the app fails to load in `npm start` (tests/serve.test.mjs checks it).
-const allowed = /^\/(?:index\.html|workbench\.css|offline\.js|manifest\.webmanifest|icon\.svg|study\/(?:[a-zA-Z0-9-]+\.(?:html|css|mjs|svg|png|woff2|txt))?|src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.mjs)?$/;
+const allowed = /^\/(?:index\.html|landing\.css|demo\.mjs|hero-motion\.mjs|instrument-serif\.woff2|mark\.svg|share\.png|OFL\.txt|workbench\.css|offline\.js|manifest\.webmanifest|icon\.svg|study\/(?:index\.html)?|src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.mjs)?$/;
 
 export function createStudyServer(root) {
   return createServer(async (request, response) => {

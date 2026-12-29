@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 const playwright = await import(process.env.STUDY_CAS_PLAYWRIGHT ?? 'playwright');
-const url = process.argv[2] || 'http://127.0.0.1:4173/';
+const url = process.argv[2] || 'http://127.0.0.1:4173/study/';
 const engine = playwright[process.env.STUDY_CAS_BROWSER ?? 'chromium'];
 const brow = await engine.launch(engine.name() === 'chromium' ? { executablePath: process.env.STUDY_CAS_CHROMIUM } : {});
 try {

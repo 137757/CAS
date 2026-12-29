@@ -2,7 +2,7 @@
   "name": "Study CAS",
   "short_name": "Study CAS",
   "description": "Offline TI-Nspire CX II CAS symbolic calculator, graphing, geometry, spreadsheet, statistics, notes, and Python workbench.",
-  "start_url": "./",
+  "start_url": "./study/",
   "scope": "./",
   "display": "standalone",
   "background_color": "#edf0f2",

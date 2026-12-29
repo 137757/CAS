@@ -1,9 +1,9 @@
-import { controls } from '../src/core/controls.mjs';
-import { calculate } from '../src/core/engine.mjs';
-import { analyzeGraph, graphDisplay, graphFunction, sampleCurve } from '../src/graphs/graph.mjs';
-import { mathDisplay } from '../src/ui/math-display.mjs';
-import { distributionFields } from '../src/ui/menus.mjs';
-import { spatialExpression } from '../src/ui/templates.mjs';
+import { controls } from './src/core/controls.mjs';
+import { calculate } from './src/core/engine.mjs';
+import { analyzeGraph, graphDisplay, graphFunction, sampleCurve } from './src/graphs/graph.mjs';
+import { mathDisplay } from './src/ui/math-display.mjs';
+import { distributionFields } from './src/ui/menus.mjs';
+import { spatialExpression } from './src/ui/templates.mjs';
 
 const scenes = [
   { page: '1.2', title: 'Graphs', source: 'x+2', duration: 7100,
@@ -39,7 +39,21 @@ const fields = distributionFields.binomCdf.map(([label]) => {
 });
 
 const keys = new Map();
-const keyLabels = { templates: '□⁄□', catalog: '▤' };
+function demoGlyph(label) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const glyph = document.createElementNS(ns, 'svg');
+  glyph.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  if (label === 'book') {
+    glyph.setAttribute('viewBox', '0 0 24 16');
+    path.setAttribute('d', 'M12 4C9 1 5 1 2 3v10c3-2 7-2 10 1 3-3 7-3 10-1V3c-3-2-7-2-10-1v10');
+  } else {
+    glyph.setAttribute('viewBox', '0 0 22 17');
+    path.setAttribute('d', 'M2 5v7m7-7v7M4.5 7h2v3h-2z M11 8.5h3m-1.5-2 2 2-2 2 M16 3h4v4h-4z M16 10h4v4h-4z');
+  }
+  glyph.append(path);
+  return glyph;
+}
 for (const [zone, row] of controls) {
   const group = document.createElement('div');
   group.className = 'key-zone';
@@ -58,7 +72,18 @@ for (const [zone, row] of controls) {
       note.textContent = secondary;
       key.append(note);
     }
-    key.append(keyLabels[id] ?? label);
+    if (label === 'book' || label === 'templates') {
+      key.append(demoGlyph(label));
+    } else {
+      const legend = document.createElement('span');
+      legend.className = 'key-primary';
+      if (id === 'exp' || id === 'log') {
+        const exponent = document.createElement('sup');
+        exponent.textContent = 'x';
+        legend.append(label.slice(0, -1), exponent);
+      } else legend.textContent = label;
+      key.append(legend);
+    }
     keys.set(action, key);
     (['up', 'left', 'center', 'right', 'down'].includes(id) ? pad : group).append(key);
   }

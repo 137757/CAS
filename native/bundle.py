@@ -61,10 +61,10 @@ def bundle(entry, ending):
 
 target = Path(sys.argv[1])
 target.mkdir(parents=True, exist_ok=True)
-html = (ROOT / 'index.html').read_text().replace('<script type="module" src="./src/ui/app.mjs"></script>', '')
+html = (ROOT / 'study' / 'index.html').read_text().replace('<script type="module" src="../src/ui/app.mjs"></script>', '')
 css = (ROOT / 'workbench.css').read_text()
 workbench = bundle('ui/app.mjs', 'load("ui/app.mjs");')
-html = html.replace('<link rel="stylesheet" href="./workbench.css">', '<style>\n' + css + '\n</style>')
+html = html.replace('<link rel="stylesheet" href="../workbench.css">', '<style>\n' + css + '\n</style>')
 html = html.replace('</body>', '<script>\n' + workbench + '\n</script>\n</body>')
 (target / 'index.html').write_text(html)
 (target / 'LICENSE').write_bytes((ROOT / 'LICENSE').read_bytes())

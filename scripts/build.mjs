@@ -18,19 +18,18 @@ const sourceFiles = (await readdir(sourceRoot, { recursive: true, withFileTypes:
   .sort()
   .map(path => 'src/' + path);
 if (!sourceFiles.length) throw new Error('No source modules found under ' + sourceRoot);
-const studyDir = new URL('study/', root);
-const landingFiles = existsSync(studyDir)
-  ? (await readdir(studyDir, { withFileTypes: true })).filter(entry => entry.isFile()).map(entry => 'study/' + entry.name).sort()
-  : [];
-const files = ['index.html', 'workbench.css', 'manifest.webmanifest', 'icon.svg', ...sourceFiles];
+// The landing page is the site root. The calculator lives under study/.
+const landingFiles = ['index.html', 'landing.css', 'demo.mjs', 'hero-motion.mjs', 'instrument-serif.woff2', 'mark.svg', 'share.png', 'OFL.txt'];
+const calculatorFiles = ['study/index.html', 'workbench.css', 'manifest.webmanifest', 'icon.svg', ...sourceFiles];
+const files = [...landingFiles, ...calculatorFiles];
 const hash = createHash('sha256');
-for (const file of [...files, ...landingFiles]) {
+for (const file of files) {
   const input = new URL(file, root);
   hash.update(file).update(readFileSync(input));
   if (file.endsWith('.mjs') && spawnSync(process.execPath, ['--check', fileURLToPath(input)], { stdio: 'inherit' }).status !== 0) process.exit(1);
 }
 await mkdir(new URL('src/', output), { recursive: true });
-for (const file of [...files, ...landingFiles]) {
+for (const file of files) {
   await mkdir(new URL('./', new URL(file, output)), { recursive: true });
   await cp(new URL(file, root), new URL(file, output));
 }

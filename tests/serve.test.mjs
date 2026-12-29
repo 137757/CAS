@@ -30,9 +30,8 @@ test('the dev server serves every file that the build ships', async () => {
   const modules = (await readdir(new URL('src/', root), { recursive: true }))
     .filter(path => path.endsWith('.mjs') && !path.startsWith('cli'))
     .map(path => '/src/' + path.split('\\').join('/'));
-  const landing = (await readdir(new URL('study/', root), { withFileTypes: true }))
-    .filter(entry => entry.isFile()).map(entry => '/study/' + entry.name);
-  const paths = ['/', '/index.html', '/workbench.css', '/manifest.webmanifest', '/icon.svg', '/study/', ...modules, ...landing];
+  const landing = ['index.html', 'landing.css', 'demo.mjs', 'hero-motion.mjs', 'instrument-serif.woff2', 'mark.svg', 'share.png', 'OFL.txt'].map(name => '/' + name);
+  const paths = ['/', '/index.html', '/workbench.css', '/manifest.webmanifest', '/icon.svg', '/study/', '/study/index.html', ...modules, ...landing];
   assert.ok(modules.some(path => path === '/src/graphs/graph3d.mjs'), 'digits in module names must be covered');
   await withServer(async port => {
     const missing = [];

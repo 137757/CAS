@@ -4,7 +4,7 @@ const playwright = await import(process.env.STUDY_CAS_PLAYWRIGHT ?? 'playwright'
 const browserType = playwright[process.env.STUDY_CAS_BROWSER ?? 'chromium'];
 const browser = await browserType.launch({ executablePath: process.env.STUDY_CAS_CHROMIUM });
 const base = new URL(process.env.STUDY_CAS_URL ?? 'http://127.0.0.1:4173/');
-const landing = new URL('study/', base);
+const landing = base;
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -98,7 +98,7 @@ try {
   assert.equal(png.readUInt32BE(20), 630);
 
   await page.getByRole('main').getByRole('link', { name: 'Open calculator' }).first().click();
-  assert.equal(page.url(), base.href);
+  assert.equal(page.url(), new URL('study/', base).href);
   await page.locator('#keypad .key').first().waitFor();
   await page.locator('#entry').fill('2^8');
   await page.locator('#entry').press('Enter');

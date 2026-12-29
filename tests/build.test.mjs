@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const inputs = ['scripts', 'src', 'study', 'index.html', 'workbench.css', 'manifest.webmanifest', 'icon.svg', 'LICENSE'];
+const inputs = ['scripts', 'src', 'study/index.html', 'index.html', 'landing.css', 'demo.mjs', 'hero-motion.mjs', 'instrument-serif.woff2', 'mark.svg', 'share.png', 'OFL.txt', 'workbench.css', 'manifest.webmanifest', 'icon.svg', 'LICENSE'];
 
 test('build ships every module from a checkout whose path has spaces and a src/cli segment', async t => {
   const base = await mkdtemp(join(tmpdir(), 'study-cas-build-'));
@@ -20,7 +20,7 @@ test('build ships every module from a checkout whose path has spaces and a src/c
   const offline = await readFile(join(output, 'offline.js'), 'utf8');
   assert.doesNotMatch(offline, /BUILD_ID|BUILD_FILES/);
   const shipped = JSON.parse(offline.match(/const assets = (\[.*\]);/)[1]);
-  for (const expected of ['./src/core/engine.mjs', './src/graphs/graph3d.mjs', './manifest.webmanifest', './icon.svg']) {
+  for (const expected of ['./src/core/engine.mjs', './src/graphs/graph3d.mjs', './manifest.webmanifest', './icon.svg', './index.html', './study/index.html', './landing.css', './demo.mjs']) {
     assert.ok(shipped.includes(expected), expected + ' must be shipped');
   }
   assert.ok(!shipped.some(path => path.startsWith('./src/cli/')), 'the CLI is not part of the web build');

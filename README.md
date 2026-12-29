@@ -1,12 +1,12 @@
 # Study CAS
 
-**[Open Study CAS in your browser](https://cypherico.github.io/CAS/)**
+**[Open Study CAS in your browser](https://137757.github.io/CAS/study/)**
 
-GitHub Pages builds the `main` branch after its tests pass. You can check the deployed [source revision](https://cypherico.github.io/CAS/build-revision.txt).
+GitHub Pages builds the `main` branch after its tests pass. You can check the deployed [source revision](https://137757.github.io/CAS/build-revision.txt).
 
 Study CAS is an independent, open-source TI-Nspire CX II CAS-inspired computer algebra, graphing, geometry, spreadsheet, statistics, notes, TI-Basic, and Python workbench. Everything runs locally on your device with offline PWA installability and requires no account.
 
-An animated mathematical overview is also available on the `/study/` landing page.
+The [landing page](https://137757.github.io/CAS/) is the site root. The calculator is at `/study/`.
 
 ## Try it in two minutes
 
@@ -50,7 +50,7 @@ npm run build
 npm start -- --dist
 ```
 
-Open the [local calculator](http://127.0.0.1:4173/) or the [local landing page](http://127.0.0.1:4173/study/). The server binds to loopback and the build has no third-party runtime dependencies. Use `npm start` to serve source files during development, or set `PORT=4174` if port 4173 is in use.
+Open the [local landing page](http://127.0.0.1:4173/) or the [local calculator](http://127.0.0.1:4173/study/). The server binds to loopback and the build has no third-party runtime dependencies. Use `npm start` to serve source files during development, or set `PORT=4174` if port 4173 is in use.
 
 ## Quick Start
 
@@ -71,7 +71,7 @@ npm run audit
 npm run build
 ```
 
-Run `node scripts/browser-smoke.mjs` with Playwright and Chromium installed. Set `STUDY_CAS_PLAYWRIGHT` to an external Playwright module path and `STUDY_CAS_CHROMIUM` to an existing browser binary when needed. Set `STUDY_CAS_URL=http://127.0.0.1:4173/` with the distribution server running to check the real origin and offline reload.
+Run `node scripts/browser-smoke.mjs` with Playwright and Chromium installed. Set `STUDY_CAS_PLAYWRIGHT` to an external Playwright module path and `STUDY_CAS_CHROMIUM` to an existing browser binary when needed. Set `STUDY_CAS_URL=http://127.0.0.1:4173/study/` with the distribution server running to check the real origin and offline reload.
 
 [User Guide](docs/USER_GUIDE.md) · [Methods compatibility and gaps](compatibility/methods.md) · [Known differences](compatibility/known-differences.md) · [Reliability validation](docs/evidence/reliability.md) · [Project status](STATUS.md) · [Reference index](references/README.md)
 

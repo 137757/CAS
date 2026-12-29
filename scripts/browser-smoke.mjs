@@ -10,7 +10,7 @@ const browser = await chromium.launch({
 });
 try {
   const live = process.env.STUDY_CAS_URL;
-  const url = live ?? 'http://study-cas.test/CAS/';
+  const url = live ?? 'http://study-cas.test/CAS/study/';
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: live ? 'allow' : 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -24,8 +24,8 @@ try {
       await route.fulfill({ status: 404 });
       return;
     }
-    const file = path === '/' ? '/index.html' : path;
-    assert.match(file, /^\/(index\.html|workbench\.css|icon\.svg|manifest\.webmanifest|src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.mjs)$/);
+    const file = path.endsWith('/') ? path + 'index.html' : path;
+    assert.match(file, /^\/(study\/index\.html|workbench\.css|icon\.svg|manifest\.webmanifest|src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.mjs)$/);
     const contentType = { html: 'text/html', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }[file.split('.').pop()];
     await route.fulfill({ body: await readFile(root + file), contentType });
   });
@@ -42,10 +42,10 @@ try {
   };
   const renderingFailures = await page.evaluate(async ({ calculator, graphs }) => {
     const [{ calculate }, { graphFunction }, { spatialExpression }, { mathDisplay }] = await Promise.all([
-      import(new URL('src/core/engine.mjs', document.baseURI)),
-      import(new URL('src/graphs/graph.mjs', document.baseURI)),
-      import(new URL('src/ui/templates.mjs', document.baseURI)),
-      import(new URL('src/ui/math-display.mjs', document.baseURI)),
+      import(new URL('../src/core/engine.mjs', document.baseURI)),
+      import(new URL('../src/graphs/graph.mjs', document.baseURI)),
+      import(new URL('../src/ui/templates.mjs', document.baseURI)),
+      import(new URL('../src/ui/math-display.mjs', document.baseURI)),
     ]);
     const surface = document.createElement('div');
     surface.style.cssText = 'position:fixed; left:-2000px; width:1000px; font-size:20px';
